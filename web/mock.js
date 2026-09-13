@@ -96,18 +96,22 @@ const SESSIONS = [
   },
 ]
 
+// `home`, `liveSubprojects` e `procs` (vivos) são do GET /api/projects novo; os dois
+// últimos são recalculados em projectsList() a partir do workspace e dos processos.
 const PROJECTS = [
-  { name: 'jarvis', path: '/home/user/code/jarvis', exists: true, monorepo: false, subprojects: [], groups: ['agent-os'], git: { branch: 'jarvis-agenticos', dirty: 5, ahead: 1 }, hasClaudeMd: true, hasGraph: true },
-  { name: 'app-b', path: '/home/user/code/app-b', exists: true, monorepo: false, subprojects: [], groups: ['fitness'], git: { branch: 'main', dirty: 0, ahead: 0 }, hasClaudeMd: true, hasGraph: true },
+  { name: 'jarvis', path: '/home/user/code/jarvis', exists: true, monorepo: false, subprojects: [], groups: ['agent-os'], git: { branch: 'jarvis-agenticos', dirty: 5, ahead: 1 }, hasClaudeMd: true, hasGraph: true, home: { vault: 'pessoal', path: '/home/user/code/vault-pessoal/10-projects/jarvis' } },
+  { name: 'app-b', path: '/home/user/code/app-b', exists: true, monorepo: false, subprojects: [], groups: ['fitness'], git: { branch: 'main', dirty: 0, ahead: 0 }, hasClaudeMd: true, hasGraph: true, home: null },
   {
     name: 'app-c', path: '/home/user/code/app-c', exists: true, monorepo: true,
     subprojects: [
-      { name: 'app-c-brand-a', path: '/home/user/code/app-c/apps/brand-a' },
-      { name: 'app-c-brand-b', path: '/home/user/code/app-c/apps/brand-b' },
+      { name: 'app-c-brand-a', path: '/home/user/code/app-c/apps/brand-a', subpath: 'apps/brand-a' },
+      { name: 'app-c-brand-b', path: '/home/user/code/app-c/apps/brand-b', subpath: 'apps/brand-b' },
+      { name: 'app-c-legacy-theme', path: '/home/user/code/app-c/packages/legacy-theme', subpath: 'packages/legacy-theme' },
     ],
     groups: ['team', 'brand-b'], git: { branch: 'main', dirty: 2, ahead: 0 }, hasClaudeMd: true, hasGraph: true,
+    home: { vault: 'team', path: '/home/user/code/vault-team/10-projects/app-c' },
   },
-  { name: 'app-d', path: '/home/user/code/app-d', exists: true, monorepo: false, subprojects: [], groups: ['team'], git: { branch: 'main', dirty: 0, ahead: 3 }, hasClaudeMd: true, hasGraph: false },
+  { name: 'app-d', path: '/home/user/code/app-d', exists: true, monorepo: false, subprojects: [], groups: ['team', 'agent-os'], git: { branch: 'main', dirty: 0, ahead: 3 }, hasClaudeMd: false, hasGraph: false, home: null },
 ]
 
 const PROJECTS_META = {
@@ -353,7 +357,7 @@ const PLANS = [
 const ARCHIVED = [
   {
     slug: 'onda1-dx', vault: 'pessoal', visibility: 'private', title: 'Onda 1 — DX do harness (kb status, kb map, guard)',
-    status: 'done', projects: ['kb-cli'], groups: ['agent-os'], stack: ['node'],
+    status: 'done', projects: ['kb-cli', 'jarvis'], groups: ['agent-os'], stack: ['node'],
     progress: { done: 5, total: 5, source: 'tasks' }, tasks: [], ready: [], openGates: 0, frozen: [], contracts: [],
     prototypeUrl: null, worktree: null, approvedBy: 'user', gates: [],
     lastExecution: { day: ymd(now - 9 * DAY), ts: now - 9 * DAY }, path: '/home/user/code/vault-pessoal/30-plans/_archive/onda1-dx',
@@ -414,6 +418,7 @@ const ACTIVITY = {
 
 const OVERVIEW = {
   generatedAt: now,
+  publicHost: '100.64.0.1',
   account: { email: 'user@example.com', subscription: 'max', provider: 'firstParty', apiKeySource: undefined, error: undefined, fetchedAt: now - 60000 },
   rateLimits: {
     available: true,
@@ -690,6 +695,446 @@ Funcionalidade: Extração
 \`\`\`
 `
 
+// --- projetos: detalhe, docs, contratos, workspace, comandos, processos -----
+// Shape de §6 do plano agentic-os-projetos-ux: nomes de campo = produção.
+
+const PUBLIC_HOST = '100.64.0.1'
+const HOME_JARVIS = '/home/user/code/vault-pessoal/10-projects/jarvis'
+const HOME_APPC = '/home/user/code/vault-team/10-projects/app-c'
+
+const fmBlock = (fm) =>
+  `---\n${Object.entries(fm)
+    .map(([k, v]) => `${k}: ${Array.isArray(v) ? `[${v.join(', ')}]` : v}`)
+    .join('\n')}\n---\n\n`
+
+/** Docs por projeto: rel → { fm, body, size? }. `size` > 512 KB simula o arquivo grande. */
+const DOCS = {
+  jarvis: {
+    '_project.md': {
+      fm: { type: 'project', title: 'Jarvis — agenticOS pessoal', status: 'active', updated: ymd(now - DAY), projects: ['jarvis', 'app-b'] },
+      body: `# Jarvis — agenticOS pessoal
+
+Console web (mobile-first) sobre o **Claude Agent SDK**: sessões persistentes que
+sobrevivem ao reload, dashboard de consumo da subscription, frota do herdr e o
+console do devflow. Roda na máquina e abre pelo Tailscale no celular.
+
+A arquitetura está em [[c4-integracao]]; a decisão de não ter build em
+[[0001-ui-sem-build|ADR 0001]].
+
+## Stack
+
+- Node 22 + Hono + tsx (sem build no servidor)
+- Front vanilla ES modules; \`marked\`, \`highlight.js\` e \`mermaid\` do cdnjs
+
+## Como rodar
+
+\`\`\`bash
+pnpm dev        # http://localhost:4747
+pnpm dev:mock   # protótipo, porta 4748
+\`\`\`
+`,
+    },
+    'roadmap.md': {
+      fm: { type: 'roadmap', title: 'Roadmap', status: 'draft', updated: ymd(now - 3 * DAY) },
+      body: `# Roadmap
+
+- [x] Sessões persistentes
+- [x] Console do devflow
+- [ ] Detalhe do projeto com docs, comandos e processos
+- [ ] Notificações push das permissões pendentes
+`,
+    },
+    'architecture/c4-integracao.md': {
+      fm: { type: 'architecture', title: 'C4 — integração do Jarvis', status: 'active', updated: ymd(now - 2 * DAY) },
+      body: `# C4 — integração do Jarvis
+
+Contexto do sistema: quem fala com o Jarvis e com o quê ele fala.
+
+\`\`\`mermaid
+C4Context
+  title Jarvis — contexto
+  Person(user, "Gregio", "notebook e celular (Tailscale)")
+  System(jarvis, "Jarvis", "Hono + web vanilla")
+  System_Ext(sdk, "Claude Agent SDK", "sessões e ferramentas")
+  System_Ext(kb, "kb CLI", "vault + grafo central")
+  System_Ext(herdr, "herdr", "panes e agentes")
+  Rel(user, jarvis, "usa", "HTTPS/SSE")
+  Rel(jarvis, sdk, "query() streaming")
+  Rel(jarvis, kb, "execFile")
+  Rel(jarvis, herdr, "socket")
+\`\`\`
+
+## Processos gerenciados
+
+\`\`\`mermaid
+sequenceDiagram
+  participant B as browser
+  participant J as jarvis
+  participant P as dev server
+  B->>J: POST /api/procs {cmd, cwd}
+  J->>P: spawn bash -lc (detached, log em arquivo)
+  J-->>B: 201 {status: starting}
+  P-->>J: escuta :4100
+  J-->>B: GET /api/procs → up :4100
+\`\`\`
+
+Detalhes das sessões em [[sessoes]].
+`,
+    },
+    'architecture/sessoes.md': {
+      fm: { type: 'architecture', title: 'Sessões persistentes', updated: ymd(now - 6 * DAY) },
+      body: `# Sessões persistentes
+
+Cada evento ganha \`seq\` e vai para \`sessions/<id>/events.jsonl\`. Reviver = \`resume\`
+com o id do CLI. Ver [[c4-integracao|o diagrama C4]].
+`,
+    },
+    'adr/0001-ui-sem-build.md': {
+      fm: { type: 'adr', title: 'ADR 0001 — UI sem build', status: 'accepted', updated: ymd(now - 20 * DAY) },
+      body: `# ADR 0001 — UI sem build
+
+## Contexto
+
+O front é pequeno e roda em uma pessoa só. Build (Vite, esbuild) traria um passo a
+mais em cada mudança e um \`dist/\` para servir.
+
+## Decisão
+
+ES modules servidos direto de \`web/\`; bibliotecas só do cdnjs com versão fixa.
+O desenho de onde isso roda está em [[c4-integracao]]. O benchmark antigo fica em
+[[benchmark-vite|benchmark do Vite]] (não existe mais na casa: vira texto).
+
+## Consequências
+
+- Sem TypeScript no front (JSDoc quando precisar).
+- \`md()\` + \`enhance()\` fazem o markdown rico em runtime.
+`,
+    },
+    'guides/rodar-no-celular.md': {
+      fm: { type: 'guide', title: 'Abrir pelo celular (Tailscale)', updated: ymd(now - DAY) },
+      body: `# Abrir pelo celular
+
+1. \`JARVIS_TOKEN\` no \`.env\`.
+2. Abra \`http://100.64.0.1:4747/?token=…\` no celular.
+3. Dev server só em \`localhost\` não abre: suba com \`--host 0.0.0.0\`.
+`,
+    },
+    'specs/dump-sessoes.md': { fm: { type: 'spec', title: 'Dump de sessões (grande)' }, body: '# dump\n', size: 900 * 1024 },
+  },
+  'app-c': {
+    '_project.md': {
+      fm: { type: 'project', title: 'app-c — white-label nx', status: 'active', updated: ymd(now - 4 * DAY) },
+      body: `# app-c — white-label nx
+
+Monorepo **nx** com um app por marca (\`apps/brand-*\`) sobre os pacotes compartilhados
+de UI e tema. Detalhes em [[monorepo]].
+
+## Marcas
+
+| app | porta |
+| --- | --- |
+| brand-a | 4100 |
+| brand-b | 4000 |
+| brand-c | 4106 |
+`,
+    },
+    'architecture/monorepo.md': {
+      fm: { type: 'architecture', title: 'Monorepo e dependências', updated: ymd(now - 9 * DAY) },
+      body: `# Monorepo
+
+\`\`\`mermaid
+graph LR
+  brand-a --> shared-ui
+  brand-b --> shared-ui
+  brand-c --> shared-ui
+  shared-ui --> tailwind-config
+  brand-a --> api-client
+\`\`\`
+`,
+    },
+  },
+}
+
+const README = {
+  jarvis: '# jarvis\n\nConsole web do agenticOS. Veja a casa no vault para arquitetura e ADRs.\n\n## Rodar\n\n```bash\npnpm dev\n```\n',
+  'app-b': `# app-b
+
+Pipeline que converte o acervo de PDFs em markdown com índice por tema. Roda como CLI
+local; não tem dev server.
+
+## Uso
+
+\`\`\`bash
+pnpm extract ./pdfs
+\`\`\`
+`,
+  'app-c': '# app-c\n\nWhite-label em nx. `pnpm exec nx run brand-a:dev`.\n',
+}
+const CLAUDE_MD = {
+  jarvis: '# agentic-os\n\n> 📚 Conhecimento deste projeto mora no vault: `vault-pessoal/10-projects/jarvis/`\n',
+  'app-b': '# app-b\n\nRegras do repo: Python 3.12 para o OCR, Node para o índice.\n',
+  'app-c': '# app-c\n\n> 📚 Conhecimento mora no vault: `vault-team/10-projects/app-c/`\n',
+}
+
+const homeOf = (name) => PROJECTS.find((p) => p.name === name)?.home || null
+
+function docsTree(name) {
+  const home = homeOf(name)
+  const files = home ? DOCS[name] || {} : {}
+  const tree = Object.entries(files).map(([rel, d]) => ({
+    rel,
+    title: d.fm.title || rel.split('/').pop().replace(/\.md$/, ''),
+    type: d.fm.type || null,
+    folder: rel.includes('/') ? rel.split('/').slice(0, -1).join('/') : '',
+    size: d.size || fmBlock(d.fm).length + d.body.length,
+  }))
+  const repoFile = (rel, src) => ({ rel, exists: Boolean(src[name]) })
+  return { home, tree, repo: [repoFile('README.md', README), repoFile('CLAUDE.md', CLAUDE_MD)] }
+}
+
+const CONTRACT_PROJ = `---
+id: pessoal-contract-projetos-ux
+type: contract
+title: "Contrato — detalhe do projeto"
+status: draft
+---
+
+# Contrato — detalhe do projeto
+
+> Ainda livre: vira 🧊 depois do gate TB.
+
+## Funcionalidade: Processos gerenciados
+
+\`\`\`gherkin
+# language: pt
+Funcionalidade: Processos gerenciados
+
+  Cenário: subir um dev server pela web
+    Dado o projeto "app-c" com o alvo "brand-a"
+    Quando o usuário toca em "subir" no comando "dev"
+    Então o processo aparece como "iniciando"
+    E vira "no ar :4100" quando a porta responde
+
+  Cenário: servidor só em localhost
+    Dado um processo no ar que não responde no IP do Tailscale
+    Então a linha mostra "rede ✗" com a dica de --host 0.0.0.0
+\`\`\`
+`
+
+const CONTRACTS = {
+  jarvis: [
+    { file: 'jarvis.feature.md', path: `${HOME_JARVIS}/behaviors/jarvis.feature.md`, body: CONTRACT, frozen: { plan: 'jarvis-agenticos', frozenAt: iso(now - 2 * DAY) }, plans: [{ vault: 'pessoal', slug: 'jarvis-agenticos', archived: false }] },
+    { file: 'projetos-ux.feature.md', path: `${HOME_JARVIS}/behaviors/projetos-ux.feature.md`, body: CONTRACT_PROJ, frozen: null, plans: [] },
+  ],
+  'app-c': [
+    { file: 'billing.feature.md', path: `${HOME_APPC}/behaviors/billing.feature.md`, body: PDFS_CONTRACT.replace(/pdfs/g, 'billing'), frozen: { plan: 'billing-metadata', frozenAt: iso(now - 5 * DAY) }, plans: [{ vault: 'team', slug: 'billing-metadata', archived: false }] },
+  ],
+}
+
+// Descoberta ao vivo (nx graph) do app-c: 3 apps + 4 packages; brand-c e os pacotes
+// novos estão "fora do kb", legacy-theme está no kb mas a pasta sumiu (missing).
+const APPC = '/home/user/code/app-c'
+const WS_APPC = [
+  { name: 'brand-a', root: 'apps/brand-a', kind: 'app', port: 4100, scripts: ['dev', 'build', 'lint'], targets: ['dev', 'build', 'lint', 'test'], deps: ['shared-ui', 'api-client'] },
+  { name: 'brand-b', root: 'apps/brand-b', kind: 'app', port: 4000, scripts: ['dev', 'build'], targets: ['dev', 'build', 'lint'], deps: ['shared-ui'] },
+  { name: 'brand-c', root: 'apps/brand-c', kind: 'app', port: 4106, scripts: ['dev', 'build'], targets: ['dev', 'build'], deps: ['shared-ui', 'tailwind-config'] },
+  { name: 'shared-ui', root: 'packages/shared-ui', kind: 'package', scripts: ['storybook', 'build', 'test'], targets: ['build', 'lint', 'test'], deps: ['tailwind-config'] },
+  { name: 'tailwind-config', root: 'packages/tailwind-config', kind: 'package', scripts: [], targets: ['lint'], deps: [] },
+  { name: 'api-client', root: 'packages/api-client', kind: 'package', scripts: ['build', 'test'], targets: ['build', 'test'], deps: [] },
+].map((s) => ({ ...s, path: `${APPC}/${s.root}` }))
+
+function workspace(name) {
+  const proj = PROJECTS.find((p) => p.name === name)
+  if (name !== 'app-c' || !proj) return { tool: 'none', subprojects: [] }
+  const reg = new Set((proj.subprojects || []).map((s) => s.subpath))
+  const found = WS_APPC.map((s) => ({ ...clone(s), registered: reg.has(s.root), missing: false }))
+  const missing = (proj.subprojects || [])
+    .filter((s) => !WS_APPC.some((w) => w.root === s.subpath))
+    .map((s) => ({ name: s.name.replace(/^app-c-/, ''), root: s.subpath, path: s.path, kind: s.subpath.startsWith('apps/') ? 'app' : 'package', registered: true, missing: true, scripts: [], targets: [], deps: [] }))
+  return { tool: 'nx', subprojects: [...found, ...missing] }
+}
+
+const SERVE = /^(dev|start|serve|preview|watch|storybook)(:|$)/
+const PORT_RE = /--port\s+(\d+)|-p\s+(\d+)|PORT=(\d+)/
+const portOf = (cmd) => {
+  const m = PORT_RE.exec(cmd || '')
+  return m ? Number(m[1] || m[2] || m[3]) : null
+}
+const modeOf = (label, cmd) => (SERVE.test(label) || /--watch/.test(cmd) ? 'serve' : 'run')
+
+const ROOT_SCRIPTS = {
+  jarvis: ['dev', 'start', 'dev:mock', 'start:mock', 'typecheck'],
+  'app-b': ['extract', 'index', 'test'],
+  'app-c': ['build', 'lint', 'test', 'format'],
+  'app-d': ['dev', 'build'],
+}
+
+const PRESETS = [
+  { id: 'pre-1', project: 'app-c', cwd: APPC, label: 'brand-a exposto', cmd: 'pnpm exec nx run brand-a:dev --host 0.0.0.0', mode: 'serve', target: 'apps/brand-a' },
+  { id: 'pre-2', project: 'jarvis', cwd: '/home/user/code/jarvis', label: 'mock na rede', cmd: 'HOST=0.0.0.0 PORT=4749 pnpm dev:mock', mode: 'serve', target: 'root' },
+]
+
+function catalog(name) {
+  const proj = PROJECTS.find((p) => p.name === name)
+  if (!proj) return null
+  const cmd = (id, label, c, source, port) => {
+    const out = { id, label, cmd: c, source, mode: modeOf(label, c) }
+    const pt = port ?? portOf(c)
+    if (pt) out.port = pt
+    return out
+  }
+  const presetsFor = (target) =>
+    PRESETS.filter((x) => x.project === name && x.target === target).map((x) => ({ id: x.id, label: x.label, cmd: x.cmd, source: 'preset', mode: x.mode, ...(portOf(x.cmd) ? { port: portOf(x.cmd) } : {}) }))
+  const targets = [
+    {
+      id: 'root',
+      label: 'raiz',
+      cwd: proj.path,
+      commands: [...(ROOT_SCRIPTS[name] || []).map((s) => cmd(`script:${s}`, s, `pnpm run ${s}`, 'script', name === 'jarvis' && s.startsWith('dev') ? (s === 'dev' ? 4747 : 4748) : null)), ...presetsFor('root')],
+    },
+  ]
+  if (name === 'app-c') {
+    for (const s of workspace(name).subprojects.filter((x) => !x.missing)) {
+      targets.push({
+        id: s.root,
+        label: s.name,
+        cwd: proj.path,
+        commands: [
+          ...s.scripts.map((x) => cmd(`script:${s.root}:${x}`, x, `pnpm -C ${s.root} run ${x}`, 'script', x === 'dev' ? s.port : x === 'storybook' ? 6006 : null)),
+          ...s.targets.map((t) => cmd(`nx:${s.name}:${t}`, t, `pnpm exec nx run ${s.name}:${t}`, 'nx', t === 'dev' ? s.port : null)),
+          ...presetsFor(s.root),
+        ],
+      })
+    }
+  }
+  return { targets }
+}
+
+// Processos gerenciados. Status: starting → up (porta responde) · running (sem porta)
+// · exited (exitCode) · killed. `exposed`: responde no PUBLIC_HOST? (null sem porta).
+const PROCS = [
+  {
+    id: 'proc-brand-a', project: 'app-c', subproject: 'brand-a', cwd: APPC, cmd: 'pnpm exec nx run brand-a:dev --host 0.0.0.0', mode: 'serve', label: 'brand-a exposto',
+    pid: 48211, startedAt: now - 42 * 60000, port: 4100, status: 'up', exitCode: null, endedAt: null, exposed: true,
+    log: ['> nx run brand-a:dev --host 0.0.0.0', '', '  VITE v7.1.4  ready in 812 ms', '', '  ➜  Local:   http://localhost:4100/', '  ➜  Network: http://100.64.0.1:4100/', '12:04:31 [vite] hmr update /src/App.tsx'],
+  },
+  {
+    id: 'proc-brand-c', project: 'app-c', subproject: 'brand-c', cwd: APPC, cmd: 'pnpm exec nx run brand-c:dev', mode: 'serve', label: 'dev',
+    pid: 48377, startedAt: now - 18 * 60000, port: 4106, status: 'up', exitCode: null, endedAt: null, exposed: false,
+    log: ['> nx run brand-c:dev', '', '  ▲ Next.js 16.0.1', '  - Local:        http://localhost:4106', '', ' ✓ Ready in 2.4s'],
+  },
+  {
+    id: 'proc-storybook', project: 'app-c', subproject: 'shared-ui', cwd: APPC, cmd: 'pnpm -C packages/shared-ui run storybook', mode: 'serve', label: 'storybook',
+    pid: 47102, startedAt: now - 3 * 3600000, port: 6006, status: 'exited', exitCode: 1, endedAt: now - 3 * 3600000 + 9000, exposed: null,
+    log: ['> shared-ui@0.4.0 storybook', '> storybook dev -p 6006', '', '@storybook/cli v9.1.0', '', 'ERR! Error: Cannot find module \'@storybook/react-vite\'', 'ERR!   at Module._resolveFilename (node:internal/modules/cjs/loader:1225:15)', ' ELIFECYCLE  Command failed with exit code 1.'],
+  },
+  {
+    id: 'proc-typecheck', project: 'jarvis', subproject: null, cwd: '/home/user/code/jarvis', cmd: 'pnpm run typecheck', mode: 'run', label: 'typecheck',
+    pid: 46990, startedAt: now - 26 * 60000, port: null, status: 'exited', exitCode: 0, endedAt: now - 26 * 60000 + 12000, exposed: null,
+    log: ['> jarvis@0.0.1 typecheck /home/user/code/jarvis', '> tsc --noEmit', '', 'Done in 11.8s'],
+  },
+]
+const ALIVE = new Set(['starting', 'up', 'running'])
+const procView = (p) => {
+  const { log, ...rest } = p
+  return clone(rest)
+}
+
+/** Protótipos de porta fixa sem processo gerenciado na mesma porta → `external: true`. */
+function externalProcs() {
+  const ports = new Set(PROCS.filter((p) => ALIVE.has(p.status) && p.port).map((p) => p.port))
+  return OVERVIEW.prototypes
+    .filter((x) => x.port && !ports.has(x.port))
+    .map((x) => ({
+      id: `ext-${x.port}`, external: true, project: 'app-c', subproject: x.app, cwd: x.path, cmd: null, mode: 'serve', label: x.app,
+      pid: null, startedAt: null, port: x.port, status: x.up ? 'up' : x.up === false ? 'down' : 'unknown', exitCode: null, endedAt: null, exposed: null,
+    }))
+}
+
+function procsList(project) {
+  const rows = [...PROCS.map(procView), ...externalProcs()].filter((p) => !project || p.project === project)
+  const rank = (p) => (ALIVE.has(p.status) ? 0 : p.external ? 1 : 2)
+  return rows.sort((a, b) => rank(a) - rank(b) || (b.startedAt || 0) - (a.startedAt || 0))
+}
+
+// o log do brand-a passa de 200 linhas: o botão `mais` do painel tem o que mostrar
+for (let i = 0; i < 240; i++) PROCS[0].log.push(`${String(11 + Math.floor(i / 60)).padStart(2, '0')}:${String(i % 60).padStart(2, '0')}:07 [vite] hmr update /src/components/Card${i % 9}.tsx`)
+
+/** POST /api/procs — entra `starting`, vira `up` (ou `running`) em 2 s; `run` sai sozinho. */
+function startProc(b) {
+  const bad = (msg, status = 400) => Object.assign(new Error(msg), { status })
+  if (!b.project || !b.cwd || !String(b.cmd || '').trim()) throw bad('project, cwd e cmd são obrigatórios')
+  if (!PROJECTS.some((p) => p.name === b.project)) throw bad(`cwd fora dos repos registrados: ${b.cwd}`)
+  if (PROCS.filter((p) => ALIVE.has(p.status)).length >= 8) throw bad('limite de 8 processos vivos (JARVIS_MAX_PROCS)', 409)
+  const cmd = String(b.cmd).trim()
+  const mode = b.mode === 'serve' ? 'serve' : 'run'
+  const port = portOf(cmd) ?? (Number(b.port) || null)
+  const busy = port && [...PROCS.filter((p) => ALIVE.has(p.status)), ...OVERVIEW.prototypes.filter((x) => x.up)].some((p) => p.port === port)
+  const p = {
+    id: `proc-${Date.now().toString(36)}`, project: b.project, subproject: b.subproject || null, cwd: b.cwd, cmd, mode, label: b.label || cmd.split(/\s+/).slice(-1)[0],
+    pid: 50000 + Math.floor(Math.random() * 9000), startedAt: Date.now(), port, status: 'starting', exitCode: null, endedAt: null, exposed: null,
+    log: [`$ ${cmd}`, ''],
+  }
+  PROCS.unshift(p)
+  const fail = /lint|fail/.test(cmd)
+  setTimeout(() => {
+    if (p.status !== 'starting') return
+    if (mode === 'serve') {
+      p.status = port ? 'up' : 'running'
+      p.exposed = port ? /0\.0\.0\.0|--host(\s|$)/.test(cmd) : null
+      p.log.push('  ready in 640 ms', port ? `  ➜  Local:   http://localhost:${port}/` : '  watching for changes…')
+    } else {
+      p.status = 'running'
+      p.log.push('> checando…')
+    }
+  }, 2000)
+  if (mode === 'run')
+    setTimeout(() => {
+      if (!ALIVE.has(p.status)) return
+      p.log.push(...(fail ? ['src/app.ts:12:7 - error TS2322: Type string is not assignable to type number.', '', 'Found 1 error.'] : ['', 'Done in 4.1s']))
+      Object.assign(p, { status: 'exited', exitCode: fail ? 1 : 0, endedAt: Date.now() })
+    }, 4500)
+  const out = procView(p)
+  if (busy) out.warning = `a porta ${port} já responde — pode ser o mesmo app fora do Jarvis`
+  return out
+}
+
+function projectsList() {
+  return PROJECTS.map((p) => ({
+    ...clone(p),
+    liveSubprojects: p.name === 'app-c' ? WS_APPC.length : 0,
+    procs: PROCS.filter((x) => x.project === p.name && ALIVE.has(x.status)).map(procView),
+  }))
+}
+
+function projectDetail(name) {
+  const row = projectsList().find((p) => p.name === name)
+  if (!row) throw Object.assign(new Error(`projeto não encontrado: ${name}`), { status: 404 })
+  const home = row.home
+  const doc = home && DOCS[name]?.['_project.md']
+  const about = doc
+    ? { source: 'vault', title: doc.fm.title, md: doc.body.split(/\n## /)[0].replace(/^# .*\n+/, '') }
+    : README[name]
+      ? { source: 'readme', title: name, md: README[name].split(/\n## /)[0].replace(/^# .*\n+/, '') }
+      : null
+  const inRepo = (cwd) => cwd && (cwd === row.path || cwd.startsWith(row.path + '/') || cwd.startsWith(`${WT}/${name}-`))
+  const allPlans = [...PLANS.map((p) => ({ ...p, archived: false })), ...ARCHIVED.map((p) => ({ ...p, archived: true }))]
+  const GROUPS = {
+    'agent-os': { title: 'Agent OS', members: [{ project: 'jarvis' }, { project: 'app-d' }, { project: 'app-c', sub: 'brand-a' }] },
+    team: { title: null, members: [{ project: 'app-c' }, { project: 'app-d' }] },
+    'brand-b': { title: null, members: [{ project: 'app-c', sub: 'brand-b' }] },
+    fitness: { title: 'Fitness', members: [{ project: 'app-b' }] },
+  }
+  const related = {
+    groups: (row.groups || []).map((g) => ({ name: g, title: GROUPS[g]?.title || null, members: (GROUPS[g]?.members || []).filter((m) => m.project !== name || m.sub) })),
+    projects: doc?.fm.projects ? doc.fm.projects.filter((x) => x !== name) : [],
+    plans: allPlans.filter((p) => (p.projects || []).includes(name)).map((p) => ({ vault: p.vault, slug: p.slug, title: p.title, status: p.status, archived: p.archived, activity: p.activity })),
+    sessions: SESSIONS.filter((s) => s.live && inRepo(s.cwd)).map((s) => ({ id: s.id, title: s.title, state: s.state, cwd: s.cwd, live: s.live, pendingPermissions: s.pendingPermissions })),
+    agents: OVERVIEW.agents.filter((a) => inRepo(a.cwd)).map((a) => ({ paneId: a.paneId, status: a.status, title: a.title, cwd: a.cwd })),
+  }
+  return { ...row, home, about, related }
+}
+
 // --- estado mutável do mock ------------------------------------------------
 const state = {
   settings: { ...OVERVIEW.settings },
@@ -763,7 +1208,7 @@ export async function mockApi(path, opts = {}) {
     ]
     return { name, path, vaultHome, registered, log }
   }
-  if (route === '/api/projects') return clone(PROJECTS)
+  if (route === '/api/projects') return projectsList()
   if (route === '/api/projects/worktrees') {
     if (method === 'POST') {
       const created = { path: `/home/user/code/worktrees/mock-${body.branch}`, branch: body.branch, head: 'aaaaaaa', isMain: false, exists: true, dirty: 0 }
@@ -776,6 +1221,87 @@ export async function mockApi(path, opts = {}) {
     }
     if (method === 'DELETE') return { ok: true }
     return clone(WORKTREES[q.get('path')] || [])
+  }
+  if (route === '/api/health') return { ok: true, cwd: '/home/user/code/jarvis', herdr: true, publicHost: PUBLIC_HOST }
+
+  // --- processos -------------------------------------------------------------
+  if (route === '/api/procs/herdr' && method === 'POST') {
+    if (!body.cmd || !body.cwd) throw Object.assign(new Error('cwd e cmd são obrigatórios'), { status: 400 })
+    return { ok: true, pane: { paneId: `w1:p${10 + Math.floor(Math.random() * 80)}` } }
+  }
+  if (route === '/api/procs' && method === 'POST') return startProc(body)
+  if (route === '/api/procs') return procsList(q.get('project'))
+  const prm = route.match(/^\/api\/procs\/([^/]+)(\/stop)?$/)
+  if (prm) {
+    const [, id, stop] = prm
+    const p = PROCS.find((x) => x.id === id)
+    if (!p) throw Object.assign(new Error(`processo não encontrado: ${id}`), { status: 404 })
+    if (stop) {
+      if (!ALIVE.has(p.status)) throw Object.assign(new Error('processo já encerrado'), { status: 409 })
+      Object.assign(p, { status: 'killed', endedAt: Date.now(), exitCode: null, exposed: null })
+      p.log.push('', '[jarvis] SIGTERM enviado')
+      return procView(p)
+    }
+    if (method === 'DELETE') {
+      if (ALIVE.has(p.status)) throw Object.assign(new Error('pare o processo antes de remover'), { status: 409 })
+      PROCS.splice(PROCS.indexOf(p), 1)
+      return { ok: true }
+    }
+    if (p.status === 'up' && Math.random() < 0.5) p.log.push(`${new Date().toLocaleTimeString('pt-BR')} [vite] hmr update /src/App.tsx`)
+    const n = Math.max(1, Number(q.get('tail')) || 200)
+    return { ...procView(p), log: p.log.slice(-n), lines: p.log.length }
+  }
+
+  // --- detalhe do projeto ----------------------------------------------------
+  const prj = route.match(/^\/api\/projects\/([^/]+)(\/.*)?$/)
+  if (prj) {
+    const name = decodeURIComponent(prj[1])
+    const rest = prj[2] || ''
+    const proj = PROJECTS.find((p) => p.name === name)
+    if (!proj) throw Object.assign(new Error(`projeto não encontrado: ${name}`), { status: 404 })
+    if (!rest) return projectDetail(name)
+    if (rest === '/docs') {
+      const rel = q.get('path')
+      if (!rel) return docsTree(name)
+      if (rel === 'README.md' || rel === 'CLAUDE.md') {
+        const src = (rel === 'README.md' ? README : CLAUDE_MD)[name]
+        if (!src) throw Object.assign(new Error(`${rel} não existe no repo`), { status: 404 })
+        return { rel, fm: {}, body: src }
+      }
+      const d = proj.home && DOCS[name]?.[rel]
+      if (!d) throw Object.assign(new Error(`doc fora da casa ou inexistente: ${rel}`), { status: 404 })
+      if ((d.size || 0) > 512 * 1024) throw Object.assign(new Error(`arquivo grande demais (${Math.round(d.size / 1024)} KB > 512 KB)`), { status: 413 })
+      return { rel, fm: clone(d.fm), body: d.body }
+    }
+    if (rest === '/contracts') return clone(proj.home ? CONTRACTS[name] || [] : [])
+    if (rest === '/workspace') {
+      if (q.get('refresh')) await delay(900) // nx graph de novo
+      return workspace(name)
+    }
+    if (rest === '/kb/scan' && method === 'POST') {
+      await delay(1400)
+      const ws = workspace(name)
+      proj.subprojects = ws.subprojects.filter((s) => !s.missing).map((s) => ({ name: `${name}-${s.name}`, path: s.path, subpath: s.root }))
+      proj.monorepo = proj.subprojects.length > 0
+      return {
+        ok: true,
+        log: [`$ kb project scan ${name}`, `nx: ${ws.subprojects.filter((s) => !s.missing).length} subprojetos`, ...ws.subprojects.map((s) => (s.missing ? `- ${s.root} (removido do registro: pasta ausente)` : s.registered ? `= ${s.root}` : `+ ${s.root} (.graphifyignore, graphify-out/.gitignore)`)), `✓ ${name} atualizado na config do kb`].join('\n'),
+      }
+    }
+    if (rest === '/commands') return catalog(name)
+    if (rest === '/commands/presets' && method === 'POST') {
+      if (!String(body.label || '').trim() || !String(body.cmd || '').trim()) throw Object.assign(new Error('nome e comando são obrigatórios'), { status: 400 })
+      const pre = { id: `pre-${Date.now().toString(36)}`, project: name, cwd: body.cwd || proj.path, label: body.label.trim(), cmd: body.cmd.trim(), mode: body.mode === 'serve' ? 'serve' : 'run', target: body.target || 'root' }
+      PRESETS.push(pre)
+      return clone(pre)
+    }
+    const dm = rest.match(/^\/commands\/presets\/([^/]+)$/)
+    if (dm && method === 'DELETE') {
+      const i = PRESETS.findIndex((x) => x.id === dm[1])
+      if (i < 0) throw Object.assign(new Error('preset não encontrado'), { status: 404 })
+      PRESETS.splice(i, 1)
+      return { ok: true }
+    }
   }
   if (route === '/api/agents') return clone(OVERVIEW.agents)
   if (/^\/api\/agents\/.+\/focus$/.test(route)) return { ok: true }

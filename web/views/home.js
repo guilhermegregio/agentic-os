@@ -1,8 +1,9 @@
 // views/home.js — dashboard. Widgets em ordem de importância; nenhum card
 // quebra por campo ausente (tudo que falta vira "—").
-import { api, esc, fmtUsd, shortPath, resetIn, pct, toast, guard, setCrumb, refreshLive } from '../app.js'
+import { api, esc, fmtUsd, shortPath, resetIn, pct, toast, guard, setCrumb, refreshLive, health } from '../app.js'
 import { sparkline, hbars, meter } from '../charts.js'
 import { activityPill, stateOrder, toMs } from './plan-activity.js'
+import { procRowHtml, handleProcClick, isAlive } from './project-procs.js'
 
 const card = (title, n, body, cls = '') =>
   `<section class="card ${cls}"><h2>${esc(title)}${n !== undefined && n !== null ? `<span class="n">${esc(n)}</span>` : ''}</h2>${body}</section>`
@@ -178,27 +179,39 @@ function wRisk(ov) {
   return card('Trabalho não salvo', rows.length || null, body)
 }
 
-// 9) Protótipos -------------------------------------------------------------
-function wPrototypes(ov) {
-  const fromPlans = (ov.plans || [])
-    .filter((p) => p.prototypeUrl)
-    .map((p) => ({ app: p.slug, url: p.prototypeUrl, up: null }))
-  const seen = new Set()
-  const rows = [...(ov.prototypes || []), ...fromPlans].filter((r) => {
-    const key = r.url || r.app
-    return !key || seen.has(key) ? false : seen.add(key)
-  })
+// 9) Processos — gerenciados (todos os projetos) + protótipos de porta fixa +
+// prototypeUrl dos planos, deduplicados por porta/URL; links host-aware.
+function wProcesses(ov, procs) {
+  const rows = []
+  const ports = new Set()
+  const urls = new Set()
+  const portOfUrl = (u) => {
+    try {
+      const x = new URL(u)
+      return x.port ? Number(x.port) : null
+    } catch {
+      return null
+    }
+  }
+  const add = (r) => {
+    const port = r.port || (r.url ? portOfUrl(r.url) : null)
+    if (port && ports.has(port)) return
+    if (r.url && urls.has(r.url)) return
+    if (port) ports.add(port)
+    if (r.url) urls.add(r.url)
+    rows.push(r)
+  }
+  // vivos primeiro; encerrados não entram na Home (ficam na aba do projeto)
+  for (const p of (procs || []).filter((x) => isAlive(x) || x.external)) add(p)
+  for (const x of ov.prototypes || [])
+    add({ id: `ext-${x.port}`, external: true, label: x.app, subproject: x.app, cwd: x.path, port: x.port, url: x.url, status: x.up ? 'up' : x.up === false ? 'down' : 'unknown' })
+  for (const pl of (ov.plans || []).filter((x) => x.prototypeUrl))
+    add({ id: '', external: true, label: pl.slug, url: pl.prototypeUrl, status: 'unknown', planUrl: true })
+  const alive = rows.filter((r) => isAlive(r) && !r.external).length
   const body = rows.length
-    ? `<ul class="list">${rows
-        .map(
-          (r) =>
-            `<li><span class="t">${esc(r.app)}<small>${esc(r.url || (r.port ? 'porta ' + r.port : '—'))}</small></span>
-             <span class="pill ${r.up === true ? 'ok' : r.up === false ? 'err' : ''}">${r.up === true ? 'no ar' : r.up === false ? 'fora' : '—'}</span>
-             ${r.url ? `<a class="btn sm" href="${esc(r.url)}" target="_blank" rel="noopener">abrir</a>` : '<span class="pill">sem url</span>'}</li>`,
-        )
-        .join('')}</ul>`
-    : empty()
-  return card('Protótipos', rows.length || null, body)
+    ? `<ul class="list procs">${rows.map((r) => procRowHtml(r, { actions: ['open', 'stop', 'up'], showProject: true })).join('')}</ul>`
+    : empty('nada no ar')
+  return card('Processos', alive ? `${alive} no ar` : rows.length || null, body)
 }
 
 // 10) MCP -------------------------------------------------------------------
@@ -239,7 +252,7 @@ export async function render(root, _params, ctx) {
   let timer = null
 
   const draw = async () => {
-    const [ov, usage] = await Promise.all([api('/api/overview'), usageCached()])
+    const [ov, usage, procs] = await Promise.all([api('/api/overview'), usageCached(), api('/api/procs').catch(() => null), health()])
     if (!ctx.isCurrent()) return ov
     root.innerHTML = `<div class="cards">
       ${wRateLimits(ov)}
@@ -251,7 +264,7 @@ export async function render(root, _params, ctx) {
       ${wFleet(ov)}
       ${wGates(ov)}
       ${wRisk(ov)}
-      ${wPrototypes(ov)}
+      ${wProcesses(ov, procs)}
       ${wMcp(ov)}
       ${wOrphans(ov)}
     </div>`
@@ -267,6 +280,7 @@ export async function render(root, _params, ctx) {
   }
 
   root.addEventListener('click', async (e) => {
+    if (await handleProcClick(e, { reload: async () => void (ov = (await draw()) || ov) })) return
     const go = e.target.closest('[data-go]')
     if (go) {
       location.hash = go.dataset.go

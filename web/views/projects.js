@@ -1,7 +1,8 @@
-// views/projects.js — projetos do kb e seus worktrees.
+// views/projects.js — projetos do kb e seus worktrees. O card leva ao detalhe
+// (views/project.js); os helpers de git/pills/worktrees são reaproveitados lá.
 import { api, esc, shortPath, toast, guard, setCrumb, openSessionDialog } from '../app.js'
 
-const pills = (p) =>
+export const pills = (p) =>
   [
     p.hasClaudeMd ? '<span class="pill">CLAUDE.md</span>' : '',
     p.hasGraph ? '<span class="pill">grafo</span>' : '',
@@ -9,30 +10,31 @@ const pills = (p) =>
     ...(p.groups || []).map((g) => `<span class="pill">${esc(g)}</span>`),
   ].join(' ')
 
-const gitLine = (g) =>
+export const gitLine = (g) =>
   g
     ? `<span class="pill">${esc(g.branch || '—')}</span>${g.dirty ? `<span class="pill warn">${g.dirty} sujo</span>` : ''}${
         g.ahead ? `<span class="pill acc">↑${g.ahead}</span>` : ''
       }`
     : '<span class="pill">sem git</span>'
 
+/** `N subprojetos` (· `M fora do kb` quando o disco difere do kb) e `K no ar`. */
+function livePills(p) {
+  const kb = (p.subprojects || []).length
+  const live = Number.isFinite(Number(p.liveSubprojects)) ? Number(p.liveSubprojects) : kb
+  const n = Math.max(kb, live)
+  const out = []
+  if (n) out.push(live !== kb && live > kb ? `<span class="pill warn">${n} subprojetos · ${live - kb} fora do kb</span>` : `<span class="pill">${n} subprojetos</span>`)
+  const up = (p.procs || []).length
+  if (up) out.push(`<span class="pill ok">${up} no ar</span>`)
+  return out.join('')
+}
+
 function projectCard(p) {
-  return `<section class="card" data-proj="${esc(p.path)}">
+  return `<section class="card link" data-proj="${esc(p.path)}" data-go="#/projects/${encodeURIComponent(p.name)}">
     <h2>${esc(p.name)}${p.exists === false ? '<span class="n">ausente</span>' : ''}</h2>
     <small class="dim" title="${esc(p.path)}">${esc(p.path)}</small>
-    <div class="row">${gitLine(p.git)}</div>
+    <div class="row">${gitLine(p.git)}${livePills(p)}</div>
     <div class="row">${pills(p) || '<span class="dim">—</span>'}</div>
-    ${
-      (p.subprojects || []).length
-        ? `<details class="tool"><summary><span class="n">subprojetos</span><span class="s">${p.subprojects.length}</span></summary>
-           <ul class="list">${p.subprojects
-             .map(
-               (sp) =>
-                 `<li><span class="t">${esc(sp.name)}<small>${esc(shortPath(sp.path, 3))}</small></span><button class="btn sm" data-new="${esc(sp.path)}">sessão</button></li>`,
-             )
-             .join('')}</ul></details>`
-        : ''
-    }
     <div class="row">
       <button class="btn sm primary" data-new="${esc(p.path)}">nova sessão</button>
       <button class="btn sm" data-wt="${esc(p.path)}">worktrees</button>
@@ -41,7 +43,7 @@ function projectCard(p) {
   </section>`
 }
 
-function worktreesHtml(repoPath, rows, sessions) {
+export function worktreesHtml(repoPath, rows, sessions) {
   const cwds = new Set((sessions || []).filter((s) => s.live).map((s) => s.cwd))
   const list = rows.length
     ? `<ul class="list">${rows
@@ -94,19 +96,16 @@ function newProjectDialog() {
 
 export async function render(root, _params, ctx) {
   setCrumb('Projetos')
-  let sessions = []
   let meta = null
   const dlg = newProjectDialog()
   const pf = dlg.querySelector('form')
   ctx.onLeave(() => dlg.remove())
   const load = async () => {
-    const [projects, ov, sess] = await Promise.all([
+    const [projects, ov] = await Promise.all([
       api('/api/projects'),
       api('/api/overview').catch(() => null),
-      api('/api/sessions').catch(() => []),
     ])
     if (!ctx.isCurrent()) return
-    sessions = sess
     const orph = ov?.orphanWorktrees || []
     root.innerHTML = `<div class="toolbar"><h1>Projetos</h1><span class="dim">${projects.length} registrados no kb</span><button class="btn sm primary" data-newproj>novo projeto</button></div>
       <div class="cards">
@@ -127,23 +126,7 @@ export async function render(root, _params, ctx) {
   }
   await load()
 
-  /** Recarrega (e mostra) a lista de worktrees de um card. */
-  async function loadWorktrees(repoPath, box) {
-    if (!box) return
-    box.hidden = false
-    box.innerHTML = '<div class="empty">carregando…</div>'
-    try {
-      const [rows, sess] = await Promise.all([
-        api(`/api/projects/worktrees?path=${encodeURIComponent(repoPath)}`),
-        api('/api/sessions').catch(() => sessions),
-      ])
-      if (!ctx.isCurrent()) return
-      sessions = sess || sessions
-      box.innerHTML = worktreesHtml(repoPath, rows, sessions)
-    } catch (err) {
-      if (ctx.isCurrent()) box.innerHTML = `<div class="empty">erro: ${esc(err.message)}</div>`
-    }
-  }
+  wireWorktrees(root, ctx)
 
   const nameErr = pf.querySelector('[data-nameerr]')
   /** Erro inline sob o campo nome; '' limpa. Com erro, o foco volta ao nome. */
@@ -252,15 +235,47 @@ export async function render(root, _params, ctx) {
 
     const nw = e.target.closest('[data-new]')
     if (nw) return void openSessionDialog(nw.dataset.new)
+    // worktrees (botões e formulário do box) ficam no card sem navegar
+    if (e.target.closest('[data-wt], [data-wtbox], button, a, input, textarea, select')) return
+    const go = e.target.closest('[data-go]')
+    if (go) location.hash = go.dataset.go
+  })
+}
 
+/**
+ * Box de worktrees (listar, criar, remover) — o mesmo na lista e no detalhe.
+ * O container precisa de `[data-proj]` com um `[data-wtbox]` dentro e um botão
+ * `[data-wt=<repo>]` que abre/fecha. Devolve `load(repoPath, box)`.
+ */
+export function wireWorktrees(root, ctx) {
+  let sessions = []
+  async function load(repoPath, box) {
+    if (!box) return
+    box.hidden = false
+    box.innerHTML = '<div class="empty">carregando…</div>'
+    try {
+      const [rows, sess] = await Promise.all([
+        api(`/api/projects/worktrees?path=${encodeURIComponent(repoPath)}`),
+        api('/api/sessions').catch(() => sessions),
+      ])
+      if (!ctx.isCurrent()) return
+      sessions = sess || sessions
+      box.innerHTML = worktreesHtml(repoPath, rows, sessions)
+    } catch (err) {
+      if (ctx.isCurrent()) box.innerHTML = `<div class="empty">erro: ${esc(err.message)}</div>`
+    }
+  }
+
+  root.addEventListener('click', async (e) => {
     const wt = e.target.closest('[data-wt]')
     if (wt) {
-      const box = wt.closest('[data-proj]').querySelector('[data-wtbox]')
+      const box = wt.closest('[data-proj]')?.querySelector('[data-wtbox]')
+      if (!box) return
       if (!box.hidden) {
         box.hidden = true
         return
       }
-      await loadWorktrees(wt.dataset.wt, box)
+      await load(wt.dataset.wt, box)
       return
     }
 
@@ -276,7 +291,7 @@ export async function render(root, _params, ctx) {
           }),
         'worktree removido',
       )
-      if (ok) await loadWorktrees(rm.dataset.repo, box)
+      if (ok) await load(rm.dataset.repo, box)
     }
   })
 
@@ -297,9 +312,9 @@ export async function render(root, _params, ctx) {
     if (r) {
       const log = (r.log || []).join('\n') || r.path
       toast(r.path, 'ok')
-      // a lista do card ficou velha: o worktree novo tem de aparecer nela
+      // a lista do box ficou velha: o worktree novo tem de aparecer nela
       const box = f.closest('[data-wtbox]')
-      await loadWorktrees(f.dataset.repo, box)
+      await load(f.dataset.repo, box)
       const fresh = box.querySelector('[data-wtlog]')
       if (fresh) {
         fresh.hidden = false
@@ -308,4 +323,5 @@ export async function render(root, _params, ctx) {
     }
   })
 
+  return { load }
 }

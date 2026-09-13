@@ -346,7 +346,60 @@ export async function guard(fn, okMsg) {
 // --------------------------------------------------------------------------
 // Estado compartilhado (leve)
 // --------------------------------------------------------------------------
-export const state = { models: [], settings: null, projects: null, live: null }
+export const state = { models: [], settings: null, projects: null, live: null, publicHost: '' }
+
+/** /api/health uma vez por página: `herdr` (abrir pane) e `publicHost` (Tailscale). */
+let healthP = null
+export function health() {
+  healthP ||= api('/api/health')
+    .then((h) => {
+      if (h?.publicHost) state.publicHost = h.publicHost
+      return h || {}
+    })
+    .catch(() => {
+      healthP = null // falhou: a próxima chamada tenta de novo
+      return {}
+    })
+  return healthP
+}
+
+// --------------------------------------------------------------------------
+// URL host-aware — quem abriu o Jarvis pelo Tailscale (celular) ganha links do
+// Tailscale; no loopback o link é localhost e, com publicHost, sai um segundo.
+// --------------------------------------------------------------------------
+const LOOPBACK = /^(localhost|127(\.\d+){3}|0\.0\.0\.0|\[::1?\]|::1?)$/i
+export const isLoopback = (host = location.hostname) => LOOPBACK.test(String(host || ''))
+
+/** Porta (número) ou URL de dev server → URL no host certo. URL de outro host fica como está. */
+function toUrl(target, host) {
+  let u
+  try {
+    u = /^\d+$/.test(String(target)) ? new URL(`http://localhost:${target}`) : new URL(String(target))
+  } catch {
+    return null
+  }
+  if (!isLoopback(u.hostname)) return u.href
+  u.hostname = host
+  return u.href
+}
+export function hostUrl(target) {
+  if (target === null || target === undefined || target === '') return null
+  return toUrl(target, isLoopback() ? 'localhost' : location.hostname)
+}
+/** Segundo link (`tailscale`): só no loopback e só com publicHost conhecido. */
+export function tailscaleUrl(target) {
+  if (target === null || target === undefined || target === '' || !isLoopback() || !state.publicHost) return null
+  return toUrl(target, state.publicHost)
+}
+/** `abrir` + `tailscale` prontos para uma linha. */
+export function openLinks(target, label = 'abrir') {
+  const u = hostUrl(target)
+  if (!u) return ''
+  const ts = tailscaleUrl(target)
+  return `<a class="btn sm" href="${esc(u)}" target="_blank" rel="noopener">${esc(label)}</a>${
+    ts ? `<a class="btn sm" href="${esc(ts)}" target="_blank" rel="noopener" title="${esc(ts)}">tailscale</a>` : ''
+  }`
+}
 
 export async function models() {
   if (state.models.length) return state.models
@@ -489,6 +542,7 @@ const ROUTES = [
   { re: /^\/sessions\/?$/, mod: './views/sessions.js', nav: 'sessions', crumb: 'Sessões' },
   { re: /^\/s\/([^/]+)$/, mod: './views/sessions.js', nav: 'sessions', crumb: 'Sessão', detail: true, keys: ['id'], parent: '#/sessions' },
   { re: /^\/projects\/?$/, mod: './views/projects.js', nav: 'projects', crumb: 'Projetos' },
+  { re: /^\/projects\/([^/?]+)(?:\?([^#]*))?$/, mod: './views/project.js', nav: 'projects', crumb: 'Projeto', detail: true, keys: ['name', 'query'], parent: '#/projects' },
   { re: /^\/plans\/?$/, mod: './views/plans.js', nav: 'plans', crumb: 'Planos' },
   { re: /^\/plans\/([^/?]+)\/([^/?]+)(?:\?([^#]*))?$/, mod: './views/plans.js', nav: 'plans', crumb: 'Plano', detail: true, keys: ['vault', 'slug', 'query'], parent: '#/plans' },
 ]
@@ -578,6 +632,7 @@ async function footer() {
   if (!ov) return
   state.models = ov.models || []
   state.settings = ov.settings || state.settings
+  if (ov.publicHost) state.publicHost = ov.publicHost
   const a = ov.account || {}
   sideFoot.innerHTML = `${esc(a.email || 'conta —')}<br><span class="dim">${esc(a.subscription || a.apiKeySource || 'sem plano')}${
     isMock() ? ' · <b>mock</b>' : ''

@@ -378,9 +378,10 @@ function toUrl(target, host) {
   } catch {
     return null
   }
-  if (!isLoopback(u.hostname)) return u.href
+  if (!isLoopback(u.hostname)) return String(target)
   u.hostname = host
-  return u.href
+  // `http://host:4100`, não `http://host:4100/`: só a porta vira origem sem barra
+  return u.pathname === '/' && !u.search && !u.hash && !/^[a-z]+:\/\/[^/]+\/$/i.test(String(target)) ? u.origin : u.href
 }
 export function hostUrl(target) {
   if (target === null || target === undefined || target === '') return null

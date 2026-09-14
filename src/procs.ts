@@ -255,7 +255,7 @@ export async function start(input: StartInput): Promise<Proc & { warning?: strin
       cwd,
       detached: true,
       stdio: ['ignore', fd, fd],
-      env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' },
+      env: { ...process.env, NO_COLOR: '1' },
     })
   } finally {
     closeSync(fd) // o filho tem a própria cópia do descritor

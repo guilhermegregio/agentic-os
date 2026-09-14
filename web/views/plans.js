@@ -1,7 +1,7 @@
 // views/plans.js — console do devflow: lista de planos e o detalhe com gates,
 // plano, tasks (DAG + detalhe), contratos (gherkin), execução e a atividade
 // inferida. Renderização rica via md-enhance (highlight, copiar, mermaid).
-import { api, esc, md, shortPath, relTime, toast, guard, setCrumb } from '../app.js'
+import { api, esc, md, shortPath, relTime, toast, guard, setCrumb, health, openLinks } from '../app.js'
 import { enhance, copy } from '../md-enhance.js'
 import { contractsHtml, toggleFeats } from './plan-contracts.js'
 import { tasksHtml, toggleTask, taskFromNode } from './plan-tasks.js'
@@ -67,7 +67,7 @@ function actionsHtml(p) {
   const b = []
   if (p.prototypeUrl)
     b.push(
-      `<a class="btn sm" href="${esc(p.prototypeUrl)}" target="_blank" rel="noopener">abrir protótipo</a>
+      `${openLinks(p.prototypeUrl, 'abrir protótipo')}
        <span class="pill ${p.prototypeUp === true ? 'ok' : p.prototypeUp === false ? 'err' : ''}">${
          p.prototypeUp === true ? 'no ar' : p.prototypeUp === false ? 'fora' : '—'
        }</span>`,
@@ -131,7 +131,7 @@ async function detail(root, vault, slug, query, ctx) {
   }
 
   const paint = async () => {
-    ;[p, act] = await Promise.all([api(base), fetchAct()])
+    ;[p, act] = await Promise.all([api(base), fetchAct(), health()])
     if (!ctx.isCurrent()) return
     setCrumb(p.title || `${vault}/${slug}`)
     root.innerHTML = `<div class="toolbar">

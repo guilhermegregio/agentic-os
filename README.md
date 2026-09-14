@@ -82,12 +82,31 @@ de agentes ficam vazios (o chat, as sessões e o painel de custos funcionam sozi
   `working` › `waiting-human` › `idle` › `done` › `quiet` › `stale` (sem sinal há mais de
   `JARVIS_ACTIVITY_STALE_HOURS`). Uma passada para todos os planos, cache de 5 s; fonte
   que falha vira lista vazia sem derrubar a rota.
+- `src/projectinfo.ts` — detalhe do projeto: sobre (`_project.md` da casa ou README),
+  relacionados (grupos, projetos citados, planos, sessões e agentes no repo), docs da casa
+  (`behaviors/` fica de fora; path fora da casa → 404, acima de 512 KB → 413), contratos
+  com freeze e `kb project scan`.
+- `src/workspace.ts` — subprojetos ao vivo: `nx graph` (cache em `CACHE_DIR`, teto
+  `JARVIS_NX_TIMEOUT_MS`), depois `pnpm-workspace.yaml`/`workspaces`, depois as pastas
+  `apps/ packages/ services/ libs/ modules/`; o kb entra só como comparação
+  (`registered`, `missing`). A lista de projetos usa só a contagem rápida, nunca o nx.
+- `src/commands.ts` — catálogo por alvo (raiz e subprojetos): scripts, targets do nx e
+  presets (`DATA_DIR/commands.json`), com modo sugerido `serve`/`run` e porta.
+- `src/procs.ts` — processos gerenciados (ver [Processos](#processos)).
 - `src/server.ts` — Hono: REST + SSE.
-- `web/` — UI vanilla (ES modules, sem build). `md-enhance.js` enriquece tudo que passa
+- `web/` — UI vanilla (ES modules, sem build). Rotas por hash: `#/`, `#/sessions`,
+  `#/s/<id>`, `#/projects`, `#/projects/<nome>?tab=&doc=&sub=`, `#/plans`,
+  `#/plans/<vault>/<slug>`. `md-enhance.js` enriquece tudo que passa
   por `md()`: highlight por linguagem (gherkin pt/en incluso), barra com copiar e
   diagramas mermaid. Detalhe do plano em `views/plans.js` com as abas em
   `views/plan-tasks.js` (tabela, task aberta, DAG), `views/plan-contracts.js` (uma seção
-  por Funcionalidade) e `views/plan-activity.js` (atividade com refresh a cada 10 s).
+  por Funcionalidade) e `views/plan-activity.js` (atividade com refresh a cada 10 s). Detalhe do projeto em
+  `views/project.js` (cabeçalho, Visão geral, Contratos, Subprojetos) com as abas
+  `views/project-docs.js` (árvore da casa + README/CLAUDE.md, mermaid e wikilinks),
+  `views/project-commands.js` (catálogo, editar, presets, `abrir no herdr`) e
+  `views/project-procs.js` (lista, log, parar/remover — `procRowHtml` também desenha o
+  widget Processos da Home). `hostUrl`/`openLinks` em `app.js` montam os links pelo host
+  da página (e o segundo link `tailscale` quando aberta em localhost).
 
 **Libs do cdnjs:** `marked` e `highlight.js` entram por `<script>` em `web/index.html`;
 `mermaid` é baixado sob demanda por `md-enhance.js`, só quando a página tem um bloco
@@ -101,10 +120,23 @@ de agentes ficam vazios (o chat, as sessões e o painel de custos funcionam sozi
 | GET | `/api/usage?days=` | custo diário, por modelo/projeto, janelas hoje/semana/mês |
 | GET | `/api/usage/sessions` | sessões dos transcripts do CLI com custo |
 | GET/PATCH | `/api/settings` | `maxRunning`, modo/modelo/cwd padrão |
-| GET | `/api/projects` | projetos registrados no `kb` (git, CLAUDE.md, grafo) |
+| GET | `/api/health` | `herdr` (dá para abrir pane?) e `publicHost` (Tailscale) |
+| GET | `/api/projects` | projetos registrados no `kb` (git, CLAUDE.md, grafo) + `home`, `liveSubprojects` (contagem rápida) e `procs` vivos |
 | GET | `/api/projects/meta` | `codeDir`, grupos e vaults do `kb` para o diálogo "novo projeto" |
 | POST | `/api/projects` | `{name, description?, group?, vault?}` → cria o projeto; `{name, path, vaultHome?, registered, log}` |
 | GET/POST/DELETE | `/api/projects/worktrees` | listar / criar / remover worktrees |
+| GET | `/api/projects/:name` | detalhe: + `home`, `about {source, title, md}`, `related {groups, projects, plans, sessions, agents}`, `procs` vivos; 404 se não registrado |
+| GET | `/api/projects/:name/docs[?path=rel]` | sem `path`: `{home, tree, repo}`; com: `{rel, fm, body}` (404 fora da casa, 413 acima de 512 KB) |
+| GET | `/api/projects/:name/contracts` | `[{file, path, body, frozen {plan, frozenAt}, plans}]` de `behaviors/` (um nível de subpasta) |
+| GET | `/api/projects/:name/workspace[?refresh=1]` | `{tool: nx\|pnpm\|dirs\|none, warning?, subprojects[]}` |
+| POST | `/api/projects/:name/kb/scan` | roda `kb project scan <nome>` → `{ok, log}` |
+| GET | `/api/projects/:name/commands` | `{targets: [{id, label, cwd, commands[]}], warning?}` |
+| POST/DELETE | `/api/projects/:name/commands/presets[/:id]` | `{label, cmd, mode, target, cwd}` (400 sem nome ou comando) / remove |
+| GET | `/api/procs?project=` | gerenciados + protótipos `external`; vivos, externos, encerrados |
+| POST | `/api/procs` | `{project, subproject?, cwd, cmd, mode, label?, port?}` → processo (+ `warning` se a porta já respondia); 400 cwd fora dos repos/worktrees, 409 no limite |
+| GET | `/api/procs/:id?tail=` | processo + `log` (cauda) e `lines` (total) |
+| POST | `/api/procs/:id/stop` · DELETE `/api/procs/:id` | SIGTERM (SIGKILL após 5 s) · remove encerrado e apaga o log (409 se vivo) |
+| POST | `/api/procs/herdr` | `{cwd, cmd}` num pane novo do herdr, sem gerência; 409 fora do herdr |
 | GET | `/api/agents` | agentes do herdr; `POST /api/agents/:pane/focus` |
 | GET | `/api/plans?archived=1` · `/api/plans/:vault/:slug` | planos do devflow, markdown, tasks, contratos; a lista traz `activity` `{state, since, reason}` por plano |
 | GET | `/api/plans/:vault/:slug/activity` | atividade inferida: `state`, `reason`, `since`, `waiting`, `agents`, `sessions`, `cli`, `tasks` (worktree/branch/merged); 404 se o plano não existe |
@@ -120,6 +152,33 @@ de agentes ficam vazios (o chat, as sessões e o painel de custos funcionam sozi
 | POST | `/api/sessions/:id/handoff` | `{openPane?}` → `claude --resume <id>` (web → CLI) |
 | GET | `/api/sessions/:id/events?since=` | SSE: replay do disco + vivo |
 | DELETE | `/api/sessions/:id?archive=1\|purge=1` | fecha / arquiva / apaga |
+
+## Processos
+
+Comando subido pela web (aba Comandos, `subir` de um subprojeto ou da Home) vira processo
+gerenciado: `bash -lc <cmd>` `detached`, com stdout e stderr direto em
+`<JARVIS_DATA_DIR>/procs/<id>.log` e o registro em `<JARVIS_DATA_DIR>/procs.json`. Não
+há pipe para o Jarvis, então **reiniciar o Jarvis não derruba nada**: no boot os pids
+ainda vivos são adotados (mesmo id, `log` e `parar` continuam) e os que morreram com ele
+fora aparecem como encerrados sem código.
+
+- **Estado:** `iniciando` até a porta responder → `no ar :<porta>`; sem porta, `rodando`
+  enquanto o pid vive; one-shot termina em `saiu <código>` (morto após 10 min). A porta
+  vem do comando (`PORT=`, `--port`, `-p`), do catálogo ou da primeira
+  `http://localhost:<porta>` no log nos primeiros 60 s.
+- **`rede ✓` / `rede ✗`:** a porta também responde no host público
+  (`JARVIS_PUBLIC_HOST` ou Tailscale)? `rede ✗` quase sempre é dev server escutando só
+  em localhost — adicione `--host 0.0.0.0` (Vite/Astro) ou `--hostname 0.0.0.0` (Next).
+  Sem host público não há pill.
+- **Links:** aberto pelo Tailscale, `abrir` usa o host da página; aberto em localhost,
+  `abrir` vai para localhost e sai um segundo link `tailscale`.
+- **Limite:** `JARVIS_MAX_PROCS` vivos (default 8). Presets de comando ficam em
+  `<JARVIS_DATA_DIR>/commands.json`.
+- **Home:** o widget Processos (antes Protótipos) junta os vivos de todos os projetos, os
+  protótipos de porta fixa de `JARVIS_PROTOTYPES_PROJECT` e o `prototype_url` dos planos,
+  uma linha por porta.
+- **nx:** tasks do nx ligam `FORCE_COLOR` por conta própria, então o log de um
+  `nx run …` pode trazer o aviso do Node sobre `NO_COLOR` — é cosmético.
 
 ## Handoff com o Claude Code CLI
 

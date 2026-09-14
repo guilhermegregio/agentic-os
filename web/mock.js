@@ -927,7 +927,9 @@ const CONTRACTS = {
     { file: 'projetos-ux.feature.md', path: `${HOME_JARVIS}/behaviors/projetos-ux.feature.md`, body: CONTRACT_PROJ, frozen: null, plans: [] },
   ],
   'app-c': [
-    { file: 'billing.feature.md', path: `${HOME_APPC}/behaviors/billing.feature.md`, body: PDFS_CONTRACT.replace(/pdfs/g, 'billing'), frozen: { plan: 'billing-metadata', frozenAt: iso(now - 5 * DAY) }, plans: [{ vault: 'team', slug: 'billing-metadata', archived: false }] },
+    { file: 'billing.feature.md', path: `${HOME_APPC}/behaviors/billing.feature.md`, body: PDFS_CONTRACT.replace(/pdfs/g, 'billing'), frozen: { plan: 'billing-metadata', frozenAt: iso(now - 5 * DAY).slice(0, 10) }, plans: [{ vault: 'team', slug: 'billing-metadata', archived: false }] },
+    // subpasta de behaviors/ (um nível): `file` vem com a pasta; sem índice de freeze → livre
+    { file: 'brand-a/checkout.feature.md', path: `${HOME_APPC}/behaviors/brand-a/checkout.feature.md`, body: PDFS_CONTRACT.replace(/pdfs/g, 'checkout'), frozen: null, plans: [] },
   ],
 }
 
@@ -1007,7 +1009,8 @@ function catalog(name) {
       })
     }
   }
-  return { targets }
+  // o real repassa o aviso da descoberta (ex.: nx graph estourou e caiu no pnpm-workspace)
+  return name === 'app-d' ? { targets, warning: 'nx graph falhou: timeout de 30000 ms' } : { targets }
 }
 
 // Processos gerenciados. Status: starting → up (porta responde) · running (sem porta)
@@ -1053,7 +1056,8 @@ function externalProcs() {
 
 function procsList(project) {
   const rows = [...PROCS.map(procView), ...externalProcs()].filter((p) => !project || p.project === project)
-  const rank = (p) => (ALIVE.has(p.status) ? 0 : p.external ? 1 : 2)
+  // como o real: externo no ar não sobe para o topo — vivos gerenciados, externos, encerrados
+  const rank = (p) => (ALIVE.has(p.status) && !p.external ? 0 : p.external ? 1 : 2)
   return rows.sort((a, b) => rank(a) - rank(b) || (b.startedAt || 0) - (a.startedAt || 0))
 }
 

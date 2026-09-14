@@ -76,6 +76,7 @@ export function mountCommands(el, project, ctx, { sub = null, herdr = false, onG
       <section class="card">
         <h2>${esc(t.label)}<span class="n">${cmds.length} comando${cmds.length === 1 ? '' : 's'}</span></h2>
         <small class="dim mono" title="cwd">${esc(t.cwd)}</small>
+        ${cat.warning ? `<small class="warn-text">${esc(cat.warning)}</small>` : ''}
         ${cmds.length ? `<ul class="list cmds">${cmds.map((c) => rowHtml(t, c)).join('')}</ul>` : '<div class="empty">nenhum comando neste alvo</div>'}
       </section>`
     for (const [id, r] of runs) if (r.last) paintRun(id, r.last)
@@ -184,12 +185,8 @@ export function mountCommands(el, project, ctx, { sub = null, herdr = false, onG
       if (r) await load()
     } else if (act === 'save') {
       const f = b.closest('form')
+      // nome/comando vazios vão mesmo assim: o 400 da API vira o toast de erro
       const label = f.label.value.trim()
-      if (!label) {
-        toast('dê um nome ao preset', 'err')
-        f.label.focus()
-        return true
-      }
       const t = target()
       const r = await guard(
         () =>

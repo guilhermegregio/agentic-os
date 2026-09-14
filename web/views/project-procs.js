@@ -50,7 +50,7 @@ export function procRowHtml(p, { actions = ['open', 'log', 'stop', 'rm'], showPr
   if (has('rm') && !p.external && p.id && !isAlive(p)) btns.push(`<button class="btn sm" data-pact="rm" data-id="${esc(p.id)}">remover</button>`)
   if (has('up') && p.external && p.status !== 'up' && p.project)
     btns.push(`<button class="btn sm primary" data-pact="up" data-project="${esc(p.project)}" data-sub="${esc(p.subproject || '')}">subir</button>`)
-  const where = [showProject && p.project, p.subproject, p.startedAt && relTime(p.startedAt)].filter(Boolean).join(' · ')
+  const where = [showProject && p.project, p.subproject !== p.label && p.subproject, p.startedAt && relTime(p.startedAt)].filter(Boolean).join(' · ')
   return `<li class="proc${isAlive(p) ? '' : ' ended'}" data-proc="${esc(p.id || '')}">
     <span class="t">${esc(p.label || p.cmd || '—')}
       ${p.cmd ? `<small class="mono" title="${esc(p.cmd)}">${esc(p.cmd)}</small>` : ''}

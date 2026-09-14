@@ -8,7 +8,7 @@ import { activityPill } from './plan-activity.js'
 import { pills, gitLine, wireWorktrees } from './projects.js'
 import { mountDocs } from './project-docs.js'
 import { mountCommands } from './project-commands.js'
-import { mountProcs, procRowHtml, handleProcClick, upDev, isAlive } from './project-procs.js'
+import { mountProcs, procRowHtml, procPills, handleProcClick, upDev, isAlive } from './project-procs.js'
 
 const TABS = [
   ['overview', 'Visão geral'],
@@ -25,9 +25,14 @@ const card = (title, n, body, cls = '') =>
   `<section class="card ${cls}"><h2>${esc(title)}${n !== undefined && n !== null && n !== '' ? `<span class="n">${esc(n)}</span>` : ''}</h2>${body}</section>`
 const empty = (msg) => `<div class="empty">${esc(msg)}</div>`
 const projHref = (n) => `#/projects/${encodeURIComponent(n)}`
+/** `2026-09-13` como no índice do kb: data pura fica como veio (Date.parse a leria em UTC e
+ * voltaria um dia no Brasil); timestamp vira a data local. */
 const fmtDate = (v) => {
+  if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) return v
   const t = typeof v === 'number' ? v : Date.parse(v)
-  return Number.isFinite(t) ? new Date(t).toLocaleDateString('pt-BR') : '—'
+  if (!Number.isFinite(t)) return '—'
+  const d = new Date(t)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
 // ==========================================================================
@@ -50,7 +55,8 @@ function aboutCard(p) {
 function relatedCard(p) {
   const r = p.related || {}
   const parts = []
-  const groups = r.groups || []
+  // a API mantém `<este>#<sub>` como membro; na tela o próprio projeto não aparece
+  const groups = (r.groups || []).map((g) => ({ ...g, members: (g.members || []).filter((m) => m.project !== p.name) }))
   if (groups.length)
     parts.push(
       `<h3>Grupos</h3>${groups
@@ -177,17 +183,23 @@ async function mountContracts(el, p, ctx) {
 const KIND_TITLE = { app: 'Apps', package: 'Packages', other: 'Outros' }
 
 function subRowHtml(s, procs) {
-  const live = s.port ? procs.find((x) => x.port === s.port && x.status === 'up') : null
+  // processo gerenciado vivo do subprojeto (pela porta ou pelo nome) manda no estado;
+  // sem ele, um protótipo externo no ar na mesma porta ainda conta como "no ar"
+  const managed = procs.find((x) => !x.external && isAlive(x) && ((s.port && x.port === s.port) || x.subproject === s.name))
+  const ext = !managed && s.port ? procs.find((x) => x.external && x.port === s.port && x.status === 'up') : null
   const pl = []
   if (s.missing) pl.push('<span class="pill err" title="registrado no kb, mas a pasta não existe">ausente</span>')
   else if (!s.registered) pl.push('<span class="pill warn" title="existe no disco, não está no registro do kb">fora do kb</span>')
-  if (live) pl.push(`<span class="pill ok">no ar :${esc(s.port)}</span>`)
+  if (managed) pl.push(procPills(managed))
+  else if (ext) pl.push(`<span class="pill ok">no ar :${esc(s.port)}</span>`)
   else if (s.port) pl.push(`<span class="pill">:${esc(s.port)}</span>`)
+  const upPort = managed ? (managed.status === 'up' ? managed.port : null) : ext ? s.port : null
+  const canUp = (s.scripts || []).concat(s.targets || []).some((x) => /^(dev|serve)$/.test(x))
   const btns = s.missing
     ? ''
     : `<button class="btn sm" data-new="${esc(s.path)}">sessão</button>
        <button class="btn sm" data-act="subcmds" data-sub="${esc(s.root)}">comandos</button>
-       ${live ? openLinks(s.port) : (s.scripts || []).concat(s.targets || []).some((x) => /^(dev|serve)$/.test(x)) ? `<button class="btn sm primary" data-act="subup" data-sub="${esc(s.name)}">subir</button>` : ''}`
+       ${upPort ? openLinks(upPort) : managed || !canUp ? '' : `<button class="btn sm primary" data-act="subup" data-sub="${esc(s.name)}">subir</button>`}`
   return `<li class="stack sub${s.missing ? ' off' : ''}">
     <span class="t">${esc(s.name)}<small class="mono">${esc(s.root)}</small>${(s.deps || []).length ? `<small>→ ${esc(s.deps.join(', '))}</small>` : ''}</span>
     ${pl.length ? `<span class="pills">${pl.join('')}</span>` : ''}
@@ -228,6 +240,8 @@ function mountSubprojects(el, p, ctx, { goCommands }) {
       }`
   }
 
+  let follow = null
+  let stopped = false
   const load = async (refresh = false) => {
     if (!ws) el.innerHTML = '<div class="empty">descobrindo subprojetos…</div>'
     try {
@@ -236,11 +250,20 @@ function mountSubprojects(el, p, ctx, { goCommands }) {
         api(`/api/procs?project=${encodeURIComponent(p.name)}`).catch(() => []),
       ])
     } catch (err) {
-      if (ctx.isCurrent()) el.innerHTML = empty(`descoberta falhou: ${err.message}`)
+      if (ctx.isCurrent() && !stopped) el.innerHTML = empty(`descoberta falhou: ${err.message}`)
       return
     }
+    if (stopped) return
     paint()
+    // algo subindo: acompanha a cada 2 s até sair de `iniciando` (dev server leva segundos)
+    clearTimeout(follow)
+    if (procs.some((x) => !x.external && x.status === 'starting')) follow = setTimeout(() => ctx.isCurrent() && !stopped && void load(), 2000)
   }
+  const stop = () => {
+    stopped = true
+    clearTimeout(follow)
+  }
+  ctx.onLeave(stop)
 
   const onClick = async (e) => {
     const b = e.target.closest('[data-act]')
@@ -271,7 +294,7 @@ function mountSubprojects(el, p, ctx, { goCommands }) {
     if (act === 'subup') {
       b.disabled = true
       const r = await upDev(p.name, b.dataset.sub)
-      if (r) setTimeout(() => void load(), 2300)
+      if (r) await load()
       else b.disabled = false
       return true
     }
@@ -279,7 +302,7 @@ function mountSubprojects(el, p, ctx, { goCommands }) {
   }
 
   void load()
-  return { onClick }
+  return { onClick, stop }
 }
 
 // ==========================================================================

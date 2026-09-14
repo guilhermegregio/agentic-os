@@ -5,6 +5,7 @@ import { homedir } from 'node:os'
 import { basename, isAbsolute, join, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
 import { KB_CONFIG, KB_STATE_DIR } from './config.js'
+import { quickCount } from './workspace.js'
 
 /**
  * Leitor do harness `kb`: projetos/grupos/vaults registrados e os planos do
@@ -83,6 +84,8 @@ export interface KbVault {
 export interface KbProject {
   name: string
   path: string
+  /** Vault da casa do projeto; sem ele, o primeiro vault com `10-projects/<nome>/_project.md`. */
+  vault?: string
   monorepo?: boolean
   subprojects?: Array<{ name: string; subpath: string }>
 }
@@ -130,12 +133,36 @@ export interface ProjectRow {
   path: string
   exists: boolean
   monorepo: boolean
-  subprojects: Array<{ name: string; path: string }>
+  subprojects: Array<{ name: string; path: string; subpath: string }>
   groups: string[]
-  /** Vault onde o conhecimento deste projeto mora, se houver plano apontando. */
   git?: { branch: string; dirty: number; ahead: number }
   hasClaudeMd: boolean
   hasGraph: boolean
+  /** Casa do projeto no vault (`<vault>/10-projects/<nome>/`), se existir. */
+  home: ProjectHome | null
+  /** Subprojetos no disco pela contagem rápida (pnpm-workspace/pastas — nunca `nx graph`). */
+  liveSubprojects: number
+  /** Processos gerenciados vivos neste projeto. */
+  procs: unknown[]
+}
+
+export interface ProjectHome {
+  vault: string
+  path: string
+}
+
+/** Casa do projeto: vault da config (se a pasta existe) ou o primeiro vault com `_project.md`. */
+export function homeOf(cfg: KbConfig, name: string): ProjectHome | null {
+  const proj = cfg.projects.find((p) => p.name === name)
+  const at = (v: KbVault) => join(v.path, '10-projects', name)
+  const named = proj?.vault ? cfg.vaults.find((v) => v.name === proj.vault) : undefined
+  if (named && existsSync(at(named))) return { vault: named.name, path: at(named) }
+  const first = cfg.vaults.find((v) => existsSync(join(at(v), '_project.md')))
+  return first ? { vault: first.name, path: at(first) } : null
+}
+
+export async function projectHome(name: string): Promise<ProjectHome | null> {
+  return homeOf(await kbConfig(), name)
 }
 
 async function gitInfo(path: string): Promise<ProjectRow['git']> {
@@ -171,11 +198,14 @@ export async function projects(withGit = true): Promise<ProjectRow[]> {
         path: p.path,
         exists,
         monorepo: Boolean(p.monorepo),
-        subprojects: (p.subprojects ?? []).map((s) => ({ name: s.name, path: join(p.path, s.subpath) })),
+        subprojects: (p.subprojects ?? []).map((s) => ({ name: s.name, path: join(p.path, s.subpath), subpath: s.subpath })),
         groups: groupsOf(p.name),
         git: exists && withGit ? await gitInfo(p.path) : undefined,
         hasClaudeMd: exists && existsSync(join(p.path, 'CLAUDE.md')),
         hasGraph: exists && existsSync(join(p.path, 'graphify-out')),
+        home: homeOf(cfg, p.name),
+        liveSubprojects: exists ? await quickCount(p.path) : 0,
+        procs: [], // T02: processos gerenciados vivos
       }
     }),
   )
@@ -225,6 +255,10 @@ export interface PlanRow {
    * `warning` é o aviso textual para contrato legado ou ausente.
    */
   contractFiles: Array<ResolvedContract & { warning?: string }>
+  /** `contracts_frozen_at` do frontmatter — sobra do freeze depois que o índice some (plano arquivado). */
+  contractsFrozenAt?: string
+  /** true quando o plano mora em `30-plans/_archive/`. */
+  archived: boolean
   /** URL do protótipo (frontmatter `prototype_url`), se o plano tem gate de layout. */
   prototypeUrl?: string
   worktree?: string
@@ -236,7 +270,7 @@ export interface PlanRow {
   path: string
 }
 
-interface FrozenEntry {
+export interface FrozenEntry {
   plan: string
   vault: string
   file: string
@@ -244,7 +278,7 @@ interface FrozenEntry {
   frozen_at?: string
 }
 
-async function frozenContracts(): Promise<FrozenEntry[]> {
+export async function frozenContracts(): Promise<FrozenEntry[]> {
   try {
     const raw = JSON.parse(await readFile(join(KB_STATE_DIR, 'frozen-contracts.json'), 'utf8'))
     return raw.entries ?? []
@@ -427,6 +461,8 @@ export async function plans(includeArchived = false): Promise<PlanRow[]> {
           const r = resolveContract(vault.path, c, repo?.path, asStr(fm.worktree))
           return { ...r, warning: contractWarning(r) }
         }),
+        contractsFrozenAt: asStr(fm.contracts_frozen_at),
+        archived: dir.startsWith(join(plansDir, '_archive') + sep),
         prototypeUrl: asStr(fm.prototype_url),
         worktree: asStr(fm.worktree),
         approvedBy: asStr(fm.approved_by),

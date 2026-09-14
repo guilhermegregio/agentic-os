@@ -1,6 +1,7 @@
 import { homedir, userInfo } from 'node:os'
 import { join, resolve } from 'node:path'
 import { existsSync, mkdirSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 
 /**
  * Arquivo de ambiente: `JARVIS_ENV_FILE` (ex.: `.env.mock`) ou `.env` na raiz, se
@@ -28,6 +29,8 @@ export const MOCK = process.env.JARVIS_MOCK === '1'
 export const DATA_DIR = process.env.JARVIS_DATA_DIR ?? join(homedir(), '.local', 'state', 'jarvis')
 export const SESSIONS_DIR = join(DATA_DIR, 'sessions')
 export const CACHE_DIR = join(DATA_DIR, 'cache')
+/** Metadados e logs dos processos gerenciados (subidos pela web). */
+export const PROCS_DIR = join(DATA_DIR, 'procs')
 
 /** Onde o CLI do Claude Code guarda os transcripts (fonte do painel de custos). */
 export const CLAUDE_HOME = process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude')
@@ -45,6 +48,9 @@ export const CODE_DIR = process.env.JARVIS_CODE_DIR ?? join(homedir(), 'code')
 
 /** Layout do `wtree`: `<dir>/<repo>-<branch>`. */
 export const WORKTREES_DIR = process.env.JARVIS_WORKTREES_DIR ?? join(homedir(), 'code', 'worktrees')
+
+/** Teto do `nx graph` na descoberta de subprojetos; estourou, cai no pnpm-workspace. */
+export const NX_GRAPH_TIMEOUT_MS = Number(process.env.JARVIS_NX_TIMEOUT_MS ?? 30_000)
 
 /** Horas sem sinal até um plano sem ninguém presente passar de `quiet` para `stale`. */
 export const ACTIVITY_STALE_HOURS = Number(process.env.JARVIS_ACTIVITY_STALE_HOURS ?? 6)
@@ -68,6 +74,25 @@ export const LOOPBACK_HOSTS = new Set(['127.0.0.1', '::1', 'localhost'])
  */
 export const PROTOTYPES_PROJECT = process.env.JARVIS_PROTOTYPES_PROJECT
 export const PROTOTYPES_APPS_DIR = process.env.JARVIS_PROTOTYPES_APPS_DIR ?? 'apps'
+
+/**
+ * Host público para os links "abrir" de portas locais: `JARVIS_PUBLIC_HOST` ou, sem
+ * ele, o IPv4 do Tailscale (`tailscale ip -4`). Resolvido uma vez — o módulo é
+ * síncrono e o IP não muda com o servidor no ar. `null` quando nenhum dos dois existe.
+ */
+let publicHostCache: string | null | undefined
+export function publicHost(): string | null {
+  if (publicHostCache !== undefined) return publicHostCache
+  const env = process.env.JARVIS_PUBLIC_HOST?.trim()
+  if (env) return (publicHostCache = env)
+  try {
+    const out = execFileSync('tailscale', ['ip', '-4'], { timeout: 2000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+    publicHostCache = out.split('\n')[0].trim() || null
+  } catch {
+    publicHostCache = null
+  }
+  return publicHostCache
+}
 
 /** Quem assina aprovações de plano/gate quando o cliente não informa. */
 export const OPERATOR = process.env.JARVIS_OPERATOR ?? userInfo().username

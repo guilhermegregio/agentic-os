@@ -62,6 +62,14 @@ export async function presets(): Promise<Preset[]> {
   }
 }
 
+/** Ler-alterar-gravar em fila: dois POSTs ao mesmo tempo não se atropelam. */
+let queue: Promise<unknown> = Promise.resolve()
+const serial = <T>(fn: () => Promise<T>): Promise<T> => {
+  const next = queue.then(fn, fn)
+  queue = next.catch(() => {})
+  return next
+}
+
 async function savePresets(list: Preset[]) {
   await mkdir(DATA_DIR, { recursive: true })
   const tmp = `${PRESETS_FILE}.${process.pid}.tmp`
@@ -69,17 +77,18 @@ async function savePresets(list: Preset[]) {
   await rename(tmp, PRESETS_FILE)
 }
 
-const command = (id: string, label: string, cmd: string, source: Command['source'], port?: number): Command => {
+const command = (id: string, label: string, cmd: string, source: Command['source'], port?: number, mode = modeOf(label, cmd)): Command => {
   const pt = portOf(cmd) ?? port
-  return { id, label, cmd, source, mode: modeOf(label, cmd), ...(pt ? { port: pt } : {}) }
+  return { id, label, cmd, source, mode, ...(pt ? { port: pt } : {}) }
 }
+const fromPreset = (p: Preset) => command(p.id, p.label, p.cmd, 'preset', undefined, p.mode)
 
 /** `null` quando o projeto não está registrado no kb. */
 export async function catalog(name: string): Promise<{ targets: Target[]; warning?: string } | null> {
   const proj = (await kbConfig()).projects.find((p) => p.name === name)
   if (!proj) return null
   const saved = (await presets()).filter((p) => p.project === name)
-  const presetsFor = (target: string) => saved.filter((p) => p.target === target).map((p) => command(p.id, p.label, p.cmd, 'preset'))
+  const presetsFor = (target: string) => saved.filter((p) => p.target === target).map(fromPreset)
 
   const warnings: string[] = []
   const rootScripts = await scriptsOf(proj.path)
@@ -114,7 +123,7 @@ export async function catalog(name: string): Promise<{ targets: Target[]; warnin
 
   // Preset de um alvo que sumiu do disco não some da tela: cai na raiz.
   const known = new Set(targets.map((t) => t.id))
-  targets[0].commands.push(...saved.filter((p) => !known.has(p.target)).map((p) => command(p.id, p.label, p.cmd, 'preset')))
+  targets[0].commands.push(...saved.filter((p) => !known.has(p.target)).map(fromPreset))
 
   return { targets, ...(warnings.length ? { warning: warnings.join(' · ') } : {}) }
 }
@@ -151,15 +160,17 @@ export async function addPreset(name: string, input: PresetInput): Promise<Prese
     mode: input.mode === 'serve' ? 'serve' : 'run',
     target: input.target || 'root',
   }
-  await savePresets([...(await presets()), preset])
+  await serial(async () => savePresets([...(await presets()), preset]))
   return preset
 }
 
 /** `false` quando o preset não existe (nesse projeto). */
-export async function removePreset(name: string, id: string): Promise<boolean> {
-  const list = await presets()
-  const next = list.filter((p) => !(p.id === id && p.project === name))
-  if (next.length === list.length) return false
-  await savePresets(next)
-  return true
+export function removePreset(name: string, id: string): Promise<boolean> {
+  return serial(async () => {
+    const list = await presets()
+    const next = list.filter((p) => !(p.id === id && p.project === name))
+    if (next.length === list.length) return false
+    await savePresets(next)
+    return true
+  })
 }

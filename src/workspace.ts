@@ -154,7 +154,8 @@ async function expand(repoPath: string, patterns: string[], needPackageJson: boo
     const found = glob ? (await subdirs(join(repoPath, glob[1]))).map((d) => `${glob[1]}/${d}`) : pat.includes('*') ? [] : [pat]
     for (const r of found) {
       if (neg) excluded.add(r)
-      else if (!needPackageJson || existsSync(join(repoPath, r, 'package.json'))) roots.add(r)
+      // `project.json` também conta: projeto nx sem package.json (ex.: workflows n8n).
+      else if (!needPackageJson || existsSync(join(repoPath, r, 'package.json')) || existsSync(join(repoPath, r, 'project.json'))) roots.add(r)
     }
   }
   return [...roots].filter((r) => !excluded.has(r) && r !== '.')

@@ -275,12 +275,18 @@ export async function contracts(name: string): Promise<ProjectContract[] | null>
   const home = homeOf(cfg, name)
   if (!home) return []
   const dir = join(home.path, 'behaviors')
-  let files: string[]
+  // `behaviors/*.feature.md` e um nível de subpasta (`behaviors/app/*.feature.md`).
+  const files: string[] = []
   try {
-    files = (await readdir(dir)).filter((f) => f.endsWith('.feature.md')).sort()
+    for (const e of await readdir(dir, { withFileTypes: true })) {
+      if (e.isFile() && e.name.endsWith('.feature.md')) files.push(e.name)
+      else if (e.isDirectory() && !e.name.startsWith('.'))
+        for (const f of await readdir(join(dir, e.name)).catch(() => [] as string[])) if (f.endsWith('.feature.md')) files.push(`${e.name}/${f}`)
+    }
   } catch {
     return []
   }
+  files.sort((a, b) => Number(a.includes('/')) - Number(b.includes('/')) || a.localeCompare(b))
   const [index, allPlans] = await Promise.all([
     frozenContracts().catch(() => []),
     plans(true).catch(() => [] as PlanRow[]),
@@ -289,7 +295,10 @@ export async function contracts(name: string): Promise<ProjectContract[] | null>
   return Promise.all(
     files.map(async (file): Promise<ProjectContract> => {
       const path = join(dir, file)
-      const citing = allPlans.filter((p) => p.contractFiles.some((c) => c.path === path))
+      // Plano cita pelo path resolvido; entrada que não resolve (ex.: prefixada com o
+      // nome da pasta do vault) ainda conta se termina em `10-projects/<nome>/behaviors/<file>`.
+      const tail = `10-projects/${name}/behaviors/${file}`
+      const citing = allPlans.filter((p) => p.contractFiles.some((c) => c.path === path || (!c.exists && c.file.endsWith(tail))))
       // Freeze: índice do kb pelo path resolvido; sem entrada, o `contracts_frozen_at`
       // de um plano que cita o contrato (o índice perde a entrada quando o plano arquiva).
       const entry = index.find((f) => resolve(expandHome(f.file)) === path)

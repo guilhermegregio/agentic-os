@@ -58,6 +58,9 @@ export const ACTIVITY_STALE_HOURS = Number(process.env.JARVIS_ACTIVITY_STALE_HOU
 /** Limite inicial de sessões num turno ao mesmo tempo (ajustável ao vivo em settings). */
 export const MAX_RUNNING = Number(process.env.JARVIS_MAX_RUNNING ?? 2)
 
+/** Teto de processos gerenciados vivos ao mesmo tempo (subidos pela web). */
+export const MAX_PROCS = Number(process.env.JARVIS_MAX_PROCS ?? 8)
+
 export const PORT = Number(process.env.PORT ?? 4747)
 
 /**

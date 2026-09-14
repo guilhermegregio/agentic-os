@@ -7,10 +7,12 @@ import { readFile } from 'node:fs/promises'
 import { listSessions } from '@anthropic-ai/claude-agent-sdk'
 import * as activity from './activity.js'
 import { SessionManager, type UiEvent } from './agent.js'
+import * as commands from './commands.js'
 import { AUTH_TOKEN, ENV_FILE, HOST, LOOPBACK_HOSTS, MOCK, PORT, publicHost } from './config.js'
 import * as harness from './harness.js'
 import * as herdr from './herdr.js'
 import * as planops from './planops.js'
+import * as procs from './procs.js'
 import * as projectinfo from './projectinfo.js'
 import * as projects from './projects.js'
 import { modelCatalog } from './pricing.js'
@@ -123,7 +125,10 @@ app.patch('/api/settings', async (c) => {
 // ---------------------------------------------------------------------------
 // Projetos e worktrees
 // ---------------------------------------------------------------------------
-app.get('/api/projects', async (c) => c.json(await harness.projects(c.req.query('git') !== '0')))
+app.get('/api/projects', async (c) => {
+  const [rows, live] = await Promise.all([harness.projects(c.req.query('git') !== '0'), procs.liveByProject().catch(() => new Map<string, procs.Proc[]>())])
+  return c.json(rows.map((p) => ({ ...p, procs: live.get(p.name) ?? [] })))
+})
 app.get('/api/projects/meta', async (c) => c.json(await projects.meta()))
 app.post('/api/projects', async (c) => {
   const body = await c.req.json<projects.CreateProjectInput>().catch(() => null)
@@ -148,9 +153,12 @@ app.delete('/api/projects/worktrees', async (c) => {
 })
 // Detalhe do projeto — depois de /meta e /worktrees, que o `:name` engoliria.
 app.get('/api/projects/:name', async (c) => {
-  const r = await wrap(() => projectinfo.detail(c.req.param('name'), () => manager.list()))
+  const name = c.req.param('name')
+  const r = await wrap(() => projectinfo.detail(name, () => manager.list()))
   if (!r.ok) return bad(c, r.e, 500)
-  return r.v ? c.json(r.v) : bad(c, `projeto não encontrado: ${c.req.param('name')}`, 404)
+  if (!r.v) return bad(c, `projeto não encontrado: ${name}`, 404)
+  const live = await procs.liveByProject().catch(() => new Map<string, procs.Proc[]>())
+  return c.json({ ...r.v, procs: live.get(name) ?? [] })
 })
 app.get('/api/projects/:name/docs', async (c) => {
   const name = c.req.param('name')
@@ -185,7 +193,76 @@ app.post('/api/projects/:name/kb/scan', async (c) => {
   if (!r.ok) return bad(c, r.e, 500)
   return r.v ? c.json(r.v) : bad(c, `projeto não encontrado: ${c.req.param('name')}`, 404)
 })
+app.get('/api/projects/:name/commands', async (c) => {
+  const name = c.req.param('name')
+  const r = await wrap(() => commands.catalog(name))
+  if (!r.ok) return c.json({ targets: [], warning: r.e })
+  return r.v ? c.json(r.v) : bad(c, `projeto não encontrado: ${name}`, 404)
+})
+app.post('/api/projects/:name/commands/presets', async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as commands.PresetInput
+  try {
+    return c.json(await commands.addPreset(c.req.param('name'), body), 201)
+  } catch (e) {
+    return bad(c, e instanceof Error ? e.message : String(e), e instanceof commands.PresetError ? e.status : 500)
+  }
+})
+app.delete('/api/projects/:name/commands/presets/:id', async (c) => {
+  const r = await wrap(() => commands.removePreset(c.req.param('name'), c.req.param('id')))
+  if (!r.ok) return bad(c, r.e, 500)
+  return r.v ? c.json({ ok: true }) : bad(c, 'preset não encontrado', 404)
+})
 app.get('/api/agents', async (c) => c.json(await herdr.agents()))
+
+// ---------------------------------------------------------------------------
+// Processos gerenciados
+// ---------------------------------------------------------------------------
+const procError = (c: any, e: unknown) => bad(c, e instanceof Error ? e.message : String(e), e instanceof procs.ProcError ? e.status : 500)
+
+app.get('/api/procs', async (c) => {
+  const r = await wrap(() => procs.list(c.req.query('project') || undefined))
+  return c.json(r.ok ? r.v : [])
+})
+app.post('/api/procs', async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as procs.StartInput
+  try {
+    return c.json(await procs.start(body), 201)
+  } catch (e) {
+    return procError(c, e)
+  }
+})
+// Antes de /api/procs/:id, que engoliria o "herdr".
+app.post('/api/procs/herdr', async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as { cwd?: string; cmd?: string }
+  const cmd = String(body.cmd ?? '').trim()
+  if (!body.cwd || !cmd) return bad(c, 'cwd e cmd são obrigatórios')
+  if (!herdr.available()) return bad(c, 'Jarvis fora do herdr', 409)
+  try {
+    const cwd = await procs.checkCwd(body.cwd)
+    const pane = await herdr.openPane(cmd, cwd)
+    return pane ? c.json({ ok: true, pane }) : bad(c, 'herdr não abriu o pane', 502)
+  } catch (e) {
+    return procError(c, e)
+  }
+})
+app.get('/api/procs/:id', async (c) => {
+  const p = await procs.get(c.req.param('id'), Number(c.req.query('tail') ?? 200)).catch(() => null)
+  return p ? c.json(p) : bad(c, `processo não encontrado: ${c.req.param('id')}`, 404)
+})
+app.post('/api/procs/:id/stop', async (c) => {
+  try {
+    return c.json(await procs.stopView(c.req.param('id')))
+  } catch (e) {
+    return procError(c, e)
+  }
+})
+app.delete('/api/procs/:id', async (c) => {
+  try {
+    return c.json(await procs.remove(c.req.param('id')))
+  } catch (e) {
+    return procError(c, e)
+  }
+})
 app.post('/api/agents/:pane/focus', async (c) => c.json({ ok: await herdr.focus(c.req.param('pane')) }))
 
 // ---------------------------------------------------------------------------
@@ -393,6 +470,11 @@ async function main() {
   if (!MOCK) {
     await loadSettings()
     await manager.boot()
+    try {
+      procs.init()
+    } catch (e) {
+      console.error('procs: boot falhou', e)
+    }
     // Aquece o índice de custos e a sonda da conta sem bloquear o boot.
     void usage.refresh()
     void accountSnapshot(process.cwd())

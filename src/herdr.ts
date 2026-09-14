@@ -46,7 +46,7 @@ export async function openPane(command: string, cwd?: string): Promise<{ paneId:
   const parent = process.env.HERDR_PANE_ID
   if (!parent) return null
   try {
-    const split = await exec('herdr', ['pane', 'split', parent, '--direction', 'down'], { timeout: 5000 })
+    const split = await exec('herdr', ['pane', 'split', parent, '--direction', 'down', '--no-focus'], { timeout: 5000 })
     const paneId = JSON.parse(split.stdout).result?.pane?.pane_id
     if (!paneId) return null
     const full = cwd ? `cd ${JSON.stringify(cwd)} && ${command}` : command

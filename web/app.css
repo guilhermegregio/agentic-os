@@ -258,13 +258,13 @@ tr.task-detail .md { max-width:none; font-size:14px }
 
 /* ---------- projeto: detalhe, docs, comandos, processos ---------- */
 .card.link { cursor:pointer }
-.card h3 { font-size:12.5px; color:var(--dim); text-transform:uppercase; letter-spacing:.06em; margin:8px 0 2px; font-weight:600 }
-.card h3:first-of-type { margin-top:2px }
+.card > h3 { font-size:12.5px; color:var(--dim); text-transform:uppercase; letter-spacing:.06em; margin:8px 0 2px; font-weight:600 }
+.card > h3:first-of-type { margin-top:2px }
 .proj-head { display:flex; flex-direction:column; gap:8px; margin-bottom:12px }
 .proj-head .toolbar { margin-bottom:0 }
 .pathbtn { display:flex; align-items:center; gap:10px; justify-content:space-between; width:100%; max-width:100%; text-align:left; background:var(--panel); cursor:pointer; overflow-wrap:anywhere; font-size:12.5px; color:var(--fg) }
 .pathbtn .dim { font-family:system-ui, sans-serif; font-size:12px; flex:none }
-@media (min-width:900px) { .pathbtn { width:auto } }
+@media (min-width:900px) { .pathbtn { width:auto; align-self:flex-start } }
 .about-title { font-weight:650; font-size:15px }
 .rel-group { display:flex; flex-direction:column; gap:6px; margin-bottom:8px }
 .rel-group > .pill { align-self:flex-start }
@@ -331,3 +331,9 @@ code.cmdline { display:block; margin-top:4px; color:var(--dim); white-space:pre-
   .chips.targets .chip, .seg button { min-height:var(--tap) }
   .list li.stack > .acts, .list.procs li > .acts { margin-left:0 }
 }
+.proj-head + .tabs { scrollbar-width:none } .proj-head + .tabs::-webkit-scrollbar { display:none }
+/* worktrees no mobile: a branch não pode sumir atrás das pills e botões */
+[data-wtbox] .list li { flex-wrap:wrap; row-gap:6px } [data-wtbox] .list li > .t { flex:1 1 180px }
+/* o título já está no cabeçalho do doc: o `# título` do corpo não se repete */
+.card.doc .md > h1:first-child { display:none }
+.card .md h2 { display:block; text-transform:none; letter-spacing:0; color:var(--fg); font-size:17px; margin:20px 0 8px }

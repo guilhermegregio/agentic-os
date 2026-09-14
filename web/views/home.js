@@ -280,7 +280,12 @@ export async function render(root, _params, ctx) {
   }
 
   root.addEventListener('click', async (e) => {
-    if (await handleProcClick(e, { reload: async () => void (ov = (await draw()) || ov) })) return
+    // subir entra `iniciando`: repinta de novo em 2,5 s em vez de esperar o ciclo de 30 s
+    const reload = async () => {
+      ov = (await draw()) || ov
+      setTimeout(() => ctx.isCurrent() && void draw().then((v) => (ov = v || ov)), 2500)
+    }
+    if (await handleProcClick(e, { reload })) return
     const go = e.target.closest('[data-go]')
     if (go) {
       location.hash = go.dataset.go

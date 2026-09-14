@@ -1068,7 +1068,9 @@ function startProc(b) {
   if (PROCS.filter((p) => ALIVE.has(p.status)).length >= 8) throw bad('limite de 8 processos vivos (JARVIS_MAX_PROCS)', 409)
   const cmd = String(b.cmd).trim()
   const mode = b.mode === 'serve' ? 'serve' : 'run'
-  const port = portOf(cmd) ?? (Number(b.port) || null)
+  // porta: do comando → do catálogo (mesmo cmd) → do log (aqui não há log de verdade)
+  const fromCatalog = (catalog(b.project)?.targets || []).flatMap((t) => t.commands).find((c) => c.cmd === cmd && c.port)?.port
+  const port = portOf(cmd) ?? fromCatalog ?? null
   const busy = port && [...PROCS.filter((p) => ALIVE.has(p.status)), ...OVERVIEW.prototypes.filter((x) => x.up)].some((p) => p.port === port)
   const p = {
     id: `proc-${Date.now().toString(36)}`, project: b.project, subproject: b.subproject || null, cwd: b.cwd, cmd, mode, label: b.label || cmd.split(/\s+/).slice(-1)[0],

@@ -7,16 +7,18 @@ import { readFile } from 'node:fs/promises'
 import { listSessions } from '@anthropic-ai/claude-agent-sdk'
 import * as activity from './activity.js'
 import { SessionManager, type UiEvent } from './agent.js'
-import { AUTH_TOKEN, ENV_FILE, HOST, LOOPBACK_HOSTS, MOCK, PORT } from './config.js'
+import { AUTH_TOKEN, ENV_FILE, HOST, LOOPBACK_HOSTS, MOCK, PORT, publicHost } from './config.js'
 import * as harness from './harness.js'
 import * as herdr from './herdr.js'
 import * as planops from './planops.js'
+import * as projectinfo from './projectinfo.js'
 import * as projects from './projects.js'
 import { modelCatalog } from './pricing.js'
 import { accountSnapshot } from './probe.js'
 import { getSettings, loadSettings, updateSettings } from './settings.js'
 import * as store from './store.js'
 import * as usage from './usage.js'
+import * as workspace from './workspace.js'
 import * as worktrees from './worktrees.js'
 
 const manager = new SessionManager()
@@ -44,7 +46,7 @@ app.use('/api/*', async (c, next) => {
   await next()
 })
 
-app.get('/api/health', (c) => c.json({ ok: true, cwd: process.cwd(), herdr: herdr.available() }))
+app.get('/api/health', (c) => c.json({ ok: true, cwd: process.cwd(), herdr: herdr.available(), publicHost: publicHost() }))
 
 const activitySummary = (acts: Map<string, activity.Activity>, p: { vault: string; slug: string }) => {
   const a = acts.get(`${p.vault}/${p.slug}`)
@@ -99,6 +101,7 @@ app.get('/api/overview', async (c) => {
     repoRisk: risk,
     prototypes,
     orphanWorktrees: orph,
+    publicHost: publicHost(),
   })
 })
 
@@ -142,6 +145,45 @@ app.delete('/api/projects/worktrees', async (c) => {
   const body = await c.req.json<{ repoPath: string; path: string; force?: boolean; deleteBranch?: boolean }>()
   const r = await wrap(() => worktrees.remove(body.repoPath, body.path, body))
   return r.ok ? c.json(r.v) : bad(c, r.e)
+})
+// Detalhe do projeto — depois de /meta e /worktrees, que o `:name` engoliria.
+app.get('/api/projects/:name', async (c) => {
+  const r = await wrap(() => projectinfo.detail(c.req.param('name'), () => manager.list()))
+  if (!r.ok) return bad(c, r.e, 500)
+  return r.v ? c.json(r.v) : bad(c, `projeto não encontrado: ${c.req.param('name')}`, 404)
+})
+app.get('/api/projects/:name/docs', async (c) => {
+  const name = c.req.param('name')
+  const rel = c.req.query('path')
+  if (!rel) {
+    const r = await wrap(() => projectinfo.docs(name))
+    if (!r.ok) return bad(c, r.e, 500)
+    return r.v ? c.json(r.v) : bad(c, `projeto não encontrado: ${name}`, 404)
+  }
+  try {
+    const d = await projectinfo.doc(name, rel)
+    return d ? c.json(d) : bad(c, `doc fora da casa ou inexistente: ${rel}`, 404)
+  } catch (e) {
+    if (e instanceof projectinfo.TooLargeError) return c.json({ error: e.message, size: e.size }, 413)
+    return bad(c, e instanceof Error ? e.message : String(e), 500)
+  }
+})
+app.get('/api/projects/:name/contracts', async (c) => {
+  const r = await wrap(() => projectinfo.contracts(c.req.param('name')))
+  if (!r.ok) return bad(c, r.e, 500)
+  return r.v ? c.json(r.v) : bad(c, `projeto não encontrado: ${c.req.param('name')}`, 404)
+})
+app.get('/api/projects/:name/workspace', async (c) => {
+  const name = c.req.param('name')
+  const proj = (await harness.kbConfig()).projects.find((p) => p.name === name)
+  if (!proj) return bad(c, `projeto não encontrado: ${name}`, 404)
+  const r = await wrap(() => workspace.discover(proj.path, { refresh: Boolean(c.req.query('refresh')) && c.req.query('refresh') !== '0' }))
+  return r.ok ? c.json(r.v) : c.json({ tool: 'none', warning: r.e, subprojects: [] })
+})
+app.post('/api/projects/:name/kb/scan', async (c) => {
+  const r = await wrap(() => projectinfo.kbScan(c.req.param('name')))
+  if (!r.ok) return bad(c, r.e, 500)
+  return r.v ? c.json(r.v) : bad(c, `projeto não encontrado: ${c.req.param('name')}`, 404)
 })
 app.get('/api/agents', async (c) => c.json(await herdr.agents()))
 app.post('/api/agents/:pane/focus', async (c) => c.json({ ok: await herdr.focus(c.req.param('pane')) }))

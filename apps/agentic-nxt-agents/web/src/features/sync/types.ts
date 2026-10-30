@@ -52,4 +52,13 @@ export type DriftCheck = {
   openWorkId?: string
 }
 
-export type SyncReport = { checks: DriftCheck[]; generatedAt: string }
+/** Linha da matriz produto × {anamnese, workflow, scripts, skills, agents} do catálogo. */
+export type MatrixRow = { product: ProductId; anamnese: string; workflow: string | null; scripts: string[]; skills: string[]; agents: string[] }
+
+export type SyncReport = {
+  /** `main` ou o id do trabalho cujos worktrees foram checados. */
+  root: string
+  checks: DriftCheck[]
+  matrix: MatrixRow[]
+  generatedAt: string
+}

@@ -4,12 +4,13 @@ import { Badge, Btn, Loading, PageHeader } from '~/components/ui'
 import { ago, cx } from '~/lib/format'
 import { PRODUCTS } from '~/lib/types'
 import { useApi } from '~/lib/use-api'
-import { getSync, openSyncWork } from './api'
-import type { DriftCheck } from './types'
+import { getSync, openSyncWork, refreshSync } from './api'
+import type { DriftCheck, MatrixRow } from './types'
 
 /** Checagens técnicas entre os três repos (a visão simples está em Produto → Perguntas). */
 export function SyncPage() {
-  const { data, loading, reload } = useApi(getSync)
+  const { data, loading, setData } = useApi(getSync)
+  const [running, setRunning] = useState(false)
   if (loading || !data) return <Loading />
   const red = data.checks.filter((c) => !c.ok).length
   return (
@@ -20,7 +21,19 @@ export function SyncPage() {
         actions={
           <>
             <Badge tone={red ? 'bad' : 'ok'}>{red ? `${red} com problema` : 'tudo certo'}</Badge>
-            <Btn onClick={reload}>↻ rodar de novo</Btn>
+            <Btn
+              disabled={running}
+              onClick={async () => {
+                setRunning(true)
+                try {
+                  setData(await refreshSync(data.root))
+                } finally {
+                  setRunning(false)
+                }
+              }}
+            >
+              {running ? 'rodando…' : '↻ rodar de novo'}
+            </Btn>
           </>
         }
       />
@@ -29,12 +42,51 @@ export function SyncPage() {
           <CheckCard key={c.id} check={c} />
         ))}
       </div>
+      {data.matrix.length > 0 && <Matrix rows={data.matrix} />}
     </>
+  )
+}
+
+/** Matriz do catálogo: o que cada produto usa em cada repo. */
+function Matrix({ rows }: { rows: MatrixRow[] }) {
+  const list = (xs: string[]) => (xs.length ? xs.join(', ') : '—')
+  return (
+    <div className="mt-5 overflow-hidden rounded-lg border border-border bg-card">
+      <div className="border-b border-border px-4 py-2 text-sm font-medium">Catálogo: produto × anamnese, workflow, scripts, skills e agents</div>
+      <table className="w-full table-fixed text-xs">
+        <thead className="text-left text-[11px] uppercase tracking-wider text-muted-foreground">
+          <tr className="border-b border-border">
+            <th className="w-40 px-4 py-2 font-medium">produto</th>
+            <th className="px-2 py-2 font-medium">anamnese</th>
+            <th className="px-2 py-2 font-medium">workflow</th>
+            <th className="px-2 py-2 font-medium">scripts</th>
+            <th className="px-2 py-2 font-medium">skills</th>
+            <th className="px-2 py-2 font-medium">agents</th>
+          </tr>
+        </thead>
+        <tbody className="align-top font-mono text-[11px] text-muted-foreground">
+          {rows.map((r) => (
+            <tr key={r.product} className="border-b border-border/60 last:border-0">
+              <td className="px-4 py-2 font-sans text-sm text-foreground">
+                {PRODUCTS[r.product].icon} {PRODUCTS[r.product].short}
+              </td>
+              <td className="px-2 py-2 break-words">{r.anamnese}</td>
+              <td className={cx('px-2 py-2 break-words', !r.workflow && 'text-bad')}>{r.workflow ?? 'não encontrado'}</td>
+              <td className="px-2 py-2 break-words">{list(r.scripts)}</td>
+              <td className="px-2 py-2 break-words">{list(r.skills)}</td>
+              <td className="px-2 py-2 break-words">{list(r.agents)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   )
 }
 
 function CheckCard({ check: c }: { check: DriftCheck }) {
   const [open, setOpen] = useState(!c.ok)
+  const [opening, setOpening] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const navigate = useNavigate()
   return (
     <div className={cx('rounded-lg border bg-card', c.ok ? 'border-border' : 'border-bad/40')}>
@@ -57,6 +109,7 @@ function CheckCard({ check: c }: { check: DriftCheck }) {
               <li key={d}>• {d}</li>
             ))}
           </ul>
+          {error && <div className="mt-2 text-xs text-bad">não deu para abrir o trabalho: {error}</div>}
           <div className="mt-3 flex justify-end gap-2">
             {c.product && (
               <Link to={`/products/${c.product}?tab=perguntas`}>
@@ -70,12 +123,21 @@ function CheckCard({ check: c }: { check: DriftCheck }) {
                 <Btn
                   size="sm"
                   variant="primary"
+                  disabled={opening}
                   onClick={async () => {
-                    const { workId } = await openSyncWork(c.id)
-                    navigate(`/works/${workId}`)
+                    setOpening(true)
+                    setError(null)
+                    try {
+                      const { workId } = await openSyncWork(c.id)
+                      navigate(`/works/${workId}`)
+                    } catch (e) {
+                      setError(e instanceof Error ? e.message : String(e))
+                    } finally {
+                      setOpening(false)
+                    }
                   }}
                 >
-                  abrir trabalho de sync
+                  {opening ? 'abrindo…' : 'abrir trabalho de sync'}
                 </Btn>
               )
             )}

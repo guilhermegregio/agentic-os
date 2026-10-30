@@ -23,6 +23,7 @@ const stateCls: Record<SurfaceState, string> = {
   'n/a': 'border-border text-muted-foreground',
 }
 const stateIcon: Record<SurfaceState, string> = { ok: '✓', diff: '✕', missing: '!', free: '~', 'n/a': '—' }
+const changeLabel: Record<NonNullable<Question['change']>, string> = { added: 'nova', removed: 'removida', changed: 'alterada' }
 const stateLabel: Record<SurfaceState, string> = { ok: 'pareado', diff: 'desencontrado', missing: 'não aparece', free: 'aceita qualquer valor', 'n/a': 'não se aplica' }
 
 export function QuestionsView({ product }: { product: ProductId }) {
@@ -106,14 +107,21 @@ function QuestionRow({ q, open, onToggle, onAsk }: { q: Question; open: boolean;
         <td className="px-4 py-2.5">
           <div className="flex items-center gap-2">
             <span className="font-medium">{q.title}</span>
-            {q.change && <Badge tone="warn">alterada</Badge>}
+            {q.change && <Badge tone={q.change === 'removed' ? 'bad' : 'warn'}>{changeLabel[q.change]}</Badge>}
           </div>
           <div className="mt-0.5 font-mono text-[10px] text-muted-foreground">{q.key}</div>
           {q.options.length > 0 && (
             <div className="mt-1.5 flex flex-wrap gap-1">
               {q.options.map((o) => (
-                <span key={o.value} title={o.value} className={cx('rounded border px-1.5 py-0.5 text-[11px]', o.change === 'added' ? 'border-ok/50 bg-ok/15 text-ok' : 'border-border text-foreground/80')}>
-                  {o.change === 'added' && '+ '}
+                <span
+                  key={o.value}
+                  title={o.change === 'added' ? `${o.value} · nova neste trabalho` : o.change === 'removed' ? `${o.value} · removida neste trabalho` : o.value}
+                  className={cx(
+                    'rounded border px-1.5 py-0.5 text-[11px]',
+                    o.change === 'added' ? 'border-ok/50 bg-ok/15 text-ok' : o.change === 'removed' ? 'border-bad/40 text-bad line-through' : 'border-border text-foreground/80',
+                  )}
+                >
+                  {o.change === 'added' && '+ nova · '}
                   {o.label}
                 </span>
               ))}

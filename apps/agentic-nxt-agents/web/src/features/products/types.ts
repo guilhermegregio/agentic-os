@@ -1,4 +1,4 @@
-import type { ProductId } from '~/lib/types'
+import type { ProductId, RepoKey } from '~/lib/types'
 
 /** Respostas de um cenário de teste + add-ons do workflow. */
 export type Scenario = {
@@ -24,6 +24,8 @@ export type FlowNode = {
   description: string
   /** step id do Mastra, workflow do n8n ou componente do app */
   tech: string
+  /** repo onde o passo vive */
+  repo?: RepoKey
   branches?: FlowBranch[]
   /** add-on: só roda se a flag estiver ligada */
   onlyIf?: 'includeWarmup' | 'includeMobility'
@@ -58,7 +60,8 @@ export type ProductSummary = {
   generatorSummary: string
   publishedAt: string
   health: { questions: number; broken: number; notEditable: number }
-  qualityPassRate: number
+  /** Média do pass-rate das skills do produto no grader; null sem avaliação. */
+  qualityPassRate: number | null
   works: { id: string; title: string; step: number; status: string }[]
 }
 

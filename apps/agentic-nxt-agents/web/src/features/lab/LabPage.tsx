@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
-import { Badge, Btn, Card, Chips, Field, inputCls, Loading, PageHeader, Tabs } from '~/components/ui'
+import { useAsk } from '~/components/Assistant'
+import { Badge, Btn, Card, Chips, Field, inputCls, Loading, PageHeader, Tabs, type Tone } from '~/components/ui'
 import { getProduct } from '~/features/products/api'
 import type { Scenario } from '~/features/products/types'
 import { getQuestions } from '~/features/sync/api'
@@ -8,7 +9,8 @@ import type { Question } from '~/features/sync/types'
 import { ago, cx, ms, pct, usd } from '~/lib/format'
 import { PRODUCTS, type AnamneseAnswers, type ProductId } from '~/lib/types'
 import { useApi } from '~/lib/use-api'
-import { generate, getCatalog, listHistory } from './api'
+import { generate, getCatalog, getCompare, getMastraStatus, listHistory, listPresets, savePreset } from './api'
+import type { CompareView, Verdict } from './types'
 
 type Mode = 'single' | 'batch' | 'compare'
 const toggle = <T,>(xs: T[], x: T) => (xs.includes(x) ? xs.filter((y) => y !== x) : [...xs, x])
@@ -18,7 +20,8 @@ export function LabPage() {
   const [params, setParams] = useSearchParams()
   const productId = (params.get('product') as ProductId) ?? 'weight-training'
   const { data: cat } = useApi(getCatalog)
-  const { data: hist } = useApi(listHistory)
+  const { data: hist, reload: reloadHist } = useApi(listHistory)
+  const { data: presets, reload: reloadPresets } = useApi(() => listPresets(productId), [productId])
   const { data: qs } = useApi(() => getQuestions(productId), [productId])
   const { data: prod } = useApi(() => getProduct(productId), [productId])
 
@@ -34,6 +37,8 @@ export function LabPage() {
   const [mode, setMode] = useState<Mode>('single')
   const [picked, setPicked] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [compareId, setCompareId] = useState<string | null>(null)
 
   // trocar de produto reseta alvo/origem e aplica o primeiro cenário
   useEffect(() => {
@@ -44,7 +49,7 @@ export function LabPage() {
     setPicked(prod?.scenarios.map((s) => s.id) ?? [])
   }, [productId, cat, prod])
 
-  const applyScenario = (s: Scenario) => {
+  const applyScenario = (s: Pick<Scenario, 'id' | 'answers' | 'flags'>) => {
     setScenarioId(s.id)
     setAnswers(s.answers)
     setFlags(s.flags)
@@ -52,6 +57,7 @@ export function LabPage() {
 
   const target = targets.find((t) => t.id === targetId)
   const source = sources.find((s) => (s.workId ?? 'main') === sourceKey)
+  const { data: mastra } = useApi(() => (target?.kind === 'mastra' ? getMastraStatus(source?.workId) : Promise.resolve(null)), [target?.kind, source?.workId])
   const total = mode === 'single' ? 1 : picked.length * (mode === 'compare' ? 2 : 1)
 
   const request = useMemo(
@@ -184,7 +190,29 @@ export function LabPage() {
                   </button>
                 </div>
               ))}
-              <Btn size="sm" variant="ghost" className="mt-1 self-start">+ salvar respostas atuais como cenário</Btn>
+              {presets?.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => applyScenario({ id: p.id, answers: p.answers as AnamneseAnswers, flags: p.flags })}
+                  className={cx('rounded-md border border-dashed px-3 py-2 text-left text-sm', scenarioId === p.id ? 'border-primary bg-primary/10 text-primary' : 'border-border hover:border-primary/40')}
+                >
+                  {p.label} <span className="text-[10px] text-muted-foreground">{p.source === 'spec' ? 'spec' : 'salvo'}</span>
+                </button>
+              ))}
+              <Btn
+                size="sm"
+                variant="ghost"
+                className="mt-1 self-start"
+                onClick={async () => {
+                  const label = window.prompt('Nome do cenário')?.trim()
+                  if (!label) return
+                  await savePreset({ product: productId, label, answers, flags })
+                  reloadPresets()
+                }}
+              >
+                + salvar respostas atuais como cenário
+              </Btn>
             </div>
           </Card>
           <Card
@@ -217,17 +245,40 @@ export function LabPage() {
               onClick={async () => {
                 if (!request) return
                 setBusy(true)
-                const { runIds } = await generate(request)
-                setBusy(false)
-                navigate(mode === 'single' ? `/runs/${runIds[0]}` : `/products/${productId}?tab=testar`)
+                setError(null)
+                try {
+                  const res = await generate(request)
+                  if (mode === 'single') return navigate(`/runs/${res.runIds[0]}`)
+                  if (res.compareId) setCompareId(res.compareId)
+                  else navigate(`/products/${productId}?tab=testar`)
+                  reloadHist()
+                } catch (e) {
+                  setError(e instanceof Error ? e.message : String(e))
+                  reloadHist()
+                } finally {
+                  setBusy(false)
+                }
               }}
             >
               {busy ? 'gerando…' : total > 1 ? `gerar ${total} treinos` : 'gerar treino'}
             </Btn>
             {mode === 'compare' && sourceKey === 'main' && <p className="mt-1 text-[11px] text-warn">escolha a versão de um trabalho para comparar com o que está no ar</p>}
+            {target?.kind === 'mastra' && mastra && !mastra.ok && (
+              <div className="mt-2 rounded-md border border-bad/40 bg-bad/5 p-2 text-[11px] text-bad">
+                <div className="font-semibold">Mastra local indisponível — falta:</div>
+                <ul className="ml-4 list-disc">
+                  {mastra.problems.map((p) => (
+                    <li key={p}>{p}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {error && <p className="mt-2 whitespace-pre-wrap rounded-md border border-bad/40 bg-bad/5 p-2 text-[11px] text-bad">✕ {error}</p>}
           </Card>
         </div>
       </div>
+
+      {compareId && <CompareCard id={compareId} product={productId} onDone={reloadHist} />}
 
       <Card title="Histórico" pad={false} className="mt-5">
         {!hist ? (
@@ -249,7 +300,7 @@ export function LabPage() {
               {hist.map((r) => (
                 <tr key={r.id} className="border-b border-border/60 last:border-0 hover:bg-muted/40">
                   <td className="px-4 py-2.5 font-mono text-xs">
-                    <Link to={`/runs/${r.status === 'failed' ? 'run-0142' : r.id}`} className="text-primary hover:underline">
+                    <Link to={`/runs/${r.id}`} className="text-primary hover:underline">
                       {r.id}
                     </Link>
                   </td>
@@ -297,5 +348,96 @@ function QuestionInput({ q, value, onChange }: { q: Question; value?: string | s
         <Chips value={typeof value === 'string' ? value : ''} options={q.options.map((o) => ({ value: o.value, label: o.label }))} onToggle={onChange} />
       )}
     </Field>
+  )
+}
+
+const VERDICT: Record<Verdict, { tone: Tone; label: string }> = {
+  melhorou: { tone: 'ok', label: '▲ melhorou' },
+  piorou: { tone: 'bad', label: '▼ piorou' },
+  igual: { tone: 'muted', label: '= igual' },
+  diferente: { tone: 'info', label: '≠ mudou (sem nota)' },
+  pendente: { tone: 'warn', label: '… gerando' },
+  falhou: { tone: 'bad', label: '✕ falhou' },
+}
+
+/** Resultado do no ar × trabalho por cenário; atualiza enquanto houver run gerando. */
+function CompareCard({ id, product, onDone }: { id: string; product: ProductId; onDone: () => void }) {
+  const ask = useAsk()
+  const [view, setView] = useState<CompareView | null>(null)
+  useEffect(() => {
+    let stop = false
+    let timer: ReturnType<typeof setTimeout>
+    const tick = async () => {
+      const v = await getCompare(id).catch(() => null)
+      if (stop) return
+      if (v) setView(v)
+      if (!v || v.counts.pendente > 0) timer = setTimeout(tick, 2000)
+      else onDone()
+    }
+    void tick()
+    return () => {
+      stop = true
+      clearTimeout(timer)
+    }
+  }, [id])
+  if (!view) return <Loading />
+  return (
+    <Card
+      pad={false}
+      className="mt-5"
+      title={`No ar × trabalho ${view.workId}`}
+      actions={
+        <span className="flex gap-1.5 text-xs">
+          <Badge tone="ok">{view.counts.melhorou} melhorou</Badge>
+          <Badge tone="bad">{view.counts.piorou} piorou</Badge>
+          <Badge>{view.counts.igual} igual</Badge>
+          {view.counts.pendente > 0 && <Badge tone="warn">{view.counts.pendente} gerando</Badge>}
+          <Link to={`/products/${product}?tab=testar`} className="ml-2 text-primary">
+            ver no produto →
+          </Link>
+        </span>
+      }
+    >
+      <table className="w-full text-sm">
+        <thead className="text-left text-[11px] uppercase tracking-wider text-muted-foreground">
+          <tr className="border-b border-border">
+            <th className="px-4 py-2 font-medium">cenário</th>
+            <th className="px-2 py-2 text-right font-medium">no ar</th>
+            <th className="px-2 py-2 text-right font-medium">{view.workId}</th>
+            <th className="px-2 py-2 font-medium">resultado</th>
+            <th className="px-4 py-2" />
+          </tr>
+        </thead>
+        <tbody>
+          {view.rows.map((r) => (
+            <tr key={`${r.scenario.id}-${r.semana}`} className={cx('border-b border-border/60 last:border-0', r.verdict === 'piorou' && 'bg-bad/5')}>
+              <td className="px-4 py-2.5">
+                {r.scenario.label} <span className="text-xs text-muted-foreground">· S{r.semana}</span>
+              </td>
+              <td className="px-2 py-2.5 text-right font-mono text-xs">
+                <Link to={`/runs/${r.main.runId}`} className="hover:text-primary">
+                  {r.main.score != null ? pct(r.main.score) : r.main.status}
+                </Link>
+              </td>
+              <td className="px-2 py-2.5 text-right font-mono text-xs">
+                <Link to={`/runs/${r.work.runId}`} className="hover:text-primary">
+                  {r.work.score != null ? pct(r.work.score) : r.work.status}
+                </Link>
+              </td>
+              <td className="px-2 py-2.5">
+                <Badge tone={VERDICT[r.verdict].tone}>{VERDICT[r.verdict].label}</Badge>
+              </td>
+              <td className="px-4 py-2.5 text-right">
+                {(r.verdict === 'piorou' || r.verdict === 'falhou') && (
+                  <Btn size="sm" variant="danger" onClick={() => ask({ product, workId: view.workId, about: r.scenario.label, draft: `O cenário “${r.scenario.label}” (S${r.semana}) ${r.verdict} no ${view.workId}: no ar ${r.main.runId}, trabalho ${r.work.runId}. Investigar e corrigir.` })}>
+                    pedir correção
+                  </Btn>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Card>
   )
 }

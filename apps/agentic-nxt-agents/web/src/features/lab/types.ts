@@ -1,6 +1,7 @@
-import type { ProductId, RunInput, RunSource, RunTarget } from '~/lib/types'
+import type { AnamneseAnswers, ProductId, RunInput, RunSource, RunTarget } from '~/lib/types'
+import type { Scenario } from '~/features/products/types'
 
-export type TargetOption = RunTarget & { label: string; group: string; addons: boolean; product: ProductId }
+export type TargetOption = RunTarget & { label: string; group: string; addons: boolean; product: ProductId; free?: boolean }
 
 export type SourceOption = RunSource & { label: string; branch?: string; product?: ProductId }
 
@@ -12,6 +13,32 @@ export type GenerateRequest = {
   batch?: { scenarios: string[]; semanas: number[]; compareWithMain: boolean }
 }
 
-export type GenerateResponse = { runIds: string[] }
+export type GenerateResponse = { runIds: string[]; compareId?: string }
 
 export type LabCatalog = { targets: TargetOption[]; sources: SourceOption[] }
+
+/** Pré-condições do Mastra local na versão escolhida (`GET /api/lab/mastra`). */
+export type MastraStatus = { root: string; ok: boolean; problems: string[] }
+
+export type Preset = Scenario & { product: ProductId; source: 'spec' | 'saved'; answers: AnamneseAnswers }
+
+export type Verdict = 'melhorou' | 'piorou' | 'igual' | 'diferente' | 'pendente' | 'falhou'
+
+export type CompareRow = {
+  scenario: { id: string; label: string }
+  semana: number
+  main: { runId: string; status: 'running' | 'ok' | 'failed'; score: number | null }
+  work: { runId: string; status: 'running' | 'ok' | 'failed'; score: number | null; workId: string }
+  verdict: Verdict
+  identical: boolean
+}
+
+export type CompareView = {
+  id: string
+  product: ProductId
+  workId: string
+  target: RunTarget
+  createdAt: string
+  rows: CompareRow[]
+  counts: Record<Verdict, number>
+}

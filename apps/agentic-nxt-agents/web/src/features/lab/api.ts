@@ -1,16 +1,35 @@
-import { post, request } from '~/lib/http'
-import { catalog } from './mock'
-import type { GenerateRequest, GenerateResponse, LabCatalog } from './types'
+import { isMock, post, request } from '~/lib/http'
+import type { ProductId } from '~/lib/types'
+import { catalog, compareMock, generateMock, mastraMock, presetsMock } from './mock'
+import type { CompareView, GenerateRequest, GenerateResponse, LabCatalog, MastraStatus, Preset } from './types'
 
 export const getCatalog = () => request<LabCatalog>('/api/lab/catalog', () => catalog)
 
 // histórico = lista de runs (mesma rota da feature run)
 export { listRuns as listHistory } from '~/features/run/api'
 
-// No mock, qualquer geração "devolve" o run real mais parecido.
-export const generate = (req: GenerateRequest) =>
-  post<GenerateResponse>('/api/lab/runs', req, () => {
-    const n = req.batch ? Math.max(1, req.batch.scenarios.length) * req.batch.semanas.length * (req.batch.compareWithMain ? 2 : 1) : 1
-    const id = req.target.kind === 'mastra' ? 'run-0142' : req.input.anamnese.skillLevel === 'intermediate' ? 'run-0137' : 'run-0139'
-    return { runIds: Array.from({ length: n }, () => id) }
-  })
+export const getMastraStatus = (workId?: string) =>
+  request<MastraStatus>(`/api/lab/mastra${workId ? `?workId=${encodeURIComponent(workId)}` : ''}`, () => mastraMock)
+
+/**
+ * Gera um run, um lote ou o par no ar × trabalho. O erro da API (`{ error }`: o que
+ * falta no Mastra local, banco recusado, anamnese inválida…) sobe com a mensagem.
+ */
+export async function generate(req: GenerateRequest): Promise<GenerateResponse> {
+  if (!isMock()) {
+    const res = await fetch('/api/lab/runs', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(req) }).catch(() => null)
+    const body = (await res?.json().catch(() => null)) as (GenerateResponse & { error?: string }) | null
+    if (res && body && res.status < 500) {
+      if (!res.ok) throw new Error(body.error ?? `POST /api/lab/runs → ${res.status}`)
+      return body
+    }
+  }
+  return post<GenerateResponse>('/api/lab/runs', req, () => generateMock(req))
+}
+
+export const getCompare = (id: string) => request<CompareView>(`/api/lab/compares/${id}`, () => compareMock(id))
+
+export const listPresets = (product: ProductId) => request<Preset[]>(`/api/lab/presets?product=${product}`, () => presetsMock(product))
+
+export const savePreset = (p: Pick<Preset, 'product' | 'label' | 'answers' | 'flags'>) =>
+  post<Preset>('/api/lab/presets', p, () => ({ ...p, id: `preset-${Date.now()}`, source: 'saved' as const }))

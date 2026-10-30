@@ -1,0 +1,122 @@
+import assert from 'node:assert/strict'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { after, test } from 'node:test'
+import type { Roots } from '@agentic-os/nxt-domain'
+import type { TargetOption } from '../types.js'
+import { callWorkflow, checkDatabaseUrl, createMastraRunner, preflight, workflowInput, type MastraDeps } from './mastra.js'
+
+const tmp = mkdtempSync(join(tmpdir(), 'lab-mastra-'))
+after(() => rmSync(tmp, { recursive: true, force: true }))
+
+/** Raiz falsa do nxtapp-vps com `apps/nxt-agents/<arquivo>` = env. */
+function fakeRoot(name: string, envs: Record<string, string> = {}): string {
+  const root = join(tmp, name)
+  mkdirSync(join(root, 'apps/nxt-agents'), { recursive: true })
+  writeFileSync(join(root, 'apps/nxt-agents/package.json'), '{}')
+  for (const [file, body] of Object.entries(envs)) writeFileSync(join(root, 'apps/nxt-agents', file), body)
+  return root
+}
+const roots = (mastra: string): Roots => ({ app: '/a', mastra, agents: '/g' })
+const target: TargetOption = { kind: 'mastra', id: 'generate-microcycle-weight-training-free', label: 'w', group: 'g', addons: true, product: 'weight-training', free: true }
+const input = { product: 'weight-training' as const, anamnese: { weeklyDays: '4' }, semana: 1, seed: 4242, includeWarmup: true, includeMobility: false, mobilityMinutes: 10 as const }
+
+test('DATABASE_URL: só Postgres em localhost passa', () => {
+  assert.equal(checkDatabaseUrl('postgresql://u:p@localhost:5432/mastra_dev').ok, true)
+  assert.deepEqual(checkDatabaseUrl('postgres://u:p@127.0.0.1/db'), { ok: true, host: '127.0.0.1', port: 5432 })
+  assert.equal(checkDatabaseUrl('postgresql://u:p@[::1]:5433/db').ok, true)
+  for (const bad of [
+    'postgresql://u:p@db.abcd.supabase.co:5432/postgres',
+    'postgresql://u:p@10.0.0.5:5432/mastra',
+    'postgresql://u:p@postgres-dev:5432/mastra_dev',
+    'postgresql://u:p@localhost:5432/db?host=prod.example.com',
+    'mysql://u:p@localhost/db',
+  ])
+    assert.equal(checkDatabaseUrl(bad).ok, false, bad)
+  assert.match((checkDatabaseUrl('postgresql://u:p@prod.example.com/db') as { reason: string }).reason, /não é local/)
+  assert.equal(checkDatabaseUrl(undefined).ok, false)
+})
+
+test('preflight recusa DATABASE_URL não-local em qualquer .env que o mastra dev lê', async () => {
+  const root = fakeRoot('prod', { '.env': 'OPENROUTER_API_KEY=k\nDATABASE_URL=postgresql://u:p@localhost:5432/dev\n', '.env.local': 'DATABASE_URL=postgresql://u:p@prod.example.com:5432/db\n' })
+  const pf = await preflight(roots(root), roots(root), { dataDir: tmp, portUp: async () => true })
+  assert.equal(pf.ok, false)
+  if (!pf.ok) {
+    assert.equal(pf.status, 422)
+    assert.match(pf.problems[0], /prod\.example\.com.*nunca usa banco de produção/)
+  }
+})
+
+test('preflight diz o que falta: chave do modelo, banco e Postgres no ar', async () => {
+  const empty = fakeRoot('vazio')
+  const pf = await preflight(roots(empty), roots(empty), { dataDir: tmp, processEnv: {}, portUp: async () => true })
+  assert.equal(pf.ok, false)
+  if (!pf.ok) {
+    assert.equal(pf.problems.length, 2)
+    assert.match(pf.problems[0], /OPENROUTER_API_KEY/)
+    assert.match(pf.problems[1], /DATABASE_URL/)
+  }
+  const down = fakeRoot('pg-down', { '.env': 'OPENROUTER_API_KEY=k\nDATABASE_URL=postgresql://u:p@localhost:5999/dev\n' })
+  const pf2 = await preflight(roots(down), roots(down), { dataDir: tmp, portUp: async () => false })
+  assert.equal(pf2.ok, false)
+  if (!pf2.ok) assert.match(pf2.problems[0], /não responde em localhost:5999.*nunca make dev/)
+})
+
+test('worktree sem .env herda chave e banco da main; env sai com WORKSPACE_DIR fora do repo', async () => {
+  const main = fakeRoot('main', { '.env': 'OPENROUTER_API_KEY=k-main\nDATABASE_URL=postgresql://u:p@localhost:5432/dev\n' })
+  const wt = fakeRoot('wt')
+  const pf = await preflight(roots(wt), roots(main), { dataDir: tmp, portUp: async () => true })
+  assert.equal(pf.ok, true)
+  if (pf.ok) {
+    assert.equal(pf.env.OPENROUTER_API_KEY, 'k-main')
+    assert.ok(pf.env.WORKSPACE_DIR.startsWith(join(tmp, 'lab', 'mastra-workspace')))
+  }
+})
+
+test('runner do Mastra recusa banco não-local antes de subir processo', async () => {
+  const root = fakeRoot('prod-only', { '.env': 'OPENROUTER_API_KEY=k\nDATABASE_URL=postgresql://u:p@prod.example.com:5432/db\n' })
+  let started = 0
+  let fetched = 0
+  const deps = {
+    procs: { list: async () => [], start: async () => (started++, {}) },
+    dataDir: tmp,
+    mainRoots: roots(root),
+    fetch: (async () => (fetched++, new Response('{}'))) as typeof fetch,
+    portUp: async () => true,
+  } as unknown as MastraDeps
+  await assert.rejects(createMastraRunner(deps)(input, target, roots(root)), /não é local/)
+  assert.equal(started, 0)
+  assert.equal(fetched, 0)
+})
+
+test('callWorkflow faz create-run → start-async → poll até success (mesma sequência do n8n)', async () => {
+  const calls: string[] = []
+  let polls = 0
+  const fake = (async (url: string, init?: RequestInit) => {
+    calls.push(`${init?.method ?? 'GET'} ${url.replace('http://m', '')}`)
+    if (url.endsWith('/create-run')) return Response.json({ runId: 'r1' })
+    if (url.includes('/start-async')) {
+      assert.deepEqual(JSON.parse(String(init?.body)).inputData.semana, 1)
+      return Response.json({ message: 'started' })
+    }
+    return Response.json(++polls < 2 ? { status: 'running' } : { status: 'success', result: { markdown: '# S1', json: { workouts: [] }, seed: 4242 } })
+  }) as typeof fetch
+  const res = await callWorkflow('http://m', 'generate-microcycle-weight-training-free', workflowInput(input), { fetch: fake, pollMs: 1 })
+  assert.equal(res.markdown, '# S1')
+  assert.deepEqual(calls, [
+    'POST /api/workflows/generate-microcycle-weight-training-free/create-run',
+    'POST /api/workflows/generate-microcycle-weight-training-free/start-async?runId=r1',
+    'GET /api/workflows/generate-microcycle-weight-training-free/runs/r1',
+    'GET /api/workflows/generate-microcycle-weight-training-free/runs/r1',
+  ])
+  const failing = (async (url: string) =>
+    url.endsWith('/create-run') ? Response.json({ runId: 'r2' }) : url.includes('start-async') ? Response.json({}) : Response.json({ status: 'failed', error: { message: 'Input inválido' } })) as typeof fetch
+  await assert.rejects(callWorkflow('http://m', 'w', {}, { fetch: failing, pollMs: 1 }), /terminou como failed: Input inválido/)
+})
+
+test('workflowInput converte respostas numéricas e calcula semanas até a prova', () => {
+  assert.equal(workflowInput(input).anamnese && (workflowInput(input).anamnese as Record<string, unknown>).weeklyDays, 4)
+  const run = workflowInput({ ...input, product: 'running', anamnese: { modo: 'prova', dataProva: '2026-12-25', frequencia: '4' } }, '2026-10-30')
+  assert.deepEqual(run.anamnese, { modo: 'prova', dataProva: '2026-12-25', frequencia: 4, semanasAteProva: 8 })
+})

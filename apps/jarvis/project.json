@@ -1,0 +1,29 @@
+{
+  "name": "jarvis",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "sourceRoot": "apps/jarvis/src",
+  "tags": ["scope:jarvis", "type:app"],
+  "targets": {
+    "dev": {
+      "executor": "nx:run-commands",
+      "options": { "command": "tsx watch apps/jarvis/src/server.ts", "cwd": "{workspaceRoot}" }
+    },
+    "start": {
+      "executor": "nx:run-commands",
+      "options": { "command": "tsx apps/jarvis/src/server.ts", "cwd": "{workspaceRoot}" }
+    },
+    "dev:mock": {
+      "executor": "nx:run-commands",
+      "options": { "command": "JARVIS_ENV_FILE=.env.mock tsx watch apps/jarvis/src/server.ts", "cwd": "{workspaceRoot}" }
+    },
+    "start:mock": {
+      "executor": "nx:run-commands",
+      "options": { "command": "JARVIS_ENV_FILE=.env.mock tsx apps/jarvis/src/server.ts", "cwd": "{workspaceRoot}" }
+    },
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "options": { "command": "tsc --noEmit -p tsconfig.json", "cwd": "{projectRoot}" }
+    }
+  }
+}

@@ -67,7 +67,7 @@ export function HomePage() {
                 <dl className="mt-4 space-y-2 text-xs">
                   <div className="flex justify-between">
                     <dt className="text-muted-foreground">No ar (main)</dt>
-                    <dd>atualizado {ago(p.publishedAt)}</dd>
+                    <dd>{p.publishedAt ? `atualizado ${ago(p.publishedAt)}` : '—'}</dd>
                   </div>
                   <div className="flex justify-between">
                     <dt className="text-muted-foreground">Perguntas da anamnese</dt>
@@ -83,7 +83,7 @@ export function HomePage() {
                   )}
                   <div className="flex justify-between">
                     <dt className="text-muted-foreground">Qualidade dos testes</dt>
-                    <dd className={p.qualityPassRate < 0.9 ? 'text-warn' : 'text-ok'}>{pct(p.qualityPassRate)}</dd>
+                    <dd className={p.qualityPassRate == null ? 'text-muted-foreground' : p.qualityPassRate < 0.9 ? 'text-warn' : 'text-ok'}>{p.qualityPassRate == null ? 'sem avaliação' : pct(p.qualityPassRate)}</dd>
                   </div>
                 </dl>
                 <div className="mt-4 border-t border-border pt-3">

@@ -32,7 +32,7 @@ export function ProductPage() {
             <h1 className="font-display text-2xl font-bold">{p.name}</h1>
             <p className="text-sm text-muted-foreground">{p.description}</p>
             <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
-              <Badge tone="ok">● no ar (main) · atualizado {ago(p.publishedAt)}</Badge>
+              <Badge tone="ok">● no ar (main){p.publishedAt && ` · atualizado ${ago(p.publishedAt)}`}</Badge>
               {active.length > 0 && <Badge tone="warn">{active.length} trabalho(s) em andamento</Badge>}
               {p.appPaths.map((a) => (
                 <span key={a} className="font-mono text-muted-foreground">
@@ -95,7 +95,8 @@ function Generators({ p }: { p: Product }) {
                 <Badge tone={g.kind === 'skill' ? 'accent' : g.kind === 'workflow' ? 'muted' : 'info'}>{g.kind}</Badge>
               </td>
               <td className="px-2 py-2.5 text-xs text-muted-foreground">
-                <span className="font-mono">@{g.publishedSha}</span> · {ago(g.publishedAt)}
+                <span className="font-mono">@{g.publishedSha}</span>
+                {g.publishedAt && ` · ${ago(g.publishedAt)}`}
               </td>
               <td className="px-2 py-2.5">
                 {g.workId ? (
@@ -118,6 +119,7 @@ function Generators({ p }: { p: Product }) {
 function ProductWorks({ p }: { p: Product }) {
   return (
     <Card pad={false} title="Trabalhos deste produto">
+      {p.works.length === 0 && <div className="px-4 py-3 text-xs text-muted-foreground">nada sendo mexido neste produto</div>}
       {p.works.map((w) => (
         <Link key={w.id} to={`/works/${w.id}`} className="flex items-center gap-4 border-b border-border/60 px-4 py-3 last:border-0 hover:bg-muted/30">
           <span className="font-mono text-xs text-muted-foreground">{w.id}</span>

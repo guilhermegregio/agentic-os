@@ -2,7 +2,13 @@ import { minutesAgo } from '~/mock/clock'
 import type { SyncReport } from './types'
 
 export const report: SyncReport = {
+  root: 'main',
   generatedAt: minutesAgo(6),
+  matrix: [
+    { product: 'weight-training', anamnese: 'weightTrainingCatalogs', workflow: 'generate-microcycle-weight-training-free', scripts: ['nxt-lift-advanced-lesao-script', 'nxt-lift-advanced-script', 'nxt-lift-beginer-lesao-script', 'nxt-lift-beginer-script', 'nxt-lift-intermediate-lesao-script', 'nxt-lift-intermediate-script', 'nxt-lift-mobility-script', 'nxt-lift-warmup-script'], skills: ['nxt-lift-avancado-lesao', 'nxt-lift-avancado', 'nxt-lift-iniciante-lesao', 'nxt-lift-iniciante', 'nxt-lift-intermediario-lesao', 'nxt-lift-intermediario', 'nxt-lift-mobility', 'nxt-lift-warmup'], agents: ['avancadoLesaoAgent', 'avancadoAgent', 'inicianteLesaoAgent', 'inicianteAgent', 'intermediarioLesaoAgent', 'intermediarioAgent', 'mobilityAgent', 'warmupAgent'] },
+    { product: 'strength-runners', anamnese: 'strengthRunnersCatalogs', workflow: 'generate-microcycle-strength-runners-free', scripts: ['nxt-strength-runners-script'], skills: [], agents: [] },
+    { product: 'running', anamnese: 'runningObjetivoOptions', workflow: 'generate-microcycle-running-free', scripts: ['nxt-run-script'], skills: ['nxt-run'], agents: [] },
+  ],
   checks: [
     {
       id: 'preferences-vocab',

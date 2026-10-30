@@ -5,6 +5,7 @@ import { Fragment, useState } from 'react'
 import { Link } from 'react-router'
 import { Badge, Card } from '~/components/ui'
 import { cx } from '~/lib/format'
+import { REPOS } from '~/lib/types'
 import { pickBranch, runsNode } from './simulate'
 import type { Flow, FlowNode, Scenario } from './types'
 
@@ -89,15 +90,19 @@ export function FlowView({ flow, scenarios }: { flow: Flow; scenarios: Scenario[
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-medium">{n.label}</span>
                   <Badge>{m.tag}</Badge>
-                  {n.onlyIf && <Badge tone={ran ? 'ok' : 'muted'}>{ran ? 'ligado neste cenário' : 'pulado neste cenário'}</Badge>}
+                  {n.repo && <span className="font-mono text-[10px] text-muted-foreground">{REPOS[n.repo].label}</span>}
+                  {n.onlyIf && <Badge tone={ran ? 'ok' : 'muted'}>{ran ? 'ligado neste cenário' : 'desligado neste cenário'}</Badge>}
                   {n.touchedBy?.map((w) => (
                     <Link key={w} to={`/works/${w}`}>
                       <Badge tone="warn">🔧 em alteração · {w}</Badge>
                     </Link>
                   ))}
-                  <span className="ml-auto font-mono text-[10px] text-muted-foreground">{n.tech}</span>
                 </div>
                 {n.description && <p className="mt-0.5 text-xs text-muted-foreground">{n.description}</p>}
+                <details className="mt-1 text-[10px] text-muted-foreground">
+                  <summary className="cursor-pointer select-none">referência técnica</summary>
+                  <span className="font-mono">{n.tech}</span>
+                </details>
                 {n.branches && (
                   <div className="mt-2 grid grid-cols-3 gap-1.5">
                     {n.branches.map((b) => {

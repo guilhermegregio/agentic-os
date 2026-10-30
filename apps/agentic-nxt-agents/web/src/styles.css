@@ -1,0 +1,106 @@
+@import "tailwindcss";
+/* Preset e tokens do app NXT (mesma pilha do apps/white-label): preset do Tailwind,
+ * contrato `--brand-*` → `--primary`/`--background`/… e o tema NXT. */
+@import "@nxt-app/packages/tailwind-config/src/preset.css";
+@import "@nxt-app/packages/brand-themes/src/contract.css";
+@import "@nxt-app/packages/brand-themes/src/themes/nxt.css";
+
+@source "@nxt-app/packages/workouts-core/src";
+@source "@nxt-app/packages/shared-components-app/src";
+
+@font-face {
+  font-family: "Founders Grotesk";
+  font-weight: 400;
+  font-display: swap;
+  src: url("@nxt-app/apps/white-label/public/fonts/nxt/FoundersGrotesk-Regular.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Founders Grotesk";
+  font-weight: 500;
+  font-display: swap;
+  src: url("@nxt-app/apps/white-label/public/fonts/nxt/FoundersGrotesk-Medium.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Founders Grotesk";
+  font-weight: 600;
+  font-display: swap;
+  src: url("@nxt-app/apps/white-label/public/fonts/nxt/FoundersGrotesk-Semibold.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Founders Grotesk";
+  font-weight: 700;
+  font-display: swap;
+  src: url("@nxt-app/apps/white-label/public/fonts/nxt/FoundersGrotesk-Bold.woff2") format("woff2");
+}
+@font-face {
+  font-family: "New Science";
+  font-weight: 400;
+  font-display: swap;
+  src: url("@nxt-app/apps/white-label/public/fonts/nxt/New_Science_Regular.woff2") format("woff2");
+}
+@font-face {
+  font-family: "New Science";
+  font-weight: 600;
+  font-display: swap;
+  src: url("@nxt-app/apps/white-label/public/fonts/nxt/New_Science_SemiBold.woff2") format("woff2");
+}
+@font-face {
+  font-family: "New Science";
+  font-weight: 700;
+  font-display: swap;
+  src: url("@nxt-app/apps/white-label/public/fonts/nxt/New_Science_Bold.woff2") format("woff2");
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --font-display: var(--font-display);
+  --font-sans: var(--font-body);
+  /* status do operador (só deste app) */
+  --color-ok: #22c55e;
+  --color-warn: #f59e0b;
+  --color-bad: #ff5a5a;
+  --color-info: #08e2ff;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-body);
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 3px;
+}
+
+/* Moldura de celular: `transform` cria o containing block dos `fixed` do WorkoutView
+ * (botão "Concluir treino", sheet), que ficam presos dentro do frame e não da janela. */
+.phone-frame {
+  transform: translateZ(0);
+}

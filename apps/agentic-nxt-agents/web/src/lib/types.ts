@@ -1,0 +1,86 @@
+// Shapes compartilhados entre features. Espelham os shapes reais do server/nxt-domain
+// (plano agentic-nxt-agents): trocar mock por API real não muda estes tipos.
+
+export type RepoKey = 'app' | 'mastra' | 'agents'
+
+export const REPOS: Record<RepoKey, { label: string; path: string }> = {
+  app: { label: 'nxt-app-workout', path: '~/code/nxt-app-workout' },
+  mastra: { label: 'nxtapp-vps', path: '~/code/nxtapp-vps' },
+  agents: { label: 'nxt-training-agents', path: '~/code/nxt-training-agents' },
+}
+
+export type RunTarget = { kind: 'script' | 'mastra'; id: string }
+export type RunSource = { kind: 'main' | 'worktree'; workId?: string }
+
+export type SkillLevel = 'beginner' | 'intermediate' | 'advanced'
+export type Injury = 'none' | 'healed' | 'active'
+export type JointLimitation = 'knee' | 'ankle' | 'shoulder' | 'hip' | 'spine' | 'other'
+export type SessionTime = 'under-30' | '30-45' | '45-60' | 'over-60'
+export type Weekday = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun'
+
+export type WeightTrainingAnamnese = {
+  skillLevel: SkillLevel
+  injury: Injury
+  jointLimitation: JointLimitation[]
+  sessionTime: SessionTime
+  weeklyDays: number
+  availableDays: Weekday[]
+}
+
+export type RunInput = {
+  anamnese: WeightTrainingAnamnese
+  semana: number
+  seed: number
+  includeWarmup: boolean
+  includeMobility: boolean
+  mobilityMinutes: 5 | 10 | 15
+}
+
+/** Exercício como sai do `treino-parser.ts` do Mastra (`workout-plan-schema.ts`). */
+export type PlanExercise = {
+  id: string
+  name: string
+  name_br: string
+  name_en: string
+  name_slug: string
+  sets: string
+  reps: string
+  rest: string
+  pse: string
+  rer: string
+  type: 'tradicional' | 'superset'
+  order: number
+  blockId?: string
+  instructions: string
+  video_url?: string
+}
+
+export type PlanWorkout = { name: string; sessionDay: number; exercises: PlanExercise[] }
+
+/** `json` do run: `WorkoutPlan` do Mastra, que vira `microcycle.parsed_data` (`ParsedWorkout`-like). */
+export type RunJson = {
+  metadata: { freq: number; tempo: number; semana: number; fase: string; variacao?: string; arquetipo?: string }
+  warmup?: PlanWorkout[]
+  workouts: PlanWorkout[]
+  mobility?: PlanWorkout[]
+}
+
+export type Run = {
+  id: string
+  target: RunTarget
+  source: RunSource
+  input: RunInput
+  markdown: string
+  json: RunJson
+  seed: number
+  durationMs: number
+  costUsd?: number
+  shas: { agents?: string; mastra?: string; app?: string }
+  createdAt: string
+}
+
+export type RunSummary = Omit<Run, 'markdown' | 'json'> & {
+  status: 'ok' | 'failed' | 'running'
+  passRate?: number
+  title: string
+}

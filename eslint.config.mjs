@@ -6,16 +6,16 @@ import nx from '@nx/eslint-plugin'
 import tseslint from 'typescript-eslint'
 
 export default [
-  { ignores: ['**/node_modules/**', '**/.nx/**', 'graphify-out/**', 'apps/jarvis/web/**'] },
+  { ignores: ['**/node_modules/**', '**/.nx/**', 'graphify-out/**', 'apps/jarvis/web/**', '**/dist/**'] },
   ...nx.configs['flat/base'],
   {
-    files: ['**/*.ts'],
-    languageOptions: { parser: tseslint.parser },
+    files: ['**/*.ts', '**/*.tsx'],
+    languageOptions: { parser: tseslint.parser, parserOptions: { ecmaFeatures: { jsx: true } } },
     // o código traz `eslint-disable` para regras do editor que não ligamos aqui
     linterOptions: { reportUnusedDisableDirectives: 'off' },
   },
   {
-    files: ['**/*.ts'],
+    files: ['**/*.ts', '**/*.tsx'],
     rules: {
       '@nx/enforce-module-boundaries': [
         'error',

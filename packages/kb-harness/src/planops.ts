@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { portUp } from '@agentic-os/devtools'
-import { KB_STATE_DIR, OPERATOR, PROTOTYPES_APPS_DIR, PROTOTYPES_PROJECT } from './config.js'
+import { kbHarnessConfig } from './config.js'
 import { contractWarning, frozenEntryFor, kbConfig, parseFrontmatter, resolveContract, type FmValue } from './harness.js'
 
 /**
@@ -68,7 +68,7 @@ function setFm(text: string, key: string, value: string): string {
 
 const PLAN_STATUSES = ['draft', 'ready-for-review', 'approved', 'in-progress', 'done', 'archived']
 
-export async function setPlanStatus(vaultName: string, slug: string, status: string, by = OPERATOR) {
+export async function setPlanStatus(vaultName: string, slug: string, status: string, by = kbHarnessConfig().operator) {
   if (!PLAN_STATUSES.includes(status)) throw new Error(`status inválido: ${status}`)
   const { dir } = await planDir(vaultName, slug)
   const file = join(dir, '_plan.md')
@@ -117,7 +117,7 @@ interface FrozenEntry {
 
 async function frozenEntries(): Promise<FrozenEntry[]> {
   try {
-    return JSON.parse(await readFile(join(KB_STATE_DIR, 'frozen-contracts.json'), 'utf8')).entries ?? []
+    return JSON.parse(await readFile(join(kbHarnessConfig().kbStateDir, 'frozen-contracts.json'), 'utf8')).entries ?? []
   } catch {
     return []
   }
@@ -176,15 +176,16 @@ export async function urlUp(url: string): Promise<boolean | null> {
 }
 
 /**
- * Protótipos: subapps de `JARVIS_PROTOTYPES_PROJECT` (um por marca/cliente), cada
- * um com a porta fixa no script `dev` do seu package.json. Sem a variável, vazio.
+ * Protótipos: subapps do projeto configurado em `prototypes` (um por marca/cliente),
+ * cada um com a porta fixa no script `dev` do seu package.json. Sem config, vazio.
  */
 export async function prototypes() {
-  if (!PROTOTYPES_PROJECT) return []
+  const proto = kbHarnessConfig().prototypes
+  if (!proto) return []
   const cfg = await kbConfig()
-  const proj = cfg.projects.find((p) => p.name === PROTOTYPES_PROJECT)
+  const proj = cfg.projects.find((p) => p.name === proto.project)
   if (!proj) return []
-  const appsDir = join(proj.path, PROTOTYPES_APPS_DIR)
+  const appsDir = join(proj.path, proto.appsDir)
   let apps: string[] = []
   try {
     apps = (await readdir(appsDir, { withFileTypes: true })).filter((d) => d.isDirectory()).map((d) => d.name)

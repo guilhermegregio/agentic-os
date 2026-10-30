@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { readdir, readFile, realpath, stat } from 'node:fs/promises'
 import { basename, join, relative, resolve, sep } from 'node:path'
+import { herdr } from '@agentic-os/devtools'
 import { WORKTREES_DIR } from './config.js'
 import * as activity from './activity.js'
 import {
@@ -19,7 +20,6 @@ import {
   type ProjectHome,
   type ProjectRow,
 } from './harness.js'
-import * as herdr from './herdr.js'
 
 /**
  * Detalhe do projeto: sobre, relacionados, docs da casa no vault e contratos. Só

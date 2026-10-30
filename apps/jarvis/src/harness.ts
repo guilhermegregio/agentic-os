@@ -4,8 +4,8 @@ import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, isAbsolute, join, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
+import { workspace } from '@agentic-os/devtools'
 import { KB_CONFIG, KB_STATE_DIR } from './config.js'
-import { quickCount } from './workspace.js'
 
 /**
  * Leitor do harness `kb`: projetos/grupos/vaults registrados e os planos do
@@ -204,7 +204,7 @@ export async function projects(withGit = true): Promise<ProjectRow[]> {
         hasClaudeMd: exists && existsSync(join(p.path, 'CLAUDE.md')),
         hasGraph: exists && existsSync(join(p.path, 'graphify-out')),
         home: homeOf(cfg, p.name),
-        liveSubprojects: exists ? await quickCount(p.path) : 0,
+        liveSubprojects: exists ? await workspace.quickCount(p.path) : 0,
         procs: [], // T02: processos gerenciados vivos
       }
     }),

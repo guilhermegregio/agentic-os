@@ -21,7 +21,7 @@ const filters: Record<Filter, { label: string; test: (w: Work) => boolean }> = {
 }
 
 export function WorksPage() {
-  const { data, loading } = useApi(listWorks)
+  const { data, loading, reload } = useApi(listWorks)
   const { data: ship } = useApi(listShipQueue)
   const [filter, setFilter] = useState<Filter>('all')
   const ask = useAsk()
@@ -39,7 +39,7 @@ export function WorksPage() {
         }
       />
       <div className="space-y-5">
-        <ShipQueue works={ship ?? []} />
+        <ShipQueue works={ship ?? []} onChange={reload} />
         <Card
           pad={false}
           title={`${rows.length} trabalho(s)`}

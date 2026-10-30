@@ -19,6 +19,8 @@ export type Work = {
   step: number
   /** O pedido como a pessoa escreveu. */
   ask: string
+  /** De onde veio o pedido (ex.: `sync:<check-id>`). */
+  about?: string
   kind: WorkKind
   repos: RepoKey[]
   status: WorkStatus
@@ -49,6 +51,8 @@ export type SessionMessage = {
   text: string
   at: string
   tool?: string
+  /** Pedido de permissão do operador (liberar/negar aqui). */
+  permission?: { id: string; pending: boolean }
 }
 
 export type ReadyItem = { id: string; label: string; done: boolean; evidence?: string }
@@ -64,4 +68,6 @@ export type WorkDetail = Work & {
   session: { id: string; model: string; state: 'streaming' | 'idle' | 'waiting'; messages: SessionMessage[] }
   ready: ReadyItem[]
   runs: string[]
+  /** Motivos que seguram o trabalho antes de "Sua validação". */
+  blockers?: string[]
 }

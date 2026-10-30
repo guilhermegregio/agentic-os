@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Badge, Btn, Dot } from '~/components/ui'
 import { cx } from '~/lib/format'
 import { isMock } from '~/lib/http'
-import { sendToOperator } from './api'
+import { interruptOperator, resolvePermission, sendToOperator } from './api'
 import { streamReply } from './mock'
 import type { SessionMessage, WorkDetail } from './types'
 
@@ -13,11 +13,21 @@ const roleCls: Record<SessionMessage['role'], string> = {
   guard: 'mr-8 border-bad/40 bg-bad/10 text-bad',
 }
 
+type LiveState = WorkDetail['session']['state']
+
+/**
+ * Conversa com o operador. No real: histórico do detalhe + SSE
+ * (`/api/works/:id/session/events`) com mensagens, texto parcial e permissões.
+ * No mock: resposta "streaming" simulada.
+ */
 export function SessionPanel({ work }: { work: WorkDetail }) {
   const [msgs, setMsgs] = useState(work.session.messages)
   const [streaming, setStreaming] = useState<string | null>(null)
+  const [state, setState] = useState<LiveState>(work.session.state)
   const [draft, setDraft] = useState('')
   const box = useRef<HTMLDivElement>(null)
+
+  useEffect(() => setMsgs(work.session.messages), [work.session.messages])
 
   // stream de texto em pedaços (mock do SSE do operador)
   const stream = (full: string) => {
@@ -35,9 +45,34 @@ export function SessionPanel({ work }: { work: WorkDetail }) {
   }
 
   useEffect(() => {
-    if (work.session.state !== 'streaming') return
+    if (!isMock() || work.session.state !== 'streaming') return
     return stream('Parcial: semana 1–3 passaram 18/18; semana 4 falhou 1 expectation (“sem empurrar vertical com ombro ativo”: achou Arnold Press no warmup). Ajustando o filtro do warmup…')
   }, [work.session.state])
+
+  // SSE real: a sessão muda (rotação para o worktree) → reconecta pelo id do trabalho.
+  useEffect(() => {
+    if (isMock()) return
+    const es = new EventSource(`/api/works/${work.id}/session/events`)
+    es.addEventListener('message', (e) => {
+      const m = JSON.parse((e as MessageEvent).data) as SessionMessage
+      if (m.role === 'operator') setStreaming(null)
+      setMsgs((cur) => (cur.some((x) => x.id === m.id) ? cur : [...cur, m]))
+    })
+    es.addEventListener('delta', (e) => {
+      const { text } = JSON.parse((e as MessageEvent).data) as { text: string }
+      setStreaming((s) => (s ?? '') + text)
+    })
+    es.addEventListener('state', (e) => {
+      const { state: st } = JSON.parse((e as MessageEvent).data) as { state: LiveState }
+      setState(st)
+      if (st !== 'streaming') setStreaming(null)
+    })
+    es.addEventListener('permission', (e) => {
+      const { id } = JSON.parse((e as MessageEvent).data) as { id: string }
+      setMsgs((cur) => cur.map((m) => (m.permission?.id === id ? { ...m, permission: { id, pending: false } } : m)))
+    })
+    return () => es.close()
+  }, [work.id, work.session.id])
 
   useEffect(() => {
     box.current?.scrollTo({ top: box.current.scrollHeight })
@@ -47,12 +82,18 @@ export function SessionPanel({ work }: { work: WorkDetail }) {
     const text = draft.trim()
     if (!text) return
     setDraft('')
-    setMsgs((m) => [...m, { id: crypto.randomUUID(), role: 'user', at: new Date().toISOString(), text }])
+    if (isMock()) setMsgs((m) => [...m, { id: crypto.randomUUID(), role: 'user', at: new Date().toISOString(), text }])
     await sendToOperator(work.id, text)
     if (isMock()) stream(streamReply(text))
   }
 
+  const decide = async (permissionId: string, behavior: 'allow' | 'deny') => {
+    await resolvePermission(work.id, permissionId, behavior)
+    setMsgs((cur) => cur.map((m) => (m.permission?.id === permissionId ? { ...m, permission: { id: permissionId, pending: false } } : m)))
+  }
+
   const live = streaming !== null
+  const shown: LiveState = live ? 'streaming' : state
   return (
     <section className="flex h-[calc(100vh-7.5rem)] flex-col rounded-lg border border-border bg-card">
       <header className="flex items-center justify-between border-b border-border px-4 py-2.5">
@@ -63,8 +104,8 @@ export function SessionPanel({ work }: { work: WorkDetail }) {
           </div>
         </div>
         <span className="inline-flex items-center gap-2 text-xs text-muted-foreground">
-          <Dot tone={live ? 'info' : work.session.state === 'waiting' ? 'warn' : 'muted'} pulse={live} />
-          {live ? 'streaming' : work.session.state}
+          <Dot tone={shown === 'streaming' ? 'info' : shown === 'waiting' ? 'warn' : 'muted'} pulse={shown === 'streaming'} />
+          {shown}
         </span>
       </header>
       <div ref={box} className="flex-1 space-y-2 overflow-y-auto p-4">
@@ -76,6 +117,16 @@ export function SessionPanel({ work }: { work: WorkDetail }) {
               <span className="ml-auto normal-case">{new Date(m.at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span>
             </div>
             <div className="whitespace-pre-wrap">{m.text}</div>
+            {m.permission?.pending && (
+              <div className="mt-2 flex gap-2 font-sans">
+                <Btn size="sm" variant="primary" onClick={() => void decide(m.permission!.id, 'allow')}>
+                  liberar
+                </Btn>
+                <Btn size="sm" onClick={() => void decide(m.permission!.id, 'deny')}>
+                  negar
+                </Btn>
+              </div>
+            )}
           </div>
         ))}
         {live && (
@@ -103,7 +154,9 @@ export function SessionPanel({ work }: { work: WorkDetail }) {
         <div className="mt-2 flex items-center justify-between">
           <span className="text-[11px] text-muted-foreground">guard ativo: deny-list de deploy + escrita só em worktree</span>
           <div className="flex gap-2">
-            <Btn size="sm" variant="ghost">interromper</Btn>
+            <Btn size="sm" variant="ghost" onClick={() => void interruptOperator(work.id)}>
+              interromper
+            </Btn>
             <Btn size="sm" variant="primary" onClick={() => void send()} disabled={!draft.trim()}>
               enviar
             </Btn>

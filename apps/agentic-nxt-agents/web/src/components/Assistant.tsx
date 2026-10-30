@@ -1,5 +1,6 @@
 // "Pedir ajuste": abre de qualquer tela com o contexto preenchido (produto, pergunta,
-// gerador…). No real, cria (ou continua) um trabalho e manda a mensagem ao operador.
+// gerador…). No real, `POST /api/works` com `{ product?, about?, text, workId? }`: sem
+// `workId` cria o trabalho e o texto vira a primeira mensagem do operador.
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { post } from '~/lib/http'
@@ -22,16 +23,28 @@ const suggestions = [
 export function AssistantProvider({ children }: { children: ReactNode }) {
   const [ctx, setCtx] = useState<AskContext | null>(null)
   const [text, setText] = useState('')
+  const [sending, setSending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const navigate = useNavigate()
 
   const open = (c: AskContext) => {
     setCtx(c)
     setText(c.draft ?? '')
+    setError(null)
   }
   const send = async () => {
-    const { workId } = await post<{ workId: string }>('/api/works', { ...ctx, text }, () => ({ workId: ctx?.workId ?? 'w-017' }))
-    setCtx(null)
-    navigate(`/works/${workId}`)
+    setSending(true)
+    setError(null)
+    try {
+      const body = { product: ctx?.product, about: ctx?.about, text: text.trim(), workId: ctx?.workId }
+      const r = await post<{ id?: string; workId?: string }>('/api/works', body, () => ({ workId: ctx?.workId ?? 'w-017' }))
+      setCtx(null)
+      navigate(`/works/${r.workId ?? r.id}`)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setSending(false)
+    }
   }
 
   return (
@@ -75,9 +88,10 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
                 <b className="text-foreground">3)</b> gerar os cenários e comparar com o que está no ar · <b className="text-foreground">4)</b> te chamar para validar.
               </div>
             </div>
-            <footer className="flex justify-end gap-2 border-t border-border p-4">
+            <footer className="flex items-center justify-end gap-2 border-t border-border p-4">
+              {error && <span className="mr-auto text-xs text-bad">{error}</span>}
               <Btn onClick={() => setCtx(null)}>cancelar</Btn>
-              <Btn variant="primary" disabled={!text.trim()} onClick={() => void send()}>
+              <Btn variant="primary" disabled={!text.trim() || sending} onClick={() => void send()}>
                 {ctx.workId ? 'enviar' : 'abrir trabalho'} →
               </Btn>
             </footer>

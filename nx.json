@@ -29,7 +29,8 @@
       "cache": true,
       "inputs": [
         "default",
-        "^default"
+        "^default",
+        "{workspaceRoot}/eslint.config.mjs"
       ]
     },
     "dev": {

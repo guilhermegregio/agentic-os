@@ -61,3 +61,6 @@ storybook-static/
 tsconfig.tsbuildinfo
 # nx descriptors (config, zero nós)
 project.json
+# monorepo Nx (apps/*, packages/*): config de lint e base de tsconfig não são código
+eslint.config.mjs
+tsconfig.base.json

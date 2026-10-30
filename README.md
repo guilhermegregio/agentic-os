@@ -9,24 +9,52 @@ Desenvolvido com o ciclo `kb dev` (plano em `30-plans/jarvis-agenticos/` no vaul
 Contratos de comportamento: `<vault>/10-projects/agentic-os/behaviors/*.feature.md` no vault
 do `kb` (congelam com `kb dev freeze`).
 
+## Layout do monorepo
+
+Workspace pnpm + Nx (só task runner e grafo — sem build, o TS roda direto no `tsx`).
+
+| Projeto | Caminho | Tags | O que é |
+| --- | --- | --- | --- |
+| `jarvis` | `apps/jarvis/` | `scope:jarvis`, `type:app` | servidor Hono (`src/server.ts`), config das envs `JARVIS_*` (`src/config.ts`), cola de boot que injeta a config nos packages (`src/boot.ts`) e a UI (`web/`) |
+| `@agentic-os/agent-runtime` | `packages/agent-runtime/` | `scope:shared`, `type:lib` | sessões do Claude Agent SDK, persistência, preço/custos, probe da conta, settings |
+| `@agentic-os/devtools` | `packages/devtools/` | `scope:shared`, `type:lib` | herdr, worktrees, descoberta de subprojetos, catálogo de comandos, processos gerenciados |
+| `@agentic-os/kb-harness` | `packages/kb-harness/` | `scope:shared`, `type:lib` | leitura do harness `kb`: planos, tasks, contratos, atividade, detalhe e criação de projeto |
+
+Os packages não leem env nem conhecem o Jarvis: cada um expõe um `configure…()` que o
+app chama no boot. Fronteiras checadas pelo `@nx/enforce-module-boundaries`
+(`eslint.config.mjs`): `type:lib` só depende de `type:lib`, app não importa app,
+`scope:shared` só de `scope:shared` e cada produto (`scope:jarvis`, futuro `scope:nxt`)
+só de si mesmo + `scope:shared`. Import relativo entre projetos e ciclo também quebram
+o lint. Projeto novo: `apps/<nome>` ou `packages/<nome>` com `package.json` +
+`project.json` (tags) — o `pnpm-workspace.yaml` já cobre as duas pastas.
+
 ## Rodar
 
 ```bash
 pnpm install
 cp .env.example .env   # opcional: ajuste o que precisar
-pnpm dev               # http://localhost:4747, recarrega ao salvar
-pnpm start             # idem, sem watch
+pnpm dev               # = pnpm nx dev jarvis — http://localhost:4747, recarrega ao salvar
+pnpm start             # = pnpm nx start jarvis — idem, sem watch
 pnpm start:mock        # protótipo em http://localhost:4748 com dados fictícios (dev:mock com watch)
+
+pnpm typecheck         # nx run-many -t typecheck
+pnpm test              # nx run-many -t test (node:test via tsx, só nos packages)
+pnpm lint              # nx run-many -t lint (fronteiras entre projetos)
+pnpm nx run-many -t typecheck,test,lint   # tudo, com cache do nx
 ```
 
+Num projeto só: `pnpm nx test devtools`, `pnpm nx lint jarvis`. Para ler a saída sem a
+TUI do nx: `NX_TUI=false pnpm nx … --outputStyle=static`.
+
 Configuração é por variáveis de ambiente, todas documentadas em `.env.example`.
-`.env` (ignorado pelo git) é carregado sozinho pelo loader nativo do Node; o que já
-está no shell vence o arquivo. `JARVIS_ENV_FILE` aponta outro arquivo — é assim que
+`.env` (ignorado pelo git) fica na **raiz do repo** e é carregado sozinho pelo loader
+nativo do Node em `apps/jarvis/src/config.ts` (resolvido pela raiz, não pelo cwd); o que
+já está no shell vence o arquivo. `JARVIS_ENV_FILE` aponta outro arquivo — é assim que
 `start:mock` usa o `.env.mock` versionado.
 
 **Modo mock** (`JARVIS_MOCK=1`): o servidor só serve os estáticos, marca a página com
 `<meta name="jarvis-mock">` e responde 503 em `/api/*`; o front atende tudo com
-`web/mock.js`. Nada da máquina é lido — é o protótipo/gate de layout do devflow e
+`apps/jarvis/web/mock.js`. Nada da máquina é lido — é o protótipo/gate de layout do devflow e
 funciona num clone limpo sem `kb`, `herdr` ou login do CLI. Com o servidor real,
 `/?mock=1` liga o mesmo modo só na aba e `/?mock=0` desliga.
 
@@ -61,39 +89,58 @@ de agentes ficam vazios (o chat, as sessões e o painel de custos funcionam sozi
 
 ## Estrutura
 
-- `src/agent.ts` — `AgentSession` (um `query()` em streaming-input por sessão, buffer
+Caminhos relativos a cada projeto (ver [Layout do monorepo](#layout-do-monorepo)).
+
+`packages/agent-runtime/src/`
+
+- `agent.ts` — `AgentSession` (um `query()` em streaming-input por sessão, buffer
   de eventos com `seq`, permissões pendentes, modo/modelo ao vivo) e `SessionManager`
   (vivas ∪ gravadas, `revive` com `resume`, semáforo `maxRunning`).
-- `src/store.ts` — persistência em arquivos: `sessions/<id>/meta.json` + `events.jsonl`.
-- `src/probe.ts` — sonda da conta sem gastar tokens: janelas da subscription (5h/7d/por
+- `store.ts` — persistência em arquivos: `sessions/<id>/meta.json` + `events.jsonl`.
+- `probe.ts` — sonda da conta sem gastar tokens: janelas da subscription (5h/7d/por
   modelo), modelos disponíveis, status dos MCPs.
-- `src/usage.ts` + `src/pricing.ts` — custo estimado (preço de API) a partir dos
+- `usage.ts` + `pricing.ts` — custo estimado (preço de API) a partir dos
   transcripts do CLI em `~/.claude/projects`, índice incremental; hoje/semana/mês por modelo.
-- `src/harness.ts` + `src/planops.ts` — leitura do harness `kb` (projetos, vaults,
+- `settings.ts` — `maxRunning`, modo/modelo/cwd padrão persistidos.
+- `config-core.ts` — `createRuntimeConfig({ envPrefix })` / `configureRuntime()`.
+
+`packages/kb-harness/src/`
+
+- `harness.ts` + `planops.ts` — leitura do harness `kb` (projetos, vaults,
   planos, tasks, contratos congelados) e as operações do console do devflow.
-- `src/projects.ts` — bootstrap de projeto novo: `~/code/<nome>` (`JARVIS_CODE_DIR`) com
+- `projects.ts` — bootstrap de projeto novo: `~/code/<nome>` (`JARVIS_CODE_DIR`) com
   `git init -b main`, README/CLAUDE.md com a descrição, `kb project add` + casa no vault +
   `kb:link`, tudo num commit inicial; falha do `kb` vira log e `registered: false`.
-- `src/worktrees.ts` — worktrees no layout do `wtree` (`~/code/worktrees/<repo>-<branch>`).
-- `src/herdr.ts` — frota de agentes do herdr e abertura de pane para o handoff.
-- `src/activity.ts` — atividade **inferida** por plano, nada persistido: cruza pelo cwd
+- `activity.ts` — atividade **inferida** por plano, nada persistido: cruza pelo cwd
   agentes do herdr, sessões do Jarvis, transcripts do CLI, worktrees e git (commits
   `Txx(<slug>)` na main = task mergeada). Seis estados com precedência fixa —
   `working` › `waiting-human` › `idle` › `done` › `quiet` › `stale` (sem sinal há mais de
   `JARVIS_ACTIVITY_STALE_HOURS`). Uma passada para todos os planos, cache de 5 s; fonte
   que falha vira lista vazia sem derrubar a rota.
-- `src/projectinfo.ts` — detalhe do projeto: sobre (`_project.md` da casa ou README),
+- `projectinfo.ts` — detalhe do projeto: sobre (`_project.md` da casa ou README),
   relacionados (grupos, projetos citados, planos, sessões e agentes no repo), docs da casa
   (`behaviors/` fica de fora; path fora da casa → 404, acima de 512 KB → 413), contratos
   com freeze e `kb project scan`.
-- `src/workspace.ts` — subprojetos ao vivo: `nx graph` (cache em `CACHE_DIR`, teto
+- `resolver.ts` — `kbProjectResolver()`: o registro de projetos do `kb` como
+  `ProjectResolver` do devtools.
+
+`packages/devtools/src/`
+
+- `worktrees.ts` — worktrees no layout do `wtree` (`~/code/worktrees/<repo>-<branch>`).
+- `herdr.ts` — frota de agentes do herdr e abertura de pane para o handoff.
+- `workspace.ts` — subprojetos ao vivo: `nx graph` (cache em `CACHE_DIR`, teto
   `JARVIS_NX_TIMEOUT_MS`), depois `pnpm-workspace.yaml`/`workspaces`, depois as pastas
   `apps/ packages/ services/ libs/ modules/`; o kb entra só como comparação
   (`registered`, `missing`). A lista de projetos usa só a contagem rápida, nunca o nx.
-- `src/commands.ts` — catálogo por alvo (raiz e subprojetos): scripts, targets do nx e
+- `commands.ts` — catálogo por alvo (raiz e subprojetos): scripts, targets do nx e
   presets (`DATA_DIR/commands.json`), com modo sugerido `serve`/`run` e porta.
-- `src/procs.ts` — processos gerenciados (ver [Processos](#processos)).
-- `src/server.ts` — Hono: REST + SSE.
+- `procs.ts` — processos gerenciados (ver [Processos](#processos)).
+- `net.ts` — `portUp` (a porta responde no host?).
+
+`apps/jarvis/`
+
+- `src/config.ts` — carrega o `.env` e lê todas as envs `JARVIS_*`; `src/boot.ts` injeta
+  a config nos packages; `src/server.ts` — Hono: REST + SSE.
 - `web/` — UI vanilla (ES modules, sem build). Rotas por hash: `#/`, `#/sessions`,
   `#/s/<id>`, `#/projects`, `#/projects/<nome>?tab=&doc=&sub=`, `#/plans`,
   `#/plans/<vault>/<slug>`. `md-enhance.js` enriquece tudo que passa
@@ -108,7 +155,7 @@ de agentes ficam vazios (o chat, as sessões e o painel de custos funcionam sozi
   widget Processos da Home). `hostUrl`/`openLinks` em `app.js` montam os links pelo host
   da página (e o segundo link `tailscale` quando aberta em localhost).
 
-**Libs do cdnjs:** `marked` e `highlight.js` entram por `<script>` em `web/index.html`;
+**Libs do cdnjs:** `marked` e `highlight.js` entram por `<script>` em `apps/jarvis/web/index.html`;
 `mermaid` é baixado sob demanda por `md-enhance.js`, só quando a página tem um bloco
 `mermaid`. Versões fixadas na URL — continua sem bundler nem `node_modules` no front.
 
@@ -194,5 +241,5 @@ fora aparecem como encerrados sem código.
   do Tailscale) o `JARVIS_TOKEN` é obrigatório e o servidor recusa subir sem ele. A API
   controla a máquina inteira (sessões em qualquer cwd, worktrees, `kb dev`, panes do herdr),
   então mesmo com token prefira uma rede privada como o Tailscale.
-- Custo dos transcripts é estimado a preço de API (`pricing.ts`), mesmo em subscription.
+- Custo dos transcripts é estimado a preço de API (`packages/agent-runtime/src/pricing.ts`), mesmo em subscription.
 - `usage_EXPERIMENTAL…` do SDK é instável: se mudar, o widget de janelas some, o resto fica.

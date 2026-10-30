@@ -1,11 +1,26 @@
+import { useState } from 'react'
 import { Link } from 'react-router'
 import { Badge, Btn } from '~/components/ui'
 import { ago } from '~/lib/format'
 import { PRODUCTS, REPOS } from '~/lib/types'
+import { publishWork } from './api'
 import type { WorkDetail } from './types'
 
 /** Faixa "Pronto para produção": tudo validado, só falta você mergear e publicar. */
-export function ShipQueue({ works }: { works: WorkDetail[] }) {
+export function ShipQueue({ works: all, onChange }: { works: WorkDetail[]; onChange?: () => void }) {
+  const [live, setLive] = useState<string[]>([])
+  const [msg, setMsg] = useState<Record<string, string>>({})
+  const works = all.filter((w) => !live.includes(w.id))
+  // "marcar como no ar": o server recusa dizendo qual repo falta mergear.
+  const publish = async (id: string) => {
+    try {
+      await publishWork(id)
+      setLive((l) => [...l, id])
+      onChange?.()
+    } catch (e) {
+      setMsg((m) => ({ ...m, [id]: e instanceof Error ? e.message : String(e) }))
+    }
+  }
   if (!works.length) return null
   return (
     <section className="rounded-lg border border-accent/40 bg-accent/5">
@@ -39,6 +54,7 @@ export function ShipQueue({ works }: { works: WorkDetail[] }) {
                 </div>
               ))}
               {w.ship?.deploySteps[0] && <div className="text-muted-foreground">1º {w.ship.deploySteps[0]}</div>}
+              {msg[w.id] && <div className="text-bad">{msg[w.id]}</div>}
             </div>
             <div className="flex flex-col gap-1.5">
               <Link to={`/works/${w.id}`}>
@@ -46,7 +62,7 @@ export function ShipQueue({ works }: { works: WorkDetail[] }) {
                   ver roteiro de merge
                 </Btn>
               </Link>
-              <Btn size="sm" variant="ghost">
+              <Btn size="sm" variant="ghost" onClick={() => void publish(w.id)}>
                 marcar como no ar
               </Btn>
             </div>

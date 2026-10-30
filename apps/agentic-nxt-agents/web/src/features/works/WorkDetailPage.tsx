@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
+import { useAsk } from '~/components/Assistant'
 import { Badge, Btn, Card, Dot, Loading, Mono, Stepper } from '~/components/ui'
 import { ago, cx } from '~/lib/format'
 import { PRODUCTS, REPOS } from '~/lib/types'
 import { useApi } from '~/lib/use-api'
-import { getWork } from './api'
+import { closeWork, getWork, publishWork, validateWork } from './api'
 import { kindMeta, placeLabel, statusMeta } from './meta'
 import { SessionPanel } from './SessionPanel'
 import { WORK_STEPS, type PlanTask, type WorkDetail } from './types'
@@ -13,8 +14,9 @@ const taskTone: Record<PlanTask['status'], 'ok' | 'info' | 'muted' | 'bad'> = { 
 
 export function WorkDetailPage() {
   const { id = '' } = useParams()
-  const { data: w, loading } = useApi(() => getWork(id), [id])
-  if (loading || !w) return <Loading />
+  const { data: w, loading, reload, setData } = useApi(() => getWork(id), [id])
+  if (loading && !w) return <Loading />
+  if (!w) return <Loading />
   const readyDone = w.ready.filter((r) => r.done).length
 
   return (
@@ -53,7 +55,7 @@ export function WorkDetailPage() {
         </div>
       </div>
 
-      <StepCard w={w} />
+      <StepCard w={w} onChange={(next) => (next ? setData(next) : reload())} />
 
       <div className="grid grid-cols-[minmax(0,1fr)_420px] gap-5">
         <div className="space-y-5">
@@ -85,6 +87,16 @@ export function WorkDetailPage() {
               ) : (
                 <span className="text-sm text-muted-foreground">Ainda não levantado — o plano vai listar.</span>
               )}
+              {w.blockers && w.blockers.length > 0 && (
+                <div className="mt-3 rounded-md border border-warn/40 bg-warn/10 px-3 py-2 text-xs text-warn">
+                  <b>Não vai para “Sua validação” ainda:</b>
+                  <ul className="mt-1 list-inside list-disc">
+                    {w.blockers.map((b) => (
+                      <li key={b}>{b}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               <Link to={`/products/${w.product}?tab=perguntas`} className="mt-3 block text-xs text-primary hover:underline">
                 ver pareamento das perguntas de {PRODUCTS[w.product].name} →
               </Link>
@@ -114,7 +126,7 @@ export function WorkDetailPage() {
             </Card>
           </div>
 
-          <Technical w={w} />
+          <Technical w={w} onClosed={reload} />
         </div>
 
         <SessionPanel work={w} />
@@ -133,7 +145,21 @@ const stepHelp: Record<number, string> = {
   7: 'Está na main — é o que os alunos recebem.',
 }
 
-function StepCard({ w }: { w: WorkDetail }) {
+function StepCard({ w, onChange }: { w: WorkDetail; onChange: (next?: WorkDetail) => void }) {
+  const ask = useAsk()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const run = async (fn: () => Promise<WorkDetail>) => {
+    setBusy(true)
+    setError(null)
+    try {
+      onChange(await fn())
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
   return (
     <section className="mb-5 rounded-lg border border-border bg-card px-5 py-4">
       <Stepper steps={WORK_STEPS} current={w.step} />
@@ -144,14 +170,23 @@ function StepCard({ w }: { w: WorkDetail }) {
         <div className="flex gap-2">
           {w.status === 'ready-to-validate' && (
             <>
-              <Btn size="sm">pedir mudanças</Btn>
-              <Btn size="sm" variant="primary">✓ validar → pronto p/ produção</Btn>
+              <Btn size="sm" onClick={() => ask({ product: w.product, workId: w.id })}>
+                pedir mudanças
+              </Btn>
+              <Btn size="sm" variant="primary" disabled={busy} onClick={() => void run(() => validateWork(w.id))}>
+                ✓ validar → pronto p/ produção
+              </Btn>
             </>
           )}
           {w.status === 'waiting-human' && <span className="text-xs text-warn">↘ responda no chat ao lado</span>}
-          {w.status === 'ready-to-ship' && <Btn size="sm" variant="primary">marcar como no ar (mergeado)</Btn>}
+          {w.status === 'ready-to-ship' && (
+            <Btn size="sm" variant="primary" disabled={busy} onClick={() => void run(() => publishWork(w.id))}>
+              marcar como no ar (mergeado)
+            </Btn>
+          )}
         </div>
       </div>
+      {error && <p className="mt-2 rounded-md border border-bad/40 bg-bad/10 px-3 py-2 text-xs text-bad">{error}</p>}
     </section>
   )
 }
@@ -184,8 +219,25 @@ function ShipPlan({ w }: { w: WorkDetail }) {
   )
 }
 
-function Technical({ w }: { w: WorkDetail }) {
+function Technical({ w, onClosed }: { w: WorkDetail; onClosed: () => void }) {
   const [open, setOpen] = useState(false)
+  const [closing, setClosing] = useState<string | null>(null)
+  // Encerrar remove os worktrees: só com o id digitado (confirmação explícita).
+  const close = async () => {
+    const typed = window.prompt(`Remover os worktrees de ${w.id} (${w.worktrees.length})? A main não muda e a branch só sai se já estiver mergeada.\n\nDigite ${w.id} para confirmar:`)
+    if (typed === null) return
+    if (typed.trim() !== w.id) {
+      setClosing('Não confirmado — nada foi removido.')
+      return
+    }
+    try {
+      const r = await closeWork(w.id, typed.trim())
+      setClosing(`${r.removed.length} worktree(s) removido(s)${r.kept.length ? `; ficaram: ${r.kept.join(', ')}` : ''}.`)
+      onClosed()
+    } catch (e) {
+      setClosing(e instanceof Error ? e.message : String(e))
+    }
+  }
   return (
     <section className="rounded-lg border border-border bg-card">
       <button type="button" onClick={() => setOpen(!open)} className="flex w-full items-center justify-between px-4 py-2.5 text-left text-sm font-semibold">
@@ -238,6 +290,14 @@ function Technical({ w }: { w: WorkDetail }) {
               )}
             </div>
           ))}
+          {w.worktrees.length > 0 && (
+            <div className="flex items-center gap-3 border-t border-border pt-3">
+              <Btn size="sm" variant="danger" onClick={() => void close()}>
+                encerrar trabalho (remover worktrees)…
+              </Btn>
+              {closing && <span className="text-xs text-muted-foreground">{closing}</span>}
+            </div>
+          )}
           {w.runs.length > 0 && (
             <div className="flex gap-2">
               {w.runs.map((r) => (

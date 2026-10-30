@@ -1,0 +1,172 @@
+import type { Context, Hono } from 'hono'
+import { streamSSE } from 'hono/streaming'
+import { store as sessionStore, type UiEvent } from '@agentic-os/agent-runtime'
+import { worktrees } from '@agentic-os/devtools'
+import type { AppContext } from '../boot/context.js'
+import { deltaOf, messagesFromEvent } from '../operator/session.js'
+import { WorkError, WorksService, type WorksDeps } from './service.js'
+import { WorkStore } from './store.js'
+
+/**
+ * Feature Trabalhos: lista/detalhe (passo derivado), "pedir ajuste", preparo dos
+ * worktrees, conversa com o operador (SSE), validar, marcar como no ar e encerrar.
+ */
+
+const LOOPBACK = new Set(['127.0.0.1', '::1', 'localhost', '0.0.0.0', '::'])
+
+/** Dependências reais a partir do contexto do boot. */
+export function depsFrom(ctx: AppContext): WorksDeps {
+  const store = new WorkStore(ctx.dataDir)
+  const host = LOOPBACK.has(ctx.cfg.host) ? '127.0.0.1' : ctx.cfg.host
+  return {
+    store,
+    roots: ctx.roots,
+    kbVault: ctx.kb.vault,
+    operatorName: ctx.cfg.operator,
+    operator: {
+      sessions: ctx.sessions,
+      dataDir: ctx.dataDir,
+      roots: ctx.roots,
+      apiBase: `http://${host.includes(':') ? `[${host}]` : host}:${ctx.cfg.port}`,
+      token: ctx.cfg.token,
+      worktreesOf: (id) => store.peek(id)?.worktrees.map((w) => w.path) ?? [],
+    },
+    plans: async () => (await ctx.kb.harness.plans()).map((p) => ({ vault: p.vault, slug: p.slug, status: p.status, tasks: p.tasks })),
+    activity: async (vault, slug) => (await ctx.kb.activity.activity(vault, slug))?.state,
+    kbDev: (args) => ctx.kb.planops.kbDev(args),
+    readEvents: (id) => sessionStore.readEvents(id, 0) as Promise<UiEvent[]>,
+    worktrees: { create: (i) => worktrees.create(i), remove: (r, p, o) => worktrees.remove(r, p, o) },
+  }
+}
+
+const fail = (c: Context, e: unknown) => {
+  if (e instanceof WorkError) return c.json({ error: e.message, ...e.extra }, e.status)
+  console.error('works:', e)
+  return c.json({ error: e instanceof Error ? e.message : String(e) }, 500)
+}
+
+const body = async <T>(c: Context): Promise<T> => (await c.req.json().catch(() => ({}))) as T
+
+export function mount(app: Hono, svc: WorksService): void {
+  app.get('/api/works', async (c) => {
+    try {
+      return c.json(await svc.list({ status: c.req.query('status') || undefined, about: c.req.query('about') || undefined }))
+    } catch (e) {
+      return fail(c, e)
+    }
+  })
+
+  app.post('/api/works', async (c) => {
+    try {
+      return c.json(await svc.ask(await body(c)))
+    } catch (e) {
+      return fail(c, e)
+    }
+  })
+
+  app.get('/api/works/:id', async (c) => {
+    try {
+      return c.json(await svc.detail(c.req.param('id')))
+    } catch (e) {
+      return fail(c, e)
+    }
+  })
+
+  app.post('/api/works/:id/prepare', async (c) => {
+    try {
+      const { repos } = await body<{ repos: never[] }>(c)
+      return c.json(await svc.prepare(c.req.param('id'), repos))
+    } catch (e) {
+      return fail(c, e)
+    }
+  })
+
+  app.post('/api/works/:id/session/messages', async (c) => {
+    try {
+      const { text } = await body<{ text?: string }>(c)
+      if (!text?.trim()) return c.json({ error: 'mensagem vazia' }, 400)
+      return c.json(await svc.send(c.req.param('id'), text.trim()))
+    } catch (e) {
+      return fail(c, e)
+    }
+  })
+
+  app.post('/api/works/:id/session/interrupt', async (c) => {
+    try {
+      return c.json({ ok: await svc.interrupt(c.req.param('id')) })
+    } catch (e) {
+      return fail(c, e)
+    }
+  })
+
+  app.post('/api/works/:id/session/permissions/:pid', async (c) => {
+    const { behavior } = await body<{ behavior?: string }>(c)
+    if (behavior !== 'allow' && behavior !== 'deny') return c.json({ error: 'behavior deve ser allow ou deny' }, 400)
+    const ok = svc.resolvePermission(c.req.param('id'), c.req.param('pid'), behavior)
+    return ok ? c.json({ ok }) : c.json({ error: 'pedido de permissão não encontrado' }, 404)
+  })
+
+  // Conversa ao vivo da sessão atual: replay do que ela tem em memória + o vivo (o
+// cliente deduplica pelo id). Sem sessão viva, ou quando ela fecha (ex.: reaberta
+// no worktree), o stream termina e o EventSource reconecta na próxima.
+  app.get('/api/works/:id/session/events', (c) => {
+    const s = svc.liveSession(c.req.param('id'))
+    return streamSSE(c, async (stream) => {
+      if (!s) {
+        await stream.writeSSE({ event: 'state', data: JSON.stringify({ state: 'idle' }) })
+        return
+      }
+      const write = (event: string, data: unknown) => void stream.writeSSE({ event, data: JSON.stringify(data) })
+      let end = () => {}
+      const unsub = s.subscribe(0, (e) => {
+        const delta = deltaOf(e)
+        if (delta) return write('delta', { text: delta })
+        if (e.kind === 'status') {
+          if (['closed', 'error', 'handed-off'].includes(e.state)) return end()
+          return write('state', { state: e.state === 'running' || e.state === 'queued' ? 'streaming' : 'idle' })
+        }
+        if (e.kind === 'permission_resolved') return write('permission', { id: e.id, behavior: e.behavior })
+        for (const m of messagesFromEvent(e, s.id)) write('message', m)
+      })
+      write('state', { state: s.pendingPermissions().length ? 'waiting' : s.state === 'running' || s.state === 'queued' ? 'streaming' : 'idle' })
+      const ping = setInterval(() => void stream.writeSSE({ event: 'ping', data: '' }), 15_000)
+      await new Promise<void>((resolve) => {
+        end = resolve
+        stream.onAbort(() => resolve())
+        c.req.raw.signal.addEventListener('abort', () => resolve())
+      })
+      clearInterval(ping)
+      unsub()
+    })
+  })
+
+  app.post('/api/works/:id/validate', async (c) => {
+    try {
+      return c.json(await svc.validate(c.req.param('id')))
+    } catch (e) {
+      return fail(c, e)
+    }
+  })
+
+  app.post('/api/works/:id/publish', async (c) => {
+    try {
+      return c.json(await svc.publish(c.req.param('id')))
+    } catch (e) {
+      return fail(c, e)
+    }
+  })
+
+  // Encerrar: exige `{ confirm: "<id do trabalho>" }` — sem isso nada é removido.
+  app.post('/api/works/:id/close', async (c) => {
+    try {
+      const b = await body<{ confirm?: string; force?: boolean }>(c)
+      return c.json(await svc.close(c.req.param('id'), { confirm: b.confirm, force: b.force === true }))
+    } catch (e) {
+      return fail(c, e)
+    }
+  })
+}
+
+export function register(app: Hono, ctx: AppContext): void {
+  mount(app, new WorksService(depsFrom(ctx)))
+}

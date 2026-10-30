@@ -4,6 +4,7 @@ import { execSync } from 'node:child_process'
 import {
   query,
   getSessionMessages,
+  type HookCallback,
   type ModelUsage,
   type Options,
   type PermissionMode,
@@ -40,6 +41,7 @@ export type UiEventBody =
   | { kind: 'usage'; usage: SessionUsage }
   | { kind: 'config'; permissionMode: string; model?: string }
   | { kind: 'history'; messages: HistoryMessage[] }
+  | { kind: 'guard_denied'; toolName: string; input: Record<string, unknown>; message: string }
   | { kind: 'error'; error: string }
 
 export type UiEvent = UiEventBody & { seq: number; ts: number }
@@ -168,7 +170,23 @@ function resolveClaudeBin(): string | undefined {
   }
 }
 
-export interface CreateSessionInput {
+/**
+ * Guard de ferramentas: devolve o motivo da negação (ou `null` para seguir). Roda num
+ * hook `PreToolUse` — que vale até para o que os settings já liberam (ex.:
+ * `Bash(git:*)`) — e de novo no `canUseTool`. Negação vira evento `guard_denied`.
+ */
+export type ToolGuard = (toolName: string, input: Record<string, unknown>) => string | null
+
+/** Opções que não são gravadas no disco: quem revive a sessão passa de novo. */
+export interface SessionExtras {
+  /** Diretórios de trabalho além do `cwd` (`--add-dir`). */
+  additionalDirectories?: string[]
+  /** Texto somado ao system prompt do preset `claude_code`. */
+  systemPromptAppend?: string
+  guard?: ToolGuard
+}
+
+export interface CreateSessionInput extends SessionExtras {
   /** Reusar o id de uma sessão gravada (revive) — senão gera um novo. */
   id?: string
   cwd?: string
@@ -232,6 +250,7 @@ export class AgentSession {
   private metaTimer: NodeJS.Timeout | null = null
   private resumeOf?: string
   private closing = false
+  private extras: SessionExtras
   /** Contabilidade acumulada ANTES deste processo (revive): `modelUsage` do CLI é por processo. */
   private base = { costUsd: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
 
@@ -245,6 +264,7 @@ export class AgentSession {
     this.cwd = opts.cwd ?? process.cwd()
     this.permissionMode = opts.permissionMode ?? 'default'
     this.model = opts.model
+    this.extras = { additionalDirectories: opts.additionalDirectories, systemPromptAppend: opts.systemPromptAppend, guard: opts.guard }
     this.title = opts.title?.slice(0, 90) || (opts.prompt ? opts.prompt.slice(0, 90) : 'nova sessão')
     this.usage = { ...emptyUsage(), ...(opts.usage ?? {}) }
     if (opts.seq) {
@@ -501,7 +521,23 @@ export class AgentSession {
     void this.persistMeta()
   }
 
+  /** Motivo da negação pelo guard (e o evento na conversa), ou `null`. */
+  private guardDenies(toolName: string, input: Record<string, unknown>): string | null {
+    const message = this.extras.guard?.(toolName, input) ?? null
+    if (message) this.emit({ kind: 'guard_denied', toolName, input, message })
+    return message
+  }
+
+  private preToolUseGuard: HookCallback = async (hookInput) => {
+    if (hookInput.hook_event_name !== 'PreToolUse') return {}
+    const input = (hookInput.tool_input ?? {}) as Record<string, unknown>
+    const reason = this.guardDenies(hookInput.tool_name, input)
+    return reason ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } } : {}
+  }
+
   private canUseTool: Options['canUseTool'] = (toolName, input, ctx) => {
+    const denied = this.guardDenies(toolName, input)
+    if (denied) return Promise.resolve({ behavior: 'deny', message: denied })
     return new Promise<PermissionResult>((resolve) => {
       const id = randomUUID()
       this.pending.set(id, { resolve, suggestions: ctx.suggestions, toolName, input })
@@ -537,7 +573,9 @@ export class AgentSession {
       pathToClaudeCodeExecutable: resolveClaudeBin(),
       // settingSources omitido = carrega user/project/local, CLAUDE.md, skills,
       // hooks e MCPs do cwd — o harness inteiro vale aqui, igual ao CLI.
-      systemPrompt: { type: 'preset', preset: 'claude_code', snapshot: true },
+      systemPrompt: { type: 'preset', preset: 'claude_code', snapshot: true, ...(this.extras.systemPromptAppend ? { append: this.extras.systemPromptAppend } : {}) },
+      ...(this.extras.additionalDirectories?.length ? { additionalDirectories: this.extras.additionalDirectories } : {}),
+      ...(this.extras.guard ? { hooks: { PreToolUse: [{ hooks: [this.preToolUseGuard] }] } } : {}),
     }
     try {
       this.q = query({ prompt: this.input, options })
@@ -669,7 +707,7 @@ export class SessionManager {
    * continuando de onde o disco parou. É o que faz "mandar mensagem numa sessão
    * de ontem" simplesmente funcionar.
    */
-  revive(id: string): AgentSession | undefined {
+  revive(id: string, extras: SessionExtras = {}): AgentSession | undefined {
     const live = this.sessions.get(id)
     if (live && !DEAD.has(live.state)) return live
     // Instância cujo processo já acabou (closed/error): sai do mapa e renasce do disco.
@@ -684,6 +722,7 @@ export class SessionManager {
         model: m.model,
         resume: m.sdkSessionId,
         title: m.title,
+        ...extras,
         seq: m.lastSeq,
         createdAt: m.createdAt,
         usage: {

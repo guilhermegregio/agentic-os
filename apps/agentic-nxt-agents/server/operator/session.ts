@@ -1,0 +1,172 @@
+import { mkdirSync, readFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import type { AgentSession, SessionExtras, SessionManager, UiEvent } from '@agentic-os/agent-runtime'
+import { REPO_NAMES, type Roots } from '@agentic-os/nxt-domain'
+import type { SessionMessage, WorkRecord } from '../works/types.js'
+import { createGuard, GUARD_PREFIX } from './guard.js'
+
+/**
+ * O operador: um `AgentSession` por trabalho, com `cwd` no worktree principal,
+ * `additionalDirectories` com os outros worktrees (e as mains, só leitura — o guard
+ * nega escrita fora dos worktrees), `systemPrompt.append` de `knowledge/operator.md`
+ * + o contexto do trabalho, e o guard de deploy.
+ */
+
+export const KNOWLEDGE_FILE = resolve(dirname(fileURLToPath(import.meta.url)), '../../knowledge/operator.md')
+
+export interface OperatorDeps {
+  sessions: SessionManager
+  dataDir: string
+  /** Main dos repos NXT ("no ar"). */
+  roots: Roots
+  /** Base da API deste server, para o operador preparar os worktrees via HTTP. */
+  apiBase: string
+  token?: string
+  /** Worktrees atuais do trabalho (o guard consulta a cada chamada de ferramenta). */
+  worktreesOf: (workId: string) => string[]
+  /** Modo de permissão das sessões do operador (default `acceptEdits`). */
+  permissionMode?: 'default' | 'acceptEdits' | 'bypassPermissions'
+  /** Override do texto do `knowledge/operator.md` (testes). */
+  knowledge?: string
+}
+
+/** Pasta do trabalho fora dos repos: `cwd` do operador enquanto não há worktree. */
+export const workHome = (dataDir: string, id: string) => join(dataDir, 'works', id)
+
+/** Onde o operador roda: worktree principal (o primeiro) ou a pasta do trabalho. */
+export function operatorPlace(w: WorkRecord, deps: Pick<OperatorDeps, 'dataDir' | 'roots'>): { cwd: string; additionalDirectories: string[] } {
+  const cwd = w.worktrees[0]?.path ?? workHome(deps.dataDir, w.id)
+  return { cwd, additionalDirectories: otherDirs(w, deps, cwd) }
+}
+
+/** Os demais worktrees + as mains (só leitura), menos o `cwd`. */
+const otherDirs = (w: WorkRecord, deps: Pick<OperatorDeps, 'roots'>, cwd: string) =>
+  [...w.worktrees.map((x) => x.path), ...Object.values(deps.roots)].filter((d) => d !== cwd)
+
+export function workContext(w: WorkRecord, deps: Pick<OperatorDeps, 'apiBase' | 'token' | 'roots'>): string {
+  const auth = deps.token ? ` x-nxtag-token:${deps.token}` : ''
+  const wts = w.worktrees.length ? w.worktrees.map((x) => `  - ${x.repo} (${REPO_NAMES[x.repo]}): ${x.path}`).join('\n') : '  - (nenhum ainda)'
+  return `
+## Este trabalho
+
+- id: ${w.id} — produto: ${w.product} — tipo: ${w.kind}
+- pedido original: ${w.ask}${w.about ? `\n- contexto: ${w.about}` : ''}
+- branch (a mesma em todos os repos que ele toca): \`${w.branch}\`
+- plano kb: \`${w.kbPlan.slug}\` no vault \`${w.kbPlan.vault}\`
+- mains (só leitura): ${Object.entries(deps.roots).map(([k, p]) => `${k}=${p}`).join(', ')}
+- worktrees:
+${wts}
+
+### Preparar os worktrees (só nos repos que o trabalho toca)
+Decida quais repos o pedido toca (\`app\`, \`mastra\`, \`agents\`) e peça ao app:
+
+\`\`\`
+http --ignore-stdin POST ${deps.apiBase}/api/works/${w.id}/prepare repos:='["agents","mastra"]'${auth}
+\`\`\`
+
+O app cria os worktrees com a branch acima (layout do \`wtree\`), abre o plano kb se
+ainda não existir e reabre esta conversa dentro do worktree principal. Não crie
+worktree na mão nem edite as mains. Repo que o trabalho não toca fica sem worktree.
+`
+}
+
+export function systemPromptFor(w: WorkRecord, deps: Pick<OperatorDeps, 'apiBase' | 'token' | 'roots' | 'knowledge'>): string {
+  const knowledge = deps.knowledge ?? readFileSync(KNOWLEDGE_FILE, 'utf8')
+  return `${knowledge}\n${workContext(w, deps)}`
+}
+
+function extrasFor(w: WorkRecord, deps: OperatorDeps, cwd: string, additionalDirectories: string[]): SessionExtras {
+  return {
+    additionalDirectories,
+    systemPromptAppend: systemPromptFor(w, deps),
+    guard: createGuard({ cwd, writableRoots: () => deps.worktreesOf(w.id) }),
+  }
+}
+
+/** Abre uma sessão nova do operador para o trabalho, já com a primeira mensagem. */
+export function startOperator(w: WorkRecord, deps: OperatorDeps, prompt?: string): AgentSession {
+  const { cwd, additionalDirectories } = operatorPlace(w, deps)
+  mkdirSync(cwd, { recursive: true })
+  return deps.sessions.create({
+    cwd,
+    title: `${w.id} · ${w.title}`.slice(0, 90),
+    permissionMode: deps.permissionMode ?? 'acceptEdits',
+    prompt,
+    ...extrasFor(w, deps, cwd, additionalDirectories),
+  })
+}
+
+/** Sessão atual do operador com processo (viva ou revivida com o guard de novo), se houver. */
+export function liveOperator(w: WorkRecord, deps: OperatorDeps): AgentSession | undefined {
+  const id = w.sessions.at(-1)
+  if (!id) return undefined
+  const live = deps.sessions.get(id)
+  if (live) return live
+  const stored = deps.sessions.stored(id)
+  if (!stored) return undefined
+  return deps.sessions.revive(id, extrasFor(w, deps, stored.cwd, otherDirs(w, deps, stored.cwd)))
+}
+
+// --- eventos da sessão → mensagens da conversa ------------------------------------
+
+type Block = { type: string; text?: string; name?: string; input?: Record<string, unknown> }
+
+function toolText(name: string, input: Record<string, unknown> = {}): string {
+  const s = (k: string) => (typeof input[k] === 'string' ? (input[k] as string) : undefined)
+  const text = s('command') ?? s('file_path') ?? s('notebook_path') ?? s('pattern') ?? s('url') ?? s('description') ?? JSON.stringify(input)
+  return text.length > 240 ? `${text.slice(0, 240)}…` : text
+}
+
+/** Uma mensagem da conversa por evento durável (texto, ferramenta, guard, permissão, erro). */
+export function messagesFromEvent(e: UiEvent, sessionId = ''): SessionMessage[] {
+  const at = new Date(e.ts).toISOString()
+  const id = (k: string | number) => `${sessionId}:${e.seq}-${k}`
+  switch (e.kind) {
+    case 'user_text':
+      return [{ id: id(0), role: 'user', text: e.text, at }]
+    case 'guard_denied':
+      return [{ id: id(0), role: 'guard', tool: e.toolName, text: e.message.startsWith(GUARD_PREFIX) ? e.message : `${GUARD_PREFIX}: ${e.message}`, at }]
+    case 'permission_request':
+      return [{ id: id(0), role: 'tool', tool: e.toolName, text: `pede permissão: ${toolText(e.toolName, e.input)}`, at, permission: { id: e.id, pending: true } }]
+    case 'error':
+      return [{ id: id(0), role: 'operator', text: `⚠ ${e.error}`, at }]
+    case 'sdk': {
+      const msg = e.msg as { type: string; message?: { content?: Block[] | string } }
+      if (msg.type !== 'assistant' || !Array.isArray(msg.message?.content)) return []
+      const out: SessionMessage[] = []
+      msg.message.content.forEach((b, k) => {
+        if (b.type === 'text' && b.text?.trim()) out.push({ id: id(k), role: 'operator', text: b.text, at })
+        else if (b.type === 'tool_use' && b.name) out.push({ id: id(k), role: 'tool', tool: b.name, text: toolText(b.name, b.input), at })
+      })
+      return out
+    }
+    default:
+      return []
+  }
+}
+
+/** Conversa inteira a partir dos eventos gravados (permissões resolvidas saem de "pendente"). */
+export function messagesFromEvents(events: UiEvent[], sessionId = ''): SessionMessage[] {
+  const resolved = new Set(events.filter((e) => e.kind === 'permission_resolved').map((e) => (e as { id: string }).id))
+  return events.flatMap((e) => messagesFromEvent(e, sessionId)).map((m) => (m.permission && resolved.has(m.permission.id) ? { ...m, permission: { ...m.permission, pending: false } } : m))
+}
+
+/** Texto parcial ao vivo (`stream_event` com `text_delta`), ou `null`. */
+export function deltaOf(e: UiEvent): string | null {
+  if (e.kind !== 'sdk' || e.msg.type !== 'stream_event') return null
+  const ev = (e.msg as { event?: { type?: string; delta?: { type?: string; text?: string } } }).event
+  return ev?.type === 'content_block_delta' && ev.delta?.type === 'text_delta' ? (ev.delta.text ?? null) : null
+}
+
+/** Quantas vezes o guard negou algo nesta conversa. */
+export const guardDenials = (events: UiEvent[]) => events.filter((e) => e.kind === 'guard_denied').length
+
+/** Último texto do operador (a frase da lista de trabalhos). */
+export function lastOperatorText(events: UiEvent[]): string | undefined {
+  for (let i = events.length - 1; i >= 0; i--) {
+    const m = messagesFromEvent(events[i]).filter((x) => x.role === 'operator' || x.role === 'guard')
+    if (m.length) return m.at(-1)!.text
+  }
+  return undefined
+}

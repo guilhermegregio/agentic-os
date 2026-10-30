@@ -48,6 +48,8 @@ export type ExtractJob =
       catalogs: { name: string; builder: string; args: Record<string, ArgExpr> }[]
     }
   | { kind: 'mastra'; root: string; schemas: { name: string; file: string; mode: 'import' | 'slice' }[] }
+  /** Roda o `parseTreino` real do Mastra sobre um markdown de prova (checagem `output-schema`). */
+  | { kind: 'parse'; root: string; parser: string; markdown: string }
 
 export interface AppExtract {
   /** Exports serializáveis do domínio do anamnese-core (opções, `*Catalogs`, `RUNNING_TESTS`…). */

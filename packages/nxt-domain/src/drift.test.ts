@@ -47,11 +47,13 @@ test('skill-vs-script: cada script com skill avaliada e verify', async () => {
   assert.ok(c.details.some((d) => d.startsWith('nxt-strength-runners-script: não reimplementa skill')))
 })
 
-test('output-schema: compatível, com avisos de tipo e de campo não lido', async () => {
+test('output-schema: instructions × notes dos cards fica vermelho; tipos e campos não lidos são aviso', async () => {
   const c = await get('output-schema')
-  assert.equal(c.ok, true, c.details.join('\n'))
+  assert.equal(c.ok, false, c.details.join('\n'))
+  assert.ok(c.details.includes('exercise.instructions: o Mastra manda em `instructions`, os cards leem `notes` — as instruções do exercício não aparecem no card'))
   assert.ok(c.details.includes('aviso: exercise.pse: Mastra manda string, o app espera number'))
-  assert.ok(c.details.includes('aviso: exercise.instructions: o Mastra manda, os cards não leem'))
+  // a fixture do Mastra não tem o treino-parser: a prova da técnica vira só aviso
+  assert.ok(c.details.some((d) => /^aviso: .*treino-parser\.ts não encontrado/.test(d)))
 })
 
 test('verify-paths: grader inexistente fica vermelho; o que existe e o sem grader passam', async () => {

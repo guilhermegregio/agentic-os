@@ -7,3 +7,11 @@ export function sliceDay(markdown: string, sessionDay: number): string {
 export function weekHeader(markdown: string): string {
   return markdown.split(/^(?=## )/m)[0].trimEnd()
 }
+
+const SECTION_HEADER = { warmup: '### Warmup', workouts: '### Exercícios', mobility: '### Mobility' } as const
+
+/** Recorta a subseção (`### Warmup|Exercícios|Mobility`) de um dia já recortado. */
+export function sliceSection(dayMarkdown: string, section: keyof typeof SECTION_HEADER): string {
+  const parts = dayMarkdown.split(/^(?=### )/m)
+  return parts.find((p) => p.startsWith(SECTION_HEADER[section]))?.trimEnd() ?? ''
+}

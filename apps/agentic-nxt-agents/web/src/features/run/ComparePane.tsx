@@ -1,53 +1,63 @@
+import { useMemo, useState } from 'react'
+import { Tabs } from '~/components/ui'
 import { cx } from '~/lib/format'
-import type { PlanExercise, Run } from '~/lib/types'
+import type { Run } from '~/lib/types'
+import { diffLines, foldEqual } from './diff'
+import { sliceDay } from './markdown'
 
-type Section = 'warmup' | 'workouts' | 'mobility'
+type Scope = 'day' | 'week'
 
-const line = (e: PlanExercise) => `${e.sets}x${e.reps}${e.rer ? ` · RIR ${e.rer}` : ''}${e.rest ? ` · ${e.rest}` : ''}`
-
-/** Diff por posição dos exercícios do mesmo dia/seção entre dois runs. */
-export function ComparePane({ a, b, sessionDay, section }: { a: Run; b: Run; sessionDay: number; section: Section }) {
-  const pick = (r: Run) => (r.json[section] ?? []).find((w) => w.sessionDay === sessionDay)?.exercises ?? []
-  const ea = pick(a)
-  const eb = pick(b)
-  const n = Math.max(ea.length, eb.length)
-  const changed = Array.from({ length: n }, (_, i) => ea[i]?.name !== eb[i]?.name || (ea[i] && eb[i] && line(ea[i]) !== line(eb[i]))).filter(Boolean).length
+/** Diff do markdown entre dois runs (o do dia aberto ou a semana inteira). */
+export function ComparePane({ a, b, sessionDay }: { a: Run; b: Run; sessionDay: number }) {
+  const [scope, setScope] = useState<Scope>('day')
+  const [all, setAll] = useState(false)
+  const lines = useMemo(
+    () => (scope === 'day' ? diffLines(sliceDay(a.markdown, sessionDay), sliceDay(b.markdown, sessionDay)) : diffLines(a.markdown, b.markdown)),
+    [a.markdown, b.markdown, scope, sessionDay],
+  )
+  const removed = lines.filter((l) => l.op === '-').length
+  const added = lines.filter((l) => l.op === '+').length
+  const shown = all ? lines : foldEqual(lines)
 
   return (
-    <div className="h-full overflow-auto p-4 text-xs">
-      <div className="mb-3 flex items-center justify-between text-muted-foreground">
+    <div className="flex h-full flex-col text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2 text-muted-foreground">
         <span>
-          <span className="font-mono text-foreground">{a.id}</span> × <span className="font-mono text-foreground">{b.id}</span> · seed {a.seed}
+          <span className="font-mono text-bad">− {a.id}</span> · <span className="font-mono text-ok">+ {b.id}</span> · seed {a.seed}
           {a.seed === b.seed ? ' (mesma)' : ` ≠ ${b.seed}`}
         </span>
-        <span className={changed ? 'text-warn' : 'text-ok'}>{changed} diferença(s)</span>
+        <span className="flex items-center gap-2">
+          <span className={removed + added ? 'text-warn' : 'text-ok'}>{removed + added ? `−${removed} +${added} linha(s)` : 'markdown idêntico'}</span>
+          <Tabs<Scope> value={scope} onChange={setScope} items={[{ value: 'day', label: 'dia' }, { value: 'week', label: 'semana' }]} />
+          <label className="flex items-center gap-1">
+            <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> tudo
+          </label>
+        </span>
       </div>
-      <div className="grid grid-cols-2 gap-x-3 gap-y-1">
-        <div className="font-medium text-muted-foreground">{a.target.id}</div>
-        <div className="font-medium text-muted-foreground">{b.target.id}</div>
-        {Array.from({ length: n }, (_, i) => {
-          const x = ea[i]
-          const y = eb[i]
-          const diffName = x?.name !== y?.name
-          const diffPres = !diffName && x && y && line(x) !== line(y)
-          const cls = diffName ? 'border-warn/40 bg-warn/10' : diffPres ? 'border-info/40 bg-info/10' : 'border-border'
-          return [x, y].map((e, k) => (
-            <div key={`${i}-${k}`} className={cx('rounded border px-2 py-1.5', cls)}>
-              {e ? (
-                <>
-                  <div className="text-foreground">{e.name}</div>
-                  <div className="font-mono text-[10px] text-muted-foreground">
-                    {e.blockId ? `${e.blockId} · ` : ''}
-                    {line(e)}
-                  </div>
-                </>
-              ) : (
-                <span className="text-muted-foreground">—</span>
-              )}
+      <pre className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap py-2 font-mono text-[12px] leading-relaxed">
+        {shown.map((l, k) =>
+          l.op === '…' ? (
+            <div key={k} className="px-4 text-[10px] text-muted-foreground">
+              ⋯ {l.count} linha(s) iguais
             </div>
-          ))
-        })}
-      </div>
+          ) : (
+            <div
+              key={k}
+              className={cx(
+                'grid grid-cols-[2.5rem_2.5rem_1rem_minmax(0,1fr)] px-2',
+                l.op === '-' && 'bg-bad/10 text-bad',
+                l.op === '+' && 'bg-ok/10 text-ok',
+                l.op === '=' && 'text-foreground/80',
+              )}
+            >
+              <span className="select-none pr-2 text-right text-muted-foreground/60">{l.a ?? ''}</span>
+              <span className="select-none pr-2 text-right text-muted-foreground/60">{l.b ?? ''}</span>
+              <span className="select-none">{l.op === '=' ? ' ' : l.op}</span>
+              <span className="min-h-[1.2em]">{l.text}</span>
+            </div>
+          ),
+        )}
+      </pre>
     </div>
   )
 }

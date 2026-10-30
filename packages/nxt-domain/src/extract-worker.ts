@@ -2,7 +2,8 @@
 // importa só módulos puros (catálogos da anamnese, builders das preferências, schemas
 // zod) e devolve JSON no stdout. Nada aqui escreve em disco.
 //
-// Entrada: um `ExtractJob` em JSON no stdin. Saída: `AppExtract` ou `MastraExtract`.
+// Entrada: um `ExtractJob` em JSON no stdin. Saída: `AppExtract`, `MastraExtract` ou o
+// `WorkoutPlan` do `parseTreino` (job `parse`).
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
@@ -173,12 +174,19 @@ async function mastra(job: Extract<ExtractJob, { kind: 'mastra' }>): Promise<Mas
 }
 
 let input = ''
+/** `parseTreino(markdown)` do próprio repo: o JSON que o markdown vira de verdade. */
+async function parse(job: Extract<ExtractJob, { kind: 'parse' }>): Promise<unknown> {
+  const mod = await load(job.root, job.parser)
+  if (typeof mod.parseTreino !== 'function') throw new Error(`${job.parser} não exporta parseTreino`)
+  return JSON.parse(JSON.stringify((mod.parseTreino as (md: string) => unknown)(job.markdown)))
+}
+
 process.stdin.setEncoding('utf8')
 process.stdin.on('data', (c) => (input += c))
 process.stdin.on('end', async () => {
   try {
     const job = JSON.parse(input) as ExtractJob
-    const out = job.kind === 'app' ? await app(job) : await mastra(job)
+    const out = job.kind === 'app' ? await app(job) : job.kind === 'parse' ? await parse(job) : await mastra(job)
     // sai explicitamente: um módulo importado pode deixar handle aberto no event loop
     process.stdout.write(JSON.stringify(out), () => process.exit(0))
   } catch (e) {

@@ -1,0 +1,29 @@
+{
+  "name": "agentic-nxt-agents",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "sourceRoot": "apps/agentic-nxt-agents/server",
+  "tags": ["scope:nxt", "type:app"],
+  "targets": {
+    "dev": {
+      "executor": "nx:run-commands",
+      "options": { "command": "tsx watch apps/agentic-nxt-agents/server/boot/server.ts", "cwd": "{workspaceRoot}" }
+    },
+    "start": {
+      "executor": "nx:run-commands",
+      "options": { "command": "tsx apps/agentic-nxt-agents/server/boot/server.ts", "cwd": "{workspaceRoot}" }
+    },
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "options": { "command": "tsc --noEmit -p tsconfig.json", "cwd": "{projectRoot}" }
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "options": { "command": "tsx --test 'server/**/*.test.ts'", "cwd": "{projectRoot}" }
+    },
+    "lint": {
+      "executor": "nx:run-commands",
+      "options": { "command": "eslint server", "cwd": "{projectRoot}" }
+    }
+  }
+}

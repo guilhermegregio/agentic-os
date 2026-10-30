@@ -4,11 +4,12 @@ import { serveStatic } from '@hono/node-server/serve-static'
 import { streamSSE } from 'hono/streaming'
 import { timingSafeEqual } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { listSessions } from '@anthropic-ai/claude-agent-sdk'
 import * as activity from './activity.js'
 import { SessionManager, type UiEvent } from './agent.js'
 import * as commands from './commands.js'
-import { AUTH_TOKEN, ENV_FILE, HOST, LOOPBACK_HOSTS, MOCK, PORT, publicHost } from './config.js'
+import { AUTH_TOKEN, ENV_FILE, HOST, LOOPBACK_HOSTS, MOCK, PORT, publicHost, WEB_DIR } from './config.js'
 import * as harness from './harness.js'
 import * as herdr from './herdr.js'
 import * as planops from './planops.js'
@@ -456,11 +457,11 @@ app.get('/api/sessions/:id/events', async (c) => {
 
 // Em modo mock a página sai com uma meta que liga o mock no front sem `?mock=1`.
 if (MOCK) {
-  const html = readFile('./web/index.html', 'utf8').then((s) => s.replace('<head>', '<head>\n<meta name="jarvis-mock" content="1">'))
+  const html = readFile(join(WEB_DIR, 'index.html'), 'utf8').then((s) => s.replace('<head>', '<head>\n<meta name="jarvis-mock" content="1">'))
   app.get('/', async (c) => c.html(await html))
   app.get('/index.html', async (c) => c.html(await html))
 }
-app.use('/*', serveStatic({ root: './web' }))
+app.use('/*', serveStatic({ root: WEB_DIR }))
 
 async function main() {
   if (!MOCK && !LOOPBACK_HOSTS.has(HOST) && !AUTH_TOKEN) {

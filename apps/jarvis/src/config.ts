@@ -1,16 +1,22 @@
 import { homedir, userInfo } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { existsSync, mkdirSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 
+/** Raiz do repo (este arquivo vive em `apps/jarvis/src/`) — não depende do cwd. */
+export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
+/** Estáticos do front (`apps/jarvis/web/`). */
+export const WEB_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '../web')
+
 /**
- * Arquivo de ambiente: `JARVIS_ENV_FILE` (ex.: `.env.mock`) ou `.env` na raiz, se
- * existir. Carregado pelo loader nativo do Node — sem dependência — e variáveis já
- * definidas no shell têm precedência sobre o arquivo. Este módulo é importado por
- * todo mundo que lê `process.env`, então o carregamento acontece antes das leituras.
+ * Arquivo de ambiente: `JARVIS_ENV_FILE` (ex.: `.env.mock`) ou `.env` na raiz do repo,
+ * se existir (relativo resolve contra a raiz do repo, não contra o cwd). Carregado
+ * pelo loader nativo do Node — sem dependência — e variáveis já definidas no shell
+ * têm precedência sobre o arquivo. Este módulo é importado por todo mundo que lê `process.env`, então o carregamento acontece antes das leituras.
  */
 export const ENV_FILE: string | null = (() => {
-  const file = resolve(process.env.JARVIS_ENV_FILE ?? '.env')
+  const file = resolve(REPO_ROOT, process.env.JARVIS_ENV_FILE ?? '.env')
   if (!existsSync(file)) {
     if (process.env.JARVIS_ENV_FILE) throw new Error(`JARVIS_ENV_FILE não encontrado: ${file}`)
     return null

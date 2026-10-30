@@ -1,6 +1,6 @@
 import { appendFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { SESSIONS_DIR, ensureDirs } from './config.js'
+import { ensureDirs, runtimeConfig } from './config-core.js'
 import { emptyTally, type Tally } from './pricing.js'
 
 /**
@@ -43,14 +43,15 @@ const writeQueues = new Map<string, Promise<void>>()
 let indexTimer: NodeJS.Timeout | null = null
 let booted = false
 
-const dirOf = (id: string) => join(SESSIONS_DIR, id)
+const sessionsDir = () => runtimeConfig().sessionsDir
+const dirOf = (id: string) => join(sessionsDir(), id)
 
 export async function boot() {
   if (booted) return
   booted = true
   ensureDirs()
   try {
-    const raw = JSON.parse(await readFile(join(SESSIONS_DIR, 'index.json'), 'utf8'))
+    const raw = JSON.parse(await readFile(join(sessionsDir(), 'index.json'), 'utf8'))
     for (const m of raw.sessions ?? []) metas.set(m.id, normalize(m))
   } catch {
     await rebuild()
@@ -86,7 +87,7 @@ export async function rebuild() {
   metas.clear()
   let dirs: string[] = []
   try {
-    dirs = (await readdir(SESSIONS_DIR, { withFileTypes: true })).filter((d) => d.isDirectory()).map((d) => d.name)
+    dirs = (await readdir(sessionsDir(), { withFileTypes: true })).filter((d) => d.isDirectory()).map((d) => d.name)
   } catch {
     return
   }
@@ -102,8 +103,8 @@ export async function rebuild() {
 
 async function flushIndex() {
   const sessions = [...metas.values()].sort((a, b) => b.updatedAt - a.updatedAt)
-  const tmp = join(SESSIONS_DIR, 'index.json.tmp')
-  const final = join(SESSIONS_DIR, 'index.json')
+  const tmp = join(sessionsDir(), 'index.json.tmp')
+  const final = join(sessionsDir(), 'index.json')
   try {
     await writeFile(tmp, JSON.stringify({ version: 1, sessions }), 'utf8')
     // rename é atômico: o índice nunca é lido pela metade

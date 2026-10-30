@@ -1,8 +1,9 @@
 import { homedir, userInfo } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { existsSync, mkdirSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
+import { configureRuntime, createRuntimeConfig } from '@agentic-os/agent-runtime'
 
 /** Raiz do repo (este arquivo vive em `apps/jarvis/src/`) — não depende do cwd. */
 export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
@@ -31,19 +32,21 @@ export const MOCK = process.env.JARVIS_MOCK === '1'
 /**
  * Tudo que o jarvis grava vive fora do repo, em XDG state — o repo é código,
  * o estado é runtime. `JARVIS_DATA_DIR` troca o destino (útil para testes).
+ * O núcleo de sessões (`@agentic-os/agent-runtime`) lê também `JARVIS_MAX_RUNNING`
+ * (limite inicial de sessões num turno), `JARVIS_CLAUDE_BIN` e `CLAUDE_CONFIG_DIR`;
+ * a config é injetada aqui mesmo, antes de qualquer uso.
  */
-export const DATA_DIR = process.env.JARVIS_DATA_DIR ?? join(homedir(), '.local', 'state', 'jarvis')
-export const SESSIONS_DIR = join(DATA_DIR, 'sessions')
-export const CACHE_DIR = join(DATA_DIR, 'cache')
+export const RUNTIME = createRuntimeConfig({
+  envPrefix: 'JARVIS',
+  dataDir: join(homedir(), '.local', 'state', 'jarvis'),
+  maxRunning: 2,
+})
+configureRuntime(RUNTIME)
+
+export const DATA_DIR = RUNTIME.dataDir
+export const CACHE_DIR = RUNTIME.cacheDir
 /** Metadados e logs dos processos gerenciados (subidos pela web). */
 export const PROCS_DIR = join(DATA_DIR, 'procs')
-
-/** Onde o CLI do Claude Code guarda os transcripts (fonte do painel de custos). */
-export const CLAUDE_HOME = process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude')
-export const CLAUDE_PROJECTS_DIR = join(CLAUDE_HOME, 'projects')
-
-/** Binário do Claude Code CLI; sem isso, `which claude` e depois o embutido no SDK. */
-export const CLAUDE_BIN = process.env.JARVIS_CLAUDE_BIN
 
 /** Config do harness `kb`: vaults, projetos e grupos registrados. */
 export const KB_CONFIG = process.env.JARVIS_KB_CONFIG ?? join(homedir(), '.config', 'kb', 'config.json')
@@ -60,9 +63,6 @@ export const NX_GRAPH_TIMEOUT_MS = Number(process.env.JARVIS_NX_TIMEOUT_MS ?? 30
 
 /** Horas sem sinal até um plano sem ninguém presente passar de `quiet` para `stale`. */
 export const ACTIVITY_STALE_HOURS = Number(process.env.JARVIS_ACTIVITY_STALE_HOURS ?? 6)
-
-/** Limite inicial de sessões num turno ao mesmo tempo (ajustável ao vivo em settings). */
-export const MAX_RUNNING = Number(process.env.JARVIS_MAX_RUNNING ?? 2)
 
 /** Teto de processos gerenciados vivos ao mesmo tempo (subidos pela web). */
 export const MAX_PROCS = Number(process.env.JARVIS_MAX_PROCS ?? 8)
@@ -108,7 +108,3 @@ export const OPERATOR = process.env.JARVIS_OPERATOR ?? userInfo().username
 
 /** Token opcional: se definido, toda rota /api exige `x-jarvis-token`. */
 export const AUTH_TOKEN = process.env.JARVIS_TOKEN
-
-export function ensureDirs() {
-  for (const d of [DATA_DIR, SESSIONS_DIR, CACHE_DIR]) mkdirSync(d, { recursive: true })
-}

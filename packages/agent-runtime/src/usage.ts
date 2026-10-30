@@ -2,7 +2,7 @@ import { createReadStream, existsSync } from 'node:fs'
 import { readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { createInterface } from 'node:readline'
 import { join } from 'node:path'
-import { CACHE_DIR, CLAUDE_PROJECTS_DIR, ensureDirs } from './config.js'
+import { ensureDirs, runtimeConfig } from './config-core.js'
 import { costOf, normalizeModel, type UsageLike } from './pricing.js'
 
 /**
@@ -14,7 +14,7 @@ import { costOf, normalizeModel, type UsageLike } from './pricing.js'
  * apenas o que cresceu (jsonl é append-only). Arquivo que encolheu = releitura.
  */
 
-const CACHE_FILE = join(CACHE_DIR, 'usage-index.json')
+const cacheFile = () => join(runtimeConfig().cacheDir, 'usage-index.json')
 const CACHE_VERSION = 3
 
 /** Números de um (dia × modelo). */
@@ -79,7 +79,7 @@ async function loadCache() {
   loaded = true
   ensureDirs()
   try {
-    const raw = JSON.parse(await readFile(CACHE_FILE, 'utf8')) as CacheShape
+    const raw = JSON.parse(await readFile(cacheFile(), 'utf8')) as CacheShape
     if (raw.version === CACHE_VERSION) cache = raw
   } catch {
     // sem cache ainda, ou versão velha: varre do zero
@@ -88,7 +88,7 @@ async function loadCache() {
 
 async function saveCache() {
   try {
-    await writeFile(CACHE_FILE, JSON.stringify(cache), 'utf8')
+    await writeFile(cacheFile(), JSON.stringify(cache), 'utf8')
   } catch {
     // cache é otimização; falhar em gravar não pode derrubar o request
   }
@@ -159,11 +159,12 @@ async function ingest(path: string, entry: FileEntry, start: number) {
 
 async function scanOnce() {
   await loadCache()
-  if (!existsSync(CLAUDE_PROJECTS_DIR)) return
+  const projectsDir = runtimeConfig().claudeProjectsDir
+  if (!existsSync(projectsDir)) return
 
   let dirs: string[] = []
   try {
-    dirs = (await readdir(CLAUDE_PROJECTS_DIR, { withFileTypes: true }))
+    dirs = (await readdir(projectsDir, { withFileTypes: true }))
       .filter((d) => d.isDirectory())
       .map((d) => d.name)
   } catch {
@@ -174,7 +175,7 @@ async function scanOnce() {
   let touched = 0
 
   for (const dir of dirs) {
-    const dirPath = join(CLAUDE_PROJECTS_DIR, dir)
+    const dirPath = join(projectsDir, dir)
     let files: string[]
     try {
       files = (await readdir(dirPath)).filter((f) => f.endsWith('.jsonl'))

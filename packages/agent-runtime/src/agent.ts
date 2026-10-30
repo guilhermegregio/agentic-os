@@ -13,7 +13,7 @@ import {
   type SDKMessage,
   type SDKUserMessage,
 } from '@anthropic-ai/claude-agent-sdk'
-import { CLAUDE_BIN } from './config.js'
+import { runtimeConfig } from './config-core.js'
 import { contextWindow as priceContextWindow, normalizeModel } from './pricing.js'
 import { noteRateLimitEvent } from './probe.js'
 import { getSettings } from './settings.js'
@@ -117,7 +117,7 @@ class AsyncQueue<T> implements AsyncIterable<T> {
  * Semáforo FIFO: quantos turnos podem rodar ao mesmo tempo. É o freio que impede
  * N sessões de disputarem CPU/RAM (cada turno é um processo `claude` + tools).
  */
-class Semaphore {
+export class Semaphore {
   private active = 0
   private waiters: Array<() => void> = []
   constructor(private max: number) {}
@@ -159,7 +159,8 @@ class Semaphore {
 }
 
 function resolveClaudeBin(): string | undefined {
-  if (CLAUDE_BIN) return CLAUDE_BIN
+  const bin = runtimeConfig().claudeBin
+  if (bin) return bin
   try {
     return execSync('which claude', { encoding: 'utf8' }).trim() || undefined
   } catch {

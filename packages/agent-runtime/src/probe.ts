@@ -1,6 +1,6 @@
 import { execSync } from 'node:child_process'
 import { query, type ModelInfo, type McpServerStatus, type AccountInfo } from '@anthropic-ai/claude-agent-sdk'
-import { CLAUDE_BIN } from './config.js'
+import { runtimeConfig } from './config-core.js'
 
 /**
  * Sonda da conta: um `query()` sem nenhuma mensagem responde aos control requests
@@ -36,7 +36,8 @@ let cache: AccountSnapshot | null = null
 let inflight: Promise<AccountSnapshot> | null = null
 
 function claudeBin(): string | undefined {
-  if (CLAUDE_BIN) return CLAUDE_BIN
+  const bin = runtimeConfig().claudeBin
+  if (bin) return bin
   try {
     return execSync('which claude', { encoding: 'utf8' }).trim() || undefined
   } catch {

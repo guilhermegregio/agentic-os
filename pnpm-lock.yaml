@@ -222,6 +222,9 @@ importers:
 
   apps/jarvis:
     dependencies:
+      '@agentic-os/agent-runtime':
+        specifier: workspace:*
+        version: link:../../packages/agent-runtime
       '@anthropic-ai/claude-agent-sdk':
         specifier: ^0.3.268
         version: 0.3.268(@anthropic-ai/sdk@0.125.0(zod@4.6.2))(@modelcontextprotocol/sdk@1.30.0(supports-color@7.2.0)(zod@4.6.2))(zod@4.6.2)
@@ -231,6 +234,12 @@ importers:
       hono:
         specifier: ^4.13.7
         version: 4.13.7
+
+  packages/agent-runtime:
+    dependencies:
+      '@anthropic-ai/claude-agent-sdk':
+        specifier: ^0.3.268
+        version: 0.3.268(@anthropic-ai/sdk@0.125.0(zod@4.6.2))(@modelcontextprotocol/sdk@1.30.0(supports-color@7.2.0)(zod@4.6.2))(zod@4.6.2)
 
 packages:
 

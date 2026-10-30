@@ -3,7 +3,7 @@ import { copyFile, readdir, stat } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { promisify } from 'node:util'
-import { WORKTREES_DIR } from './config.js'
+import { devtoolsConfig } from './config.js'
 
 /**
  * Worktrees no mesmo layout do `wtree`: `~/code/worktrees/<repo>-<branch>`, com
@@ -12,7 +12,6 @@ import { WORKTREES_DIR } from './config.js'
  */
 
 const exec = promisify(execFile)
-export { WORKTREES_DIR }
 
 export interface Worktree {
   path: string
@@ -23,13 +22,8 @@ export interface Worktree {
   dirty?: number
 }
 
-export async function list(repoPath: string): Promise<Worktree[]> {
-  let out = ''
-  try {
-    out = (await exec('git', ['worktree', 'list', '--porcelain'], { cwd: repoPath, timeout: 4000 })).stdout
-  } catch {
-    return []
-  }
+/** Linhas de `git worktree list --porcelain` → worktrees (o primeiro é o checkout principal). */
+export function parsePorcelain(out: string): Worktree[] {
   const rows: Worktree[] = []
   let cur: Partial<Worktree> | null = null
   for (const line of out.split('\n')) {
@@ -40,6 +34,17 @@ export async function list(repoPath: string): Promise<Worktree[]> {
     else if (line.startsWith('branch ') && cur) cur.branch = line.slice(7).replace('refs/heads/', '')
   }
   if (cur?.path) rows.push(cur as Worktree)
+  return rows
+}
+
+export async function list(repoPath: string): Promise<Worktree[]> {
+  let out = ''
+  try {
+    out = (await exec('git', ['worktree', 'list', '--porcelain'], { cwd: repoPath, timeout: 4000 })).stdout
+  } catch {
+    return []
+  }
+  const rows = parsePorcelain(out)
   await Promise.all(
     rows.map(async (w) => {
       w.exists = existsSync(w.path)
@@ -68,7 +73,7 @@ export interface CreateInput {
 export async function create(input: CreateInput): Promise<{ path: string; branch: string; log: string[] }> {
   const branch = input.branch.trim()
   if (!branch) throw new Error('branch vazia')
-  const path = join(WORKTREES_DIR, `${basename(input.repoPath)}-${safe(branch)}`)
+  const path = join(devtoolsConfig().worktreesDir, `${basename(input.repoPath)}-${safe(branch)}`)
   if (existsSync(path)) throw new Error(`já existe: ${path}`)
   const log: string[] = []
   const args = input.existing
@@ -115,9 +120,10 @@ export async function remove(repoPath: string, path: string, opts: { force?: boo
 
 /** Diretórios em ~/code/worktrees que nenhum repo reconhece — o que `kb status` chama de órfão. */
 export async function orphans(knownRepos: string[]): Promise<string[]> {
+  const root = devtoolsConfig().worktreesDir
   let dirs: string[] = []
   try {
-    dirs = (await readdir(WORKTREES_DIR, { withFileTypes: true })).filter((d) => d.isDirectory()).map((d) => join(WORKTREES_DIR, d.name))
+    dirs = (await readdir(root, { withFileTypes: true })).filter((d) => d.isDirectory()).map((d) => join(root, d.name))
   } catch {
     return []
   }

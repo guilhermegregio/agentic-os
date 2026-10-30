@@ -4,9 +4,9 @@ import { readdir, stat } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
 import { usage } from '@agentic-os/agent-runtime'
+import { herdr } from '@agentic-os/devtools'
 import { ACTIVITY_STALE_HOURS, WORKTREES_DIR } from './config.js'
 import { expandHome, kbConfig, plans, type PlanRow } from './harness.js'
-import * as herdr from './herdr.js'
 
 /**
  * Atividade inferida por plano. O servidor nunca grava estado: cruza pelo cwd o

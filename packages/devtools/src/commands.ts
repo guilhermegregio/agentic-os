@@ -1,13 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { DATA_DIR } from './config.js'
-import { kbConfig } from './harness.js'
+import { devtoolsConfig } from './config.js'
 import { discover, portOf } from './workspace.js'
 
 /**
  * Catálogo de comandos por alvo (raiz e cada subprojeto): scripts do package.json,
- * targets do nx e presets salvos. Presets vivem em `DATA_DIR/commands.json` — o repo
+ * targets do nx e presets salvos. Presets vivem em `<dataDir>/commands.json` — o repo
  * nunca é escrito.
  */
 
@@ -39,7 +38,7 @@ export interface Preset {
   target: string
 }
 
-const PRESETS_FILE = join(DATA_DIR, 'commands.json')
+const presetsFile = () => join(devtoolsConfig().dataDir, 'commands.json')
 const SERVE = /^(dev|start|serve|preview|watch|storybook)(:|$)/
 
 export const modeOf = (label: string, cmd: string): CommandMode => (SERVE.test(label) || /--watch/.test(cmd) ? 'serve' : 'run')
@@ -55,7 +54,7 @@ async function scriptsOf(dir: string): Promise<Record<string, string>> {
 
 export async function presets(): Promise<Preset[]> {
   try {
-    const raw = JSON.parse(await readFile(PRESETS_FILE, 'utf8'))
+    const raw = JSON.parse(await readFile(presetsFile(), 'utf8'))
     return Array.isArray(raw) ? raw : []
   } catch {
     return []
@@ -71,10 +70,11 @@ const serial = <T>(fn: () => Promise<T>): Promise<T> => {
 }
 
 async function savePresets(list: Preset[]) {
-  await mkdir(DATA_DIR, { recursive: true })
-  const tmp = `${PRESETS_FILE}.${process.pid}.tmp`
+  const file = presetsFile()
+  await mkdir(devtoolsConfig().dataDir, { recursive: true })
+  const tmp = `${file}.${process.pid}.tmp`
   await writeFile(tmp, JSON.stringify(list, null, 2), 'utf8')
-  await rename(tmp, PRESETS_FILE)
+  await rename(tmp, file)
 }
 
 const command = (id: string, label: string, cmd: string, source: Command['source'], port?: number, mode = modeOf(label, cmd)): Command => {
@@ -83,9 +83,9 @@ const command = (id: string, label: string, cmd: string, source: Command['source
 }
 const fromPreset = (p: Preset) => command(p.id, p.label, p.cmd, 'preset', undefined, p.mode)
 
-/** `null` quando o projeto não está registrado no kb. */
+/** `null` quando o projeto não está registrado. */
 export async function catalog(name: string): Promise<{ targets: Target[]; warning?: string } | null> {
-  const proj = (await kbConfig()).projects.find((p) => p.name === name)
+  const proj = (await devtoolsConfig().resolver.list()).find((p) => p.name === name)
   if (!proj) return null
   const saved = (await presets()).filter((p) => p.project === name)
   const presetsFor = (target: string) => saved.filter((p) => p.target === target).map(fromPreset)
@@ -146,7 +146,7 @@ export class PresetError extends Error {
 }
 
 export async function addPreset(name: string, input: PresetInput): Promise<Preset> {
-  const proj = (await kbConfig()).projects.find((p) => p.name === name)
+  const proj = (await devtoolsConfig().resolver.list()).find((p) => p.name === name)
   if (!proj) throw new PresetError(`projeto não encontrado: ${name}`, 404)
   const label = String(input.label ?? '').trim()
   const cmd = String(input.cmd ?? '').trim()

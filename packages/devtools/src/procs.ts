@@ -4,16 +4,15 @@ import { closeSync, mkdirSync, openSync, readFileSync, renameSync, statSync, wri
 import { appendFile, open, rm, stat } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import * as commands from './commands.js'
-import { DATA_DIR, MAX_PROCS, PROCS_DIR, PROTOTYPES_PROJECT, WORKTREES_DIR, publicHost } from './config.js'
-import { kbConfig } from './harness.js'
-import { portUp, prototypes } from './planops.js'
+import { devtoolsConfig } from './config.js'
+import { portUp } from './net.js'
 import { portOf } from './workspace.js'
 
 /**
  * Processos gerenciados: comandos que o Jarvis subiu pela web. Cada um roda
- * `detached` (sessão própria) com stdout/stderr direto num arquivo em `PROCS_DIR` —
+ * `detached` (sessão própria) com stdout/stderr direto num arquivo em `procsDir` —
  * sem pipe para o Jarvis, então processo e log sobrevivem ao restart. O registro vive
- * em `DATA_DIR/procs.json`; no boot, pids ainda vivos são adotados.
+ * em `<dataDir>/procs.json`; no boot, pids ainda vivos são adotados.
  */
 
 export type ProcStatus = 'starting' | 'up' | 'running' | 'exited' | 'killed'
@@ -65,7 +64,7 @@ export class ProcError extends Error {
   }
 }
 
-const REGISTRY = join(DATA_DIR, 'procs.json')
+const registry = () => join(devtoolsConfig().dataDir, 'procs.json')
 const ALIVE = new Set<string>(['starting', 'up', 'running'])
 const STOP_GRACE_MS = 5000
 const ONE_SHOT_MS = 10 * 60_000
@@ -81,14 +80,15 @@ const records = new Map<string, ProcRecord>()
 const adopted = new Set<string>()
 let booted = false
 
-const logFile = (id: string) => join(PROCS_DIR, `${id}.log`)
+const logFile = (id: string) => join(devtoolsConfig().procsDir, `${id}.log`)
 
 function save() {
   try {
-    mkdirSync(DATA_DIR, { recursive: true })
-    const tmp = `${REGISTRY}.${process.pid}.tmp`
+    const file = registry()
+    mkdirSync(devtoolsConfig().dataDir, { recursive: true })
+    const tmp = `${file}.${process.pid}.tmp`
     writeFileSync(tmp, JSON.stringify([...records.values()], null, 2), 'utf8')
-    renameSync(tmp, REGISTRY)
+    renameSync(tmp, file)
   } catch (e) {
     console.error('procs: falha ao gravar o registro', e)
   }
@@ -150,17 +150,18 @@ const inside = (base: string, path: string) => {
   return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))
 }
 
-/** `cwd` resolvido e dentro de um repo registrado no kb ou de `WORKTREES_DIR`; senão lança 400. */
+/** `cwd` resolvido e dentro de um repo registrado ou de `worktreesDir`; senão lança 400. */
 export async function checkCwd(cwd: unknown): Promise<string> {
   if (typeof cwd !== 'string' || !cwd.trim()) throw new ProcError('cwd obrigatório', 400)
   const abs = resolve(cwd.trim())
+  const { resolver, worktreesDir } = devtoolsConfig()
   let repos: string[] = []
   try {
-    repos = (await kbConfig()).projects.map((p) => p.path)
+    repos = (await resolver.list()).map((p) => p.path)
   } catch {
-    /* sem kb: só worktrees */
+    /* sem registro: só worktrees */
   }
-  if (![...repos, WORKTREES_DIR].some((base) => inside(base, abs))) throw new ProcError(`cwd fora dos repos registrados e dos worktrees: ${abs}`, 400)
+  if (![...repos, worktreesDir].some((base) => inside(base, abs))) throw new ProcError(`cwd fora dos repos registrados e dos worktrees: ${abs}`, 400)
   try {
     if (!statSync(abs).isDirectory()) throw new Error()
   } catch {
@@ -238,14 +239,15 @@ export async function start(input: StartInput): Promise<Proc & { warning?: strin
   const project = String(input.project ?? '').trim()
   if (!project || !input.cwd || !cmd) throw new ProcError('project, cwd e cmd são obrigatórios', 400)
   const cwd = await checkCwd(input.cwd)
-  if ([...records.values()].filter(recAlive).length >= MAX_PROCS) throw new ProcError(`limite de ${MAX_PROCS} processos vivos (JARVIS_MAX_PROCS)`, 409)
+  const { maxProcs, maxProcsEnv } = devtoolsConfig()
+  if ([...records.values()].filter(recAlive).length >= maxProcs) throw new ProcError(`limite de ${maxProcs} processos vivos${maxProcsEnv ? ` (${maxProcsEnv})` : ''}`, 409)
 
   const mode: commands.CommandMode = input.mode === 'serve' ? 'serve' : 'run'
   const given = Number(input.port)
   const port = portOf(cmd) ?? (Number.isInteger(given) && given > 0 ? given : null) ?? (await catalogPort(project, cmd))
   const busy = port ? await portUp(port) : false
 
-  mkdirSync(PROCS_DIR, { recursive: true })
+  mkdirSync(devtoolsConfig().procsDir, { recursive: true })
   const id = `proc-${randomUUID().slice(0, 8)}`
   const fd = openSync(logFile(id), 'a')
   let child
@@ -344,10 +346,10 @@ export async function remove(id: string) {
 export function init() {
   if (booted) return
   booted = true
-  mkdirSync(PROCS_DIR, { recursive: true })
+  mkdirSync(devtoolsConfig().procsDir, { recursive: true })
   let saved: ProcRecord[] = []
   try {
-    const raw = JSON.parse(readFileSync(REGISTRY, 'utf8'))
+    const raw = JSON.parse(readFileSync(registry(), 'utf8'))
     saved = Array.isArray(raw) ? raw : []
   } catch {
     /* primeiro boot */
@@ -396,21 +398,22 @@ async function toView(r: ProcRecord): Promise<Proc> {
   if (recAlive(r) && r.port) {
     const up = await portUp(r.port).catch(() => false)
     status = up ? 'up' : 'starting'
-    const host = publicHost()
+    const host = devtoolsConfig().hooks?.publicHost?.() ?? null
     if (up && host) exposed = await portUp(r.port, host).catch(() => false)
   }
   return { ...rest, status, exposed }
 }
 
 async function externals(managedPorts: Set<number>): Promise<Proc[]> {
-  if (!PROTOTYPES_PROJECT) return []
+  const protos = devtoolsConfig().hooks?.prototypes
+  if (!protos) return []
   try {
-    return (await prototypes())
+    return (await protos.list())
       .filter((x) => x.port && !managedPorts.has(x.port))
       .map((x) => ({
         id: `ext-${x.port}`,
         external: true as const,
-        project: PROTOTYPES_PROJECT!,
+        project: protos.project,
         subproject: x.app,
         cwd: x.path,
         cmd: null,
@@ -436,7 +439,7 @@ export async function list(project?: string): Promise<Proc[]> {
   const recs = [...records.values()].filter((r) => !project || r.project === project)
   const managed = await Promise.all(recs.map(toView))
   const livePorts = new Set([...records.values()].filter((r) => recAlive(r) && r.port).map((r) => r.port!))
-  const ext = !project || project === PROTOTYPES_PROJECT ? await externals(livePorts) : []
+  const ext = !project || project === devtoolsConfig().hooks?.prototypes?.project ? await externals(livePorts) : []
   return [...managed, ...ext].sort((a, b) => rank(a) - rank(b) || (b.startedAt ?? 0) - (a.startedAt ?? 0))
 }
 

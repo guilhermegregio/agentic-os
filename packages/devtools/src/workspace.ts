@@ -4,14 +4,13 @@ import { existsSync } from 'node:fs'
 import { mkdir, readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import { CACHE_DIR, NX_GRAPH_TIMEOUT_MS } from './config.js'
-import { kbConfig } from './harness.js'
+import { devtoolsConfig } from './config.js'
 
 /**
- * Subprojetos ao vivo de um repo — do disco, não da foto do kb: `nx graph`, depois
+ * Subprojetos ao vivo de um repo — do disco, não da foto do registro: `nx graph`, depois
  * `pnpm-workspace.yaml` / `package.json#workspaces`, depois as pastas de workspace.
- * O registro do kb entra só como comparação (`registered`, `missing`). Nada aqui
- * grava fora do `CACHE_DIR` (o JSON do `nx graph`).
+ * O registro de projetos (o resolver injetado) entra só como comparação (`registered`,
+ * `missing`). Nada aqui grava fora do `cacheDir` (o JSON do `nx graph`).
  */
 
 const exec = promisify(execFile)
@@ -64,7 +63,7 @@ async function readJson(file: string): Promise<any> {
   }
 }
 
-/** Um candidato achado no disco antes de cruzar com o kb. */
+/** Um candidato achado no disco antes de cruzar com o registro. */
 interface Found {
   name: string
   root: string
@@ -81,9 +80,10 @@ interface Found {
 async function fromNx(repoPath: string): Promise<Found[]> {
   const bin = join(repoPath, 'node_modules', '.bin', 'nx')
   if (!existsSync(bin)) throw new Error('nx.json sem node_modules/.bin/nx (rode pnpm install)')
-  await mkdir(CACHE_DIR, { recursive: true })
-  const file = join(CACHE_DIR, `nx-${createHash('sha1').update(repoPath).digest('hex')}.json`)
-  await exec(bin, ['graph', `--file=${file}`], { cwd: repoPath, timeout: NX_GRAPH_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 })
+  const { cacheDir, nxTimeoutMs } = devtoolsConfig()
+  await mkdir(cacheDir, { recursive: true })
+  const file = join(cacheDir, `nx-${createHash('sha1').update(repoPath).digest('hex')}.json`)
+  await exec(bin, ['graph', `--file=${file}`], { cwd: repoPath, timeout: nxTimeoutMs, maxBuffer: 16 * 1024 * 1024 })
   const raw = await readJson(file)
   const nodes: Record<string, any> = raw?.graph?.nodes
   if (!nodes) throw new Error('nx graph sem graph.nodes')
@@ -202,7 +202,7 @@ async function compute(repoPath: string): Promise<Workspace> {
       tool = 'nx'
     } catch (e) {
       const err = e as NodeJS.ErrnoException & { killed?: boolean; stderr?: string }
-      const why = err.killed ? `timeout de ${NX_GRAPH_TIMEOUT_MS} ms` : (err.stderr?.trim().split('\n').at(-1) || err.message)
+      const why = err.killed ? `timeout de ${devtoolsConfig().nxTimeoutMs} ms` : (err.stderr?.trim().split('\n').at(-1) || err.message)
       warning = `nx graph falhou: ${why}`
     }
   }
@@ -218,15 +218,15 @@ async function compute(repoPath: string): Promise<Workspace> {
     }
   }
 
-  // Cruza com o registro do kb (por path do repo).
+  // Cruza com o registro de projetos (por path do repo).
   let registered: Array<{ name: string; subpath: string }> = []
   let projectName = ''
   try {
-    const proj = (await kbConfig()).projects.find((p) => p.path === repoPath || p.path.replace(/\/+$/, '') === repoPath)
+    const proj = (await devtoolsConfig().resolver.list()).find((p) => p.path === repoPath || p.path.replace(/\/+$/, '') === repoPath)
     registered = proj?.subprojects ?? []
     projectName = proj?.name ?? ''
   } catch {
-    /* sem kb: ninguém registrado */
+    /* sem registro: ninguém registrado */
   }
   const regRoots = new Set(registered.map((s) => normRoot(s.subpath)))
 

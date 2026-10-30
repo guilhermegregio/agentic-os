@@ -17,17 +17,14 @@ import {
   usage,
   type UiEvent,
 } from '@agentic-os/agent-runtime'
+import { commands, herdr, procs, workspace, worktrees } from '@agentic-os/devtools'
 import * as activity from './activity.js'
-import * as commands from './commands.js'
 import { AUTH_TOKEN, ENV_FILE, HOST, LOOPBACK_HOSTS, MOCK, PORT, publicHost, WEB_DIR } from './config.js'
+import './devtools.js'
 import * as harness from './harness.js'
-import * as herdr from './herdr.js'
 import * as planops from './planops.js'
-import * as procs from './procs.js'
 import * as projectinfo from './projectinfo.js'
 import * as projects from './projects.js'
-import * as workspace from './workspace.js'
-import * as worktrees from './worktrees.js'
 
 const manager = new SessionManager()
 activity.useSessions(() => manager.list())

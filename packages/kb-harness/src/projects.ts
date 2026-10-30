@@ -3,7 +3,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import { CODE_DIR, KB_CONFIG } from './config.js'
+import { kbHarnessConfig } from './config.js'
 import { invalidateConfig, kbConfig } from './harness.js'
 
 /**
@@ -14,10 +14,9 @@ import { invalidateConfig, kbConfig } from './harness.js'
  */
 
 const exec = promisify(execFile)
-export { CODE_DIR }
 
-/** O CLI lê `KB_CONFIG`; o jarvis, `JARVIS_KB_CONFIG` — os dois têm de ver a mesma config. */
-const kbEnv = { ...process.env, KB_CONFIG }
+/** O CLI lê `KB_CONFIG`; o app injeta o seu caminho — os dois têm de ver a mesma config. */
+const kbEnv = () => ({ ...process.env, KB_CONFIG: kbHarnessConfig().kbConfig })
 
 const NAME_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/
 
@@ -33,7 +32,7 @@ const errMsg = (e: unknown) => {
 export async function meta() {
   const cfg = await kbConfig()
   return {
-    codeDir: CODE_DIR,
+    codeDir: kbHarnessConfig().codeDir,
     groups: cfg.groups.map((g) => ({ name: g.name, ...(g.title ? { title: g.title } : {}) })),
     vaults: cfg.vaults.map((v) => ({ name: v.name, default: Boolean(v.default) })),
   }
@@ -60,7 +59,7 @@ export async function create(input: CreateProjectInput): Promise<CreateProjectRe
   const description = String(input.description ?? '').trim()
   const group = input.group?.trim() || undefined
   if (!NAME_RE.test(name)) throw new Error('nome inválido: use minúsculas, dígitos, ".", "_" ou "-" (até 64, começando por letra ou dígito)')
-  const path = join(CODE_DIR, name)
+  const path = join(kbHarnessConfig().codeDir, name)
   if (existsSync(path)) throw new Error(`já existe: ${path}`)
   const cfg = await kbConfig()
   const registeredAs = cfg.projects.find((p) => p.name === name)
@@ -74,7 +73,7 @@ export async function create(input: CreateProjectInput): Promise<CreateProjectRe
 
   // 2. pasta + git init — falha aqui não deixa resíduo
   try {
-    await mkdir(CODE_DIR, { recursive: true })
+    await mkdir(kbHarnessConfig().codeDir, { recursive: true })
     await mkdir(path)
   } catch (e) {
     throw new Error(`mkdir falhou: ${errMsg(e)}`)
@@ -97,7 +96,7 @@ export async function create(input: CreateProjectInput): Promise<CreateProjectRe
   let registered = true
   const kb = async (label: string, args: string[], timeout = 30_000) => {
     try {
-      await exec('kb', args, { cwd: path, timeout, env: kbEnv })
+      await exec('kb', args, { cwd: path, timeout, env: kbEnv() })
       log.push(label)
       return true
     } catch (e) {

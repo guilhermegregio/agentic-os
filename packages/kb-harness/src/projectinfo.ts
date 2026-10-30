@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { readdir, readFile, realpath, stat } from 'node:fs/promises'
 import { basename, join, relative, resolve, sep } from 'node:path'
 import { herdr } from '@agentic-os/devtools'
-import { WORKTREES_DIR } from './config.js'
+import { kbHarnessConfig } from './config.js'
 import * as activity from './activity.js'
 import {
   expandHome,
@@ -89,7 +89,7 @@ export async function detail(name: string, sessions: () => activity.SessionLike[
   }
 
   // Sessões e agentes: cwd igual/abaixo do repo ou num worktree `<repo>-*` do wtree.
-  const wtPrefixes = [...new Set([name, basename(row.path)])].map((n) => join(WORKTREES_DIR, `${n}-`))
+  const wtPrefixes = [...new Set([name, basename(row.path)])].map((n) => join(kbHarnessConfig().worktreesDir, `${n}-`))
   const inRepo = (cwd?: string) => Boolean(cwd && (under(cwd, row.path) || wtPrefixes.some((p) => cwd.startsWith(p))))
 
   const related: Related = {

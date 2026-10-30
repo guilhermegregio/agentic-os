@@ -5,7 +5,7 @@ import { homedir } from 'node:os'
 import { basename, isAbsolute, join, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
 import { workspace } from '@agentic-os/devtools'
-import { KB_CONFIG, KB_STATE_DIR } from './config.js'
+import { kbHarnessConfig } from './config.js'
 
 /**
  * Leitor do harness `kb`: projetos/grupos/vaults registrados e os planos do
@@ -111,7 +111,7 @@ export async function kbConfig(): Promise<KbConfig> {
   if (configCache && Date.now() - configCache.at < 10_000) return configCache.value
   let value: KbConfig = { vaults: [], projects: [], groups: [] }
   try {
-    const raw = JSON.parse(await readFile(KB_CONFIG, 'utf8'))
+    const raw = JSON.parse(await readFile(kbHarnessConfig().kbConfig, 'utf8'))
     value = {
       vaults: raw.vaults ?? [],
       projects: raw.projects ?? [],
@@ -280,7 +280,7 @@ export interface FrozenEntry {
 
 export async function frozenContracts(): Promise<FrozenEntry[]> {
   try {
-    const raw = JSON.parse(await readFile(join(KB_STATE_DIR, 'frozen-contracts.json'), 'utf8'))
+    const raw = JSON.parse(await readFile(join(kbHarnessConfig().kbStateDir, 'frozen-contracts.json'), 'utf8'))
     return raw.entries ?? []
   } catch {
     return []

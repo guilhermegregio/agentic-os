@@ -5,7 +5,7 @@ import { join, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
 import { usage } from '@agentic-os/agent-runtime'
 import { herdr } from '@agentic-os/devtools'
-import { ACTIVITY_STALE_HOURS, WORKTREES_DIR } from './config.js'
+import { kbHarnessConfig } from './config.js'
 import { expandHome, kbConfig, plans, type PlanRow } from './harness.js'
 
 /**
@@ -184,7 +184,7 @@ async function forPlan(p: PlanRow, src: Sources): Promise<Activity> {
   ]
   const taskPaths = p.tasks
     .filter((t) => t.branch)
-    .map((t) => ({ id: t.id, path: join(WORKTREES_DIR, `${t.repo ?? planRepo}-${t.branch}`) }))
+    .map((t) => ({ id: t.id, path: join(kbHarnessConfig().worktreesDir, `${t.repo ?? planRepo}-${t.branch}`) }))
 
   /** undefined = não é do plano; { task } = é, com ou sem task. */
   const attribute = (cwd?: string): { task?: string } | undefined => {
@@ -281,7 +281,7 @@ async function forPlan(p: PlanRow, src: Sources): Promise<Activity> {
   } else if (p.status === 'done') {
     state = 'done'
     reason = 'concluído'
-  } else if (last && src.now - last < ACTIVITY_STALE_HOURS * 3600_000) {
+  } else if (last && src.now - last < kbHarnessConfig().activityStaleHours * 3600_000) {
     state = 'quiet'
     reason = `último sinal há ${age(src.now - last)}`
   } else {

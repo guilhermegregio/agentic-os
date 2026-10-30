@@ -1,0 +1,1 @@
+{"name":"nxt-app-strength-runners-v2-04-microcycle-generate","nodes":[{"parameters":{"url":"http://mastra:4111/api/workflows/generateMicrocycleStrengthRunnersFreeWorkflow/start-async"}}]}

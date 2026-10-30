@@ -231,6 +231,24 @@ importers:
 
   apps/agentic-nxt-agents:
     dependencies:
+      '@agentic-os/agent-runtime':
+        specifier: workspace:*
+        version: link:../../packages/agent-runtime
+      '@agentic-os/devtools':
+        specifier: workspace:*
+        version: link:../../packages/devtools
+      '@agentic-os/kb-harness':
+        specifier: workspace:*
+        version: link:../../packages/kb-harness
+      '@agentic-os/nxt-domain':
+        specifier: workspace:*
+        version: link:../../packages/nxt-domain
+      '@hono/node-server':
+        specifier: ^1.19.9
+        version: 1.19.17(hono@4.13.7)
+      hono:
+        specifier: ^4.13.7
+        version: 4.13.7
       react:
         specifier: 19.2.7
         version: 19.2.7
@@ -297,6 +315,16 @@ importers:
       '@agentic-os/devtools':
         specifier: workspace:*
         version: link:../devtools
+
+  packages/nxt-domain:
+    dependencies:
+      tsx:
+        specifier: ^4.21.0
+        version: 4.23.13
+    devDependencies:
+      zod:
+        specifier: 3.25.76
+        version: 3.25.76
 
 packages:
 
@@ -2943,6 +2971,9 @@ packages:
     resolution: {integrity: sha512-O/PgfnpT1xKSDeQYSCfRI5Gy3hPf91mKVDuYLUHZJMiDFptvP41MSnWofm8dnCm0256ZNfZIM7DSzuSMAFnjHA==}
     peerDependencies:
       zod: ^3.25.28 || ^4
+
+  zod@3.25.76:
+    resolution: {integrity: sha512-gzUt/qt81nXsFGKIFcC3YnfEAx5NkunCfnDlvuBSSFS02bcXu4Lmea0AFIUwbLWxWPx3d9p8S5QoaujKcNQxcQ==}
 
   zod@4.6.2:
     resolution: {integrity: sha512-lh5RCAGFa1Cm2hjtNwLQhSs/AsqdWnTQaBER9fEwN/88pSh7KOtJavtBx/0VlkN/uFd61SwYmljLMDAsHlvzBQ==}
@@ -5746,5 +5777,7 @@ snapshots:
   zod-to-json-schema@3.25.2(zod@4.6.2):
     dependencies:
       zod: 4.6.2
+
+  zod@3.25.76: {}
 
   zod@4.6.2: {}

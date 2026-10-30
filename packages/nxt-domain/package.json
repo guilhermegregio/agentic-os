@@ -1,0 +1,22 @@
+{
+  "name": "@agentic-os/nxt-domain",
+  "version": "0.0.1",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "Conhecimento estruturado dos 3 repos da NXT (app, Mastra, skills): registry, catálogo, perguntas × lugares, fluxos e drift — só leitura",
+  "exports": "./src/index.ts",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test src/*.test.ts"
+  },
+  "dependencies": {
+    "tsx": "^4.21.0"
+  },
+  "devDependencies": {
+    "zod": "3.25.76"
+  }
+}

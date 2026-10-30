@@ -4,11 +4,22 @@
   "private": true,
   "license": "MIT",
   "type": "module",
-  "description": "Gregio AgenticOS: web para operar os agents de geração de treino da NXT",
+  "description": "Gregio AgenticOS: server (Hono) + web para operar os agents de geração de treino da NXT",
   "engines": {
     "node": ">=22"
   },
+  "scripts": {
+    "dev": "tsx watch server/boot/server.ts",
+    "start": "tsx server/boot/server.ts",
+    "typecheck": "tsc --noEmit"
+  },
   "dependencies": {
+    "@agentic-os/agent-runtime": "workspace:*",
+    "@agentic-os/devtools": "workspace:*",
+    "@agentic-os/kb-harness": "workspace:*",
+    "@agentic-os/nxt-domain": "workspace:*",
+    "@hono/node-server": "^1.19.9",
+    "hono": "^4.13.7",
     "react": "19.2.7",
     "react-dom": "19.2.7",
     "react-router": "^7.18.5"

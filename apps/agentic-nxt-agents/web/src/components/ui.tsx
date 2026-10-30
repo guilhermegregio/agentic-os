@@ -176,3 +176,40 @@ export function Empty({ children }: { children: ReactNode }) {
 export function Loading() {
   return <div className="p-6 text-sm text-muted-foreground">carregando…</div>
 }
+
+/** Passos de um trabalho. `current` é 1-based; passos antes dele estão concluídos. */
+export function Stepper({ steps, current, compact }: { steps: readonly string[]; current: number; compact?: boolean }) {
+  return (
+    <ol className={cx('flex w-full items-center', compact ? 'gap-1' : 'gap-2')}>
+      {steps.map((label, i) => {
+        const n = i + 1
+        const done = n < current || (n === current && n === steps.length)
+        const now = n === current && !done
+        const ship = label.startsWith('Pronto')
+        return (
+          <li key={label} className="flex min-w-0 flex-1 items-center gap-2">
+            {compact ? (
+              <span
+                title={label}
+                className={cx('h-1.5 flex-1 rounded-full', done ? 'bg-ok' : now ? (ship ? 'bg-accent' : 'bg-primary') : 'bg-muted')}
+              />
+            ) : (
+              <>
+                <span
+                  className={cx(
+                    'flex size-7 shrink-0 items-center justify-center rounded-full border text-xs font-bold',
+                    done ? 'border-ok bg-ok/20 text-ok' : now ? (ship ? 'border-accent bg-accent text-accent-foreground' : 'border-primary bg-primary text-primary-foreground') : 'border-border text-muted-foreground',
+                  )}
+                >
+                  {done ? '✓' : n}
+                </span>
+                <span className={cx('truncate text-xs', now ? 'font-semibold text-foreground' : done ? 'text-foreground/80' : 'text-muted-foreground')}>{label}</span>
+                {n < steps.length && <span className={cx('h-px min-w-3 flex-1', done ? 'bg-ok/60' : 'bg-border')} />}
+              </>
+            )}
+          </li>
+        )
+      })}
+    </ol>
+  )
+}

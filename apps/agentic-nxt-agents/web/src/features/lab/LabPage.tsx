@@ -1,65 +1,58 @@
-import { useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import { Badge, Btn, Card, Chips, Field, inputCls, Loading, PageHeader, Tabs } from '~/components/ui'
+import { getProduct } from '~/features/products/api'
+import type { Scenario } from '~/features/products/types'
+import { getQuestions } from '~/features/sync/api'
+import type { Question } from '~/features/sync/types'
 import { ago, cx, ms, pct, usd } from '~/lib/format'
-import type { Injury, JointLimitation, RunInput, SessionTime, SkillLevel, Weekday } from '~/lib/types'
+import { PRODUCTS, type AnamneseAnswers, type ProductId } from '~/lib/types'
 import { useApi } from '~/lib/use-api'
 import { generate, getCatalog, listHistory } from './api'
-import type { Preset, SourceOption, TargetOption } from './types'
 
-const skillLevels: { value: SkillLevel; label: string }[] = [
-  { value: 'beginner', label: 'beginner' },
-  { value: 'intermediate', label: 'intermediate' },
-  { value: 'advanced', label: 'advanced' },
-]
-const injuries: { value: Injury; label: string }[] = [
-  { value: 'none', label: 'none' },
-  { value: 'healed', label: 'healed' },
-  { value: 'active', label: 'active' },
-]
-const joints: { value: JointLimitation; label: string }[] = (['knee', 'ankle', 'shoulder', 'hip', 'spine', 'other'] as const).map((v) => ({ value: v, label: v }))
-const sessionTimes: { value: SessionTime; label: string }[] = (['under-30', '30-45', '45-60', 'over-60'] as const).map((v) => ({ value: v, label: v }))
-const days: { value: Weekday; label: string }[] = [
-  { value: 'mon', label: 'seg' },
-  { value: 'tue', label: 'ter' },
-  { value: 'wed', label: 'qua' },
-  { value: 'thu', label: 'qui' },
-  { value: 'fri', label: 'sex' },
-  { value: 'sat', label: 'sáb' },
-  { value: 'sun', label: 'dom' },
-]
-
-const initial: RunInput = {
-  anamnese: { skillLevel: 'advanced', injury: 'active', jointLimitation: ['shoulder'], sessionTime: 'over-60', weeklyDays: 4, availableDays: ['mon', 'tue', 'thu', 'fri'] },
-  semana: 1,
-  seed: 4242,
-  includeWarmup: true,
-  includeMobility: true,
-  mobilityMinutes: 15,
-}
-
+type Mode = 'single' | 'batch' | 'compare'
 const toggle = <T,>(xs: T[], x: T) => (xs.includes(x) ? xs.filter((y) => y !== x) : [...xs, x])
 
 export function LabPage() {
   const navigate = useNavigate()
+  const [params, setParams] = useSearchParams()
+  const productId = (params.get('product') as ProductId) ?? 'weight-training'
   const { data: cat } = useApi(getCatalog)
   const { data: hist } = useApi(listHistory)
-  const [targetId, setTargetId] = useState('treino-from-anamnese')
-  const [sourceKey, setSourceKey] = useState('w-014')
-  const [input, setInput] = useState<RunInput>(initial)
-  const [preset, setPreset] = useState<string>('avancado-ombro')
-  const [mode, setMode] = useState<'single' | 'batch'>('single')
-  const [batchWeeks, setBatchWeeks] = useState<number[]>([1, 2, 3, 4, 5, 6])
-  const [batchSeeds, setBatchSeeds] = useState('4242, 7, 99')
+  const { data: qs } = useApi(() => getQuestions(productId), [productId])
+  const { data: prod } = useApi(() => getProduct(productId), [productId])
+
+  const targets = (cat?.targets ?? []).filter((t) => t.product === productId)
+  const sources = (cat?.sources ?? []).filter((s) => !s.product || s.product === productId)
+  const [targetId, setTargetId] = useState('')
+  const [sourceKey, setSourceKey] = useState('main')
+  const [answers, setAnswers] = useState<AnamneseAnswers>({})
+  const [scenarioId, setScenarioId] = useState<string>('')
+  const [semana, setSemana] = useState(1)
+  const [seed, setSeed] = useState(4242)
+  const [flags, setFlags] = useState<Scenario['flags']>({})
+  const [mode, setMode] = useState<Mode>('single')
+  const [picked, setPicked] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
 
-  const target = cat?.targets.find((t) => t.id === targetId)
-  const source = cat?.sources.find((s) => (s.workId ?? 'main') === sourceKey)
-  const a = input.anamnese
-  const setA = (patch: Partial<RunInput['anamnese']>) => setInput((i) => ({ ...i, anamnese: { ...i.anamnese, ...patch } }))
-  const seeds = batchSeeds.split(/[,\s]+/).map(Number).filter((n) => Number.isFinite(n) && n > 0)
-  const total = mode === 'batch' ? batchWeeks.length * seeds.length : 1
-  const daysMismatch = a.availableDays.length < a.weeklyDays
+  // trocar de produto reseta alvo/origem e aplica o primeiro cenário
+  useEffect(() => {
+    setTargetId(targets[0]?.id ?? '')
+    setSourceKey(sources.find((s) => s.workId)?.workId ?? 'main')
+    const first = prod?.scenarios[0]
+    if (first) applyScenario(first)
+    setPicked(prod?.scenarios.map((s) => s.id) ?? [])
+  }, [productId, cat, prod])
+
+  const applyScenario = (s: Scenario) => {
+    setScenarioId(s.id)
+    setAnswers(s.answers)
+    setFlags(s.flags)
+  }
+
+  const target = targets.find((t) => t.id === targetId)
+  const source = sources.find((s) => (s.workId ?? 'main') === sourceKey)
+  const total = mode === 'single' ? 1 : picked.length * (mode === 'compare' ? 2 : 1)
 
   const request = useMemo(
     () =>
@@ -67,33 +60,42 @@ export function LabPage() {
         ? {
             target: { kind: target.kind, id: target.id },
             source: source.kind === 'main' ? { kind: 'main' as const } : { kind: 'worktree' as const, workId: source.workId },
-            input,
-            ...(mode === 'batch' ? { batch: { semanas: batchWeeks, seeds } } : {}),
+            input: { product: productId, anamnese: answers, semana, seed, includeWarmup: !!flags.includeWarmup, includeMobility: !!flags.includeMobility, mobilityMinutes: flags.mobilityMinutes ?? 10 },
+            ...(mode !== 'single' ? { batch: { scenarios: picked, semanas: [semana], compareWithMain: mode === 'compare' } } : {}),
           }
         : null,
-    [target, source, input, mode, batchWeeks, seeds.join()],
+    [target, source, productId, answers, semana, seed, flags, mode, picked],
   )
 
-  const applyPreset = (p: Preset) => {
-    setPreset(p.id)
-    setInput((i) => ({ ...i, ...p.input, anamnese: { ...i.anamnese, ...p.input.anamnese } }))
-  }
-
-  if (!cat) return <Loading />
-  const groups = [...new Set(cat.targets.map((t) => t.group))]
+  if (!cat || !qs || !prod) return <Loading />
+  const groups = [...new Set(targets.map((t) => t.group))]
+  const sections = [...new Set(qs.questions.map((q) => q.section))]
 
   return (
     <>
-      <PageHeader title="Lab" subtitle="Gerar treinos de um script determinístico ou workflow Mastra local, a partir da main ou do worktree de um trabalho." />
+      <PageHeader title="Testar" subtitle="Gerar treinos a partir de respostas da anamnese — no ar (main) ou na cópia de um trabalho — e comparar." />
+      <div className="mb-4 flex gap-2">
+        {(Object.keys(PRODUCTS) as ProductId[]).map((id) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => setParams({ product: id })}
+            className={cx('rounded-lg border px-4 py-2 text-sm', id === productId ? 'border-primary bg-primary/15 text-primary' : 'border-border text-muted-foreground hover:text-foreground')}
+          >
+            {PRODUCTS[id].icon} {PRODUCTS[id].name}
+          </button>
+        ))}
+      </div>
+
       <div className="grid grid-cols-[minmax(0,1fr)_380px] gap-5">
         <div className="space-y-5">
-          <Card title="Alvo e origem">
+          <Card title="O que rodar">
             <div className="grid grid-cols-2 gap-4">
-              <Field label="alvo" hint={target?.kind === 'mastra' ? 'Mastra local — nunca Postgres de prod' : 'determinístico: mesma seed → mesmo treino'}>
+              <Field label="gerador" hint={target?.kind === 'mastra' ? 'roda o fluxo inteiro, como o n8n chama (Mastra local, nunca banco de produção)' : 'só o script: mesma seed → mesmo treino'}>
                 <select value={targetId} onChange={(e) => setTargetId(e.target.value)} className={inputCls}>
                   {groups.map((g) => (
                     <optgroup key={g} label={g}>
-                      {cat.targets.filter((t) => t.group === g).map((t: TargetOption) => (
+                      {targets.filter((t) => t.group === g).map((t) => (
                         <option key={t.id} value={t.id}>
                           {t.label}
                         </option>
@@ -102,9 +104,9 @@ export function LabPage() {
                   ))}
                 </select>
               </Field>
-              <Field label="origem" hint={source?.branch ? <span className="font-mono">{source.branch}</span> : 'código da main dos três repos'}>
+              <Field label="versão" hint={source?.branch ? <span className="font-mono">{source.branch}</span> : 'o que os alunos recebem hoje'}>
                 <select value={sourceKey} onChange={(e) => setSourceKey(e.target.value)} className={inputCls}>
-                  {cat.sources.map((s: SourceOption) => (
+                  {sources.map((s) => (
                     <option key={s.workId ?? 'main'} value={s.workId ?? 'main'}>
                       {s.label}
                     </option>
@@ -114,106 +116,115 @@ export function LabPage() {
             </div>
           </Card>
 
-          <Card title="Anamnese de musculação" actions={<Badge>anamnese-core · student-anamnese.ts</Badge>}>
-            <div className="grid grid-cols-2 gap-x-6 gap-y-4">
-              <Field label="skillLevel">
-                <Chips value={a.skillLevel} options={skillLevels} onToggle={(v) => setA({ skillLevel: v })} />
-              </Field>
-              <Field label="injury">
-                <Chips value={a.injury} options={injuries} onToggle={(v) => setA({ injury: v, jointLimitation: v === 'none' ? [] : a.jointLimitation })} />
-              </Field>
-              <Field label="jointLimitation[]" hint={a.injury === 'none' ? 'só com injury ≠ none' : undefined}>
-                <div className={cx(a.injury === 'none' && 'pointer-events-none opacity-40')}>
-                  <Chips multi value={a.jointLimitation} options={joints} onToggle={(v) => setA({ jointLimitation: toggle(a.jointLimitation, v) })} />
+          <Card title={`Respostas da anamnese · ${PRODUCTS[productId].name}`} actions={<Badge>{qs.questions.length} perguntas — as mesmas do app</Badge>}>
+            <div className="space-y-4">
+              {sections.map((sec) => (
+                <div key={sec}>
+                  <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{sec}</div>
+                  <div className="grid grid-cols-2 gap-x-6 gap-y-3">
+                    {qs.questions
+                      .filter((q) => q.section === sec)
+                      .map((q) => (
+                        <QuestionInput key={q.key} q={q} value={answers[q.key]} onChange={(v) => setAnswers({ ...answers, [q.key]: v })} />
+                      ))}
+                  </div>
                 </div>
-              </Field>
-              <Field label="sessionTime">
-                <Chips value={a.sessionTime} options={sessionTimes} onToggle={(v) => setA({ sessionTime: v })} />
-              </Field>
-              <Field label="weeklyDays">
-                <Chips value={a.weeklyDays} options={[2, 3, 4, 5, 6].map((n) => ({ value: n, label: `${n}x` }))} onToggle={(v) => setA({ weeklyDays: v })} />
-              </Field>
-              <Field label="availableDays[]" hint={daysMismatch ? <span className="text-warn">menos dias disponíveis que weeklyDays</span> : undefined}>
-                <Chips multi value={a.availableDays} options={days} onToggle={(v) => setA({ availableDays: toggle(a.availableDays, v) })} />
-              </Field>
+              ))}
             </div>
           </Card>
 
-          <Card title="Semana, seed e add-ons">
+          <Card title="Semana, seed e opcionais">
             <div className="grid grid-cols-[auto_180px_minmax(0,1fr)] items-start gap-6">
-              <Field label="semana (mesociclo de 6)">
-                <Chips value={input.semana} options={[1, 2, 3, 4, 5, 6].map((n) => ({ value: n, label: `S${n}` }))} onToggle={(v) => setInput({ ...input, semana: v })} />
+              <Field label="semana do ciclo">
+                <Chips value={semana} options={[1, 2, 3, 4, 5, 6].map((n) => ({ value: n, label: `S${n}` }))} onToggle={setSemana} />
               </Field>
-              <Field label="seed">
+              <Field label="seed (sorteio)">
                 <div className="flex gap-1">
-                  <input type="number" value={input.seed} onChange={(e) => setInput({ ...input, seed: Number(e.target.value) })} className={cx(inputCls, 'font-mono')} />
-                  <Btn onClick={() => setInput({ ...input, seed: Math.floor(Math.random() * 99999) })} title="seed aleatória">
+                  <input type="number" value={seed} onChange={(e) => setSeed(Number(e.target.value))} className={cx(inputCls, 'font-mono')} />
+                  <Btn onClick={() => setSeed(Math.floor(Math.random() * 99999))} title="seed aleatória">
                     🎲
                   </Btn>
                 </div>
               </Field>
-              <div className={cx('space-y-2', !target?.addons && 'pointer-events-none opacity-40')}>
-                <span className="block text-xs font-medium text-muted-foreground">warmup / mobility {!target?.addons && '(alvo não suporta)'}</span>
-                <label className="flex items-center gap-2 text-sm">
-                  <input type="checkbox" checked={input.includeWarmup} onChange={(e) => setInput({ ...input, includeWarmup: e.target.checked })} className="accent-[var(--primary)]" />
-                  includeWarmup
-                </label>
-                <div className="flex items-center gap-3">
+              {target?.addons ? (
+                <div className="space-y-2">
                   <label className="flex items-center gap-2 text-sm">
-                    <input type="checkbox" checked={input.includeMobility} onChange={(e) => setInput({ ...input, includeMobility: e.target.checked })} className="accent-[var(--primary)]" />
-                    includeMobility
+                    <input type="checkbox" checked={!!flags.includeWarmup} onChange={(e) => setFlags({ ...flags, includeWarmup: e.target.checked })} className="accent-[var(--primary)]" />
+                    incluir aquecimento
                   </label>
-                  <div className={cx(!input.includeMobility && 'pointer-events-none opacity-40')}>
-                    <Chips value={input.mobilityMinutes} options={([5, 10, 15] as const).map((n) => ({ value: n, label: `${n} min` }))} onToggle={(v) => setInput({ ...input, mobilityMinutes: v })} />
+                  <div className="flex items-center gap-3">
+                    <label className="flex items-center gap-2 text-sm">
+                      <input type="checkbox" checked={!!flags.includeMobility} onChange={(e) => setFlags({ ...flags, includeMobility: e.target.checked })} className="accent-[var(--primary)]" />
+                      incluir mobilidade
+                    </label>
+                    <div className={cx(!flags.includeMobility && 'pointer-events-none opacity-40')}>
+                      <Chips value={flags.mobilityMinutes ?? 10} options={([5, 10, 15] as const).map((n) => ({ value: n, label: `${n} min` }))} onToggle={(v) => setFlags({ ...flags, mobilityMinutes: v })} />
+                    </div>
                   </div>
                 </div>
-              </div>
+              ) : (
+                <span className="text-xs text-muted-foreground">Este gerador não tem aquecimento/mobilidade opcionais.</span>
+              )}
             </div>
           </Card>
         </div>
 
         <div className="space-y-5">
-          <Card title="Presets">
+          <Card title="Cenários prontos" actions={<Link to={`/products/${productId}?tab=testar`} className="text-xs text-primary">ver resultados →</Link>}>
             <div className="flex flex-col gap-1.5">
-              {cat.presets.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => applyPreset(p)}
-                  className={cx('rounded-md border px-3 py-2 text-left text-sm', preset === p.id ? 'border-primary bg-primary/10 text-primary' : 'border-border hover:border-primary/40')}
-                >
-                  {p.label}
-                </button>
+              {prod.scenarios.map((s) => (
+                <div key={s.id} className="flex items-center gap-2">
+                  {mode !== 'single' && <input type="checkbox" checked={picked.includes(s.id)} onChange={() => setPicked(toggle(picked, s.id))} className="accent-[var(--primary)]" />}
+                  <button
+                    type="button"
+                    onClick={() => applyScenario(s)}
+                    className={cx('flex-1 rounded-md border px-3 py-2 text-left text-sm', scenarioId === s.id ? 'border-primary bg-primary/10 text-primary' : 'border-border hover:border-primary/40')}
+                  >
+                    {s.label}
+                  </button>
+                </div>
               ))}
-              <Btn size="sm" variant="ghost" className="mt-1 self-start">+ salvar atual como preset</Btn>
+              <Btn size="sm" variant="ghost" className="mt-1 self-start">+ salvar respostas atuais como cenário</Btn>
             </div>
           </Card>
-          <Card title="Gerar" actions={<Tabs value={mode} onChange={setMode} items={[{ value: 'single', label: 'um run' }, { value: 'batch', label: 'lote' }]} />}>
-            {mode === 'batch' && (
-              <div className="mb-3 space-y-3">
-                <Field label="semanas">
-                  <Chips multi value={batchWeeks} options={[1, 2, 3, 4, 5, 6].map((n) => ({ value: n, label: `S${n}` }))} onToggle={(v) => setBatchWeeks(toggle(batchWeeks, v).sort())} />
-                </Field>
-                <Field label="seeds (vírgula)">
-                  <input value={batchSeeds} onChange={(e) => setBatchSeeds(e.target.value)} className={cx(inputCls, 'font-mono')} />
-                </Field>
-              </div>
-            )}
-            <pre className="max-h-48 overflow-auto rounded-md bg-background p-2 font-mono text-[10px] leading-snug text-muted-foreground">{JSON.stringify(request, null, 1)}</pre>
+          <Card
+            title="Gerar"
+            actions={
+              <Tabs<Mode>
+                value={mode}
+                onChange={setMode}
+                items={[
+                  { value: 'single', label: 'um' },
+                  { value: 'batch', label: 'vários' },
+                  { value: 'compare', label: 'no ar × trabalho' },
+                ]}
+              />
+            }
+          >
+            <p className="mb-2 text-xs text-muted-foreground">
+              {mode === 'single' && 'Gera um treino com as respostas acima.'}
+              {mode === 'batch' && `Gera os ${picked.length} cenários marcados na versão escolhida.`}
+              {mode === 'compare' && `Gera os ${picked.length} cenários no ar e na versão escolhida, e diz o que melhorou ou piorou.`}
+            </p>
+            <details className="text-[10px]">
+              <summary className="cursor-pointer text-muted-foreground">ver pedido técnico</summary>
+              <pre className="mt-1 max-h-48 overflow-auto rounded-md bg-background p-2 font-mono leading-snug text-muted-foreground">{JSON.stringify(request, null, 1)}</pre>
+            </details>
             <Btn
               variant="primary"
               className="mt-3 w-full"
-              disabled={!request || busy || total === 0}
+              disabled={!request || busy || total === 0 || (mode === 'compare' && sourceKey === 'main')}
               onClick={async () => {
                 if (!request) return
                 setBusy(true)
                 const { runIds } = await generate(request)
                 setBusy(false)
-                navigate(`/runs/${runIds[0]}`)
+                navigate(mode === 'single' ? `/runs/${runIds[0]}` : `/products/${productId}?tab=testar`)
               }}
             >
-              {busy ? 'gerando…' : total > 1 ? `gerar ${total} runs` : 'gerar run'}
+              {busy ? 'gerando…' : total > 1 ? `gerar ${total} treinos` : 'gerar treino'}
             </Btn>
+            {mode === 'compare' && sourceKey === 'main' && <p className="mt-1 text-[11px] text-warn">escolha a versão de um trabalho para comparar com o que está no ar</p>}
           </Card>
         </div>
       </div>
@@ -226,9 +237,9 @@ export function LabPage() {
             <thead className="text-left text-[11px] uppercase tracking-wider text-muted-foreground">
               <tr className="border-b border-border">
                 <th className="px-4 py-2 font-medium">run</th>
-                <th className="px-2 py-2 font-medium">alvo</th>
-                <th className="px-2 py-2 font-medium">origem</th>
-                <th className="px-2 py-2 font-medium">input</th>
+                <th className="px-2 py-2 font-medium">gerador</th>
+                <th className="px-2 py-2 font-medium">versão</th>
+                <th className="px-2 py-2 font-medium">respostas</th>
                 <th className="px-2 py-2 font-medium">resultado</th>
                 <th className="px-2 py-2 text-right font-medium">duração / custo</th>
                 <th className="px-4 py-2 text-right font-medium">quando</th>
@@ -245,10 +256,10 @@ export function LabPage() {
                   <td className="px-2 py-2.5 text-xs">
                     <Badge tone={r.target.kind === 'mastra' ? 'accent' : 'info'}>{r.target.kind}</Badge> <span className="font-mono">{r.target.id}</span>
                   </td>
-                  <td className="px-2 py-2.5 text-xs">{r.source.kind === 'main' ? <Badge>main</Badge> : <Badge tone="warn">{r.source.workId}</Badge>}</td>
+                  <td className="px-2 py-2.5 text-xs">{r.source.kind === 'main' ? <Badge tone="ok">no ar</Badge> : <Badge tone="warn">{r.source.workId}</Badge>}</td>
                   <td className="px-2 py-2.5 text-xs text-muted-foreground">
-                    {r.input.anamnese.skillLevel} · {r.input.anamnese.weeklyDays}x · S{r.input.semana} · seed {r.seed}
-                    {r.input.includeWarmup && ' · +warmup'}
+                    {String(r.input.anamnese.skillLevel ?? '')} · {String(r.input.anamnese.weeklyDays ?? '')}x · S{r.input.semana} · seed {r.seed}
+                    {r.input.includeWarmup && ' · +aquecimento'}
                     {r.input.includeMobility && ` · +mob ${r.input.mobilityMinutes}`}
                   </td>
                   <td className="max-w-[320px] px-2 py-2.5 text-xs">
@@ -272,5 +283,19 @@ export function LabPage() {
         )}
       </Card>
     </>
+  )
+}
+
+function QuestionInput({ q, value, onChange }: { q: Question; value?: string | string[]; onChange: (v: string | string[]) => void }) {
+  return (
+    <Field label={q.title}>
+      {q.kind === 'date' ? (
+        <input type="date" value={typeof value === 'string' ? value : ''} onChange={(e) => onChange(e.target.value)} className={cx(inputCls, 'w-48')} />
+      ) : q.kind === 'multi' ? (
+        <Chips multi value={Array.isArray(value) ? value : []} options={q.options.map((o) => ({ value: o.value, label: o.label }))} onToggle={(v) => onChange(toggle(Array.isArray(value) ? value : [], v))} />
+      ) : (
+        <Chips value={typeof value === 'string' ? value : ''} options={q.options.map((o) => ({ value: o.value, label: o.label }))} onToggle={onChange} />
+      )}
+    </Field>
   )
 }

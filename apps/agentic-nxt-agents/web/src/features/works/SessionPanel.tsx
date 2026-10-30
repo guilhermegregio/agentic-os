@@ -57,7 +57,7 @@ export function SessionPanel({ work }: { work: WorkDetail }) {
     <section className="flex h-[calc(100vh-7.5rem)] flex-col rounded-lg border border-border bg-card">
       <header className="flex items-center justify-between border-b border-border px-4 py-2.5">
         <div>
-          <h2 className="text-sm font-semibold">Sessão do operador</h2>
+          <h2 className="text-sm font-semibold">Conversa com o assistente</h2>
           <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">
             {work.session.id} · {work.session.model} · cwd {work.worktrees[0]?.path ?? '—'}
           </div>

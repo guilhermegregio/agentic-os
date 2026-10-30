@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { Badge, Btn, Loading, Mono, Tabs } from '~/components/ui'
 import { FeedbackPanel } from '~/features/feedback/FeedbackPanel'
 import { ago, cx, ms, usd } from '~/lib/format'
-import type { Run } from '~/lib/types'
+import { PRODUCTS, type Run } from '~/lib/types'
 import { useApi } from '~/lib/use-api'
 import { getRun, listRuns } from './api'
 import { AppCards } from './AppCards'
@@ -49,22 +49,27 @@ export function RunPage() {
       <div className="mb-4 flex flex-wrap items-start justify-between gap-4">
         <div>
           <Link to="/lab" className="text-xs text-muted-foreground hover:text-foreground">
-            ← Lab
+            ← Testar
           </Link>
           <h1 className="mt-1 font-display text-2xl font-bold">
             <span className="mr-2 font-mono text-base text-muted-foreground">{run.id}</span>
             Semana {m.semana} · {m.fase}
           </h1>
           <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <Link to={`/products/${run.input.product}`}>
+              <Badge tone="info">
+                {PRODUCTS[run.input.product].icon} {PRODUCTS[run.input.product].name}
+              </Badge>
+            </Link>
             <Badge tone={run.target.kind === 'mastra' ? 'accent' : 'info'}>{run.target.kind}</Badge>
             <Mono>{run.target.id}</Mono>
             <span>·</span>
             {run.source.kind === 'worktree' ? (
               <Link to={`/works/${run.source.workId}`}>
-                <Badge tone="warn">worktree {run.source.workId}</Badge>
+                <Badge tone="warn">🔧 trabalho {run.source.workId}</Badge>
               </Link>
             ) : (
-              <Badge>main</Badge>
+              <Badge tone="ok">no ar (main)</Badge>
             )}
             <span>· {m.variacao} · {m.freq}x/sem · {m.tempo} min</span>
             <span>· seed <span className="font-mono text-foreground">{run.seed}</span></span>

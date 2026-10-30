@@ -1,18 +1,31 @@
 import type { Tone } from '~/components/ui'
-import type { WorkKind, WorkStatus } from './types'
+import type { ImpactPlace, WorkKind, WorkStatus } from './types'
 
+/** Status em linguagem simples (o id técnico fica no tooltip). */
 export const statusMeta: Record<WorkStatus, { label: string; tone: Tone; pulse?: boolean }> = {
-  working: { label: 'working', tone: 'info', pulse: true },
-  'waiting-human': { label: 'waiting-human', tone: 'warn', pulse: true },
-  idle: { label: 'idle', tone: 'muted' },
-  stale: { label: 'stale', tone: 'bad' },
-  'ready-to-validate': { label: 'ready-to-validate', tone: 'ok' },
+  working: { label: 'assistente trabalhando', tone: 'info', pulse: true },
+  'waiting-human': { label: 'esperando você', tone: 'warn', pulse: true },
+  idle: { label: 'pausado', tone: 'muted' },
+  stale: { label: 'parado há dias', tone: 'bad' },
+  'ready-to-validate': { label: 'pronto para você validar', tone: 'ok', pulse: true },
+  'ready-to-ship': { label: 'pronto p/ produção', tone: 'accent' },
+  published: { label: 'no ar', tone: 'ok' },
 }
 
 export const kindMeta: Record<WorkKind, { label: string; tone: Tone }> = {
-  'novo-agent': { label: 'novo-agent', tone: 'accent' },
-  'atualizar-agent': { label: 'atualizar-agent', tone: 'info' },
+  'novo-agent': { label: 'novo gerador', tone: 'accent' },
+  'atualizar-agent': { label: 'ajuste no gerador', tone: 'info' },
   anamnese: { label: 'anamnese', tone: 'warn' },
-  'skill→script': { label: 'skill→script', tone: 'ok' },
-  sync: { label: 'sync', tone: 'muted' },
+  'skill→script': { label: 'skill → script', tone: 'ok' },
+  sync: { label: 'conserto', tone: 'muted' },
+}
+
+export const placeLabel: Record<ImpactPlace, string> = {
+  anamnese: 'Anamnese',
+  preferencias: 'Preferências do plano',
+  resumo: 'Resumo do plano',
+  mastra: 'Mastra',
+  skill: 'Skill',
+  script: 'Script',
+  cards: 'Cards do app',
 }

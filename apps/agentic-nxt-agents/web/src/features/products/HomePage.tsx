@@ -1,0 +1,121 @@
+import { Link } from 'react-router'
+import { useAsk } from '~/components/Assistant'
+import { Badge, Btn, Card, Dot, PageHeader } from '~/components/ui'
+import { listShipQueue, listWorks } from '~/features/works/api'
+import { statusMeta } from '~/features/works/meta'
+import { ShipQueue } from '~/features/works/ShipQueue'
+import { WorkStepChip } from '~/features/works/WorkStepChip'
+import { ago, pct } from '~/lib/format'
+import { PRODUCTS } from '~/lib/types'
+import { useApi } from '~/lib/use-api'
+import { listProducts } from './api'
+
+export function HomePage() {
+  const { data: products } = useApi(listProducts)
+  const { data: works } = useApi(listWorks)
+  const { data: ship } = useApi(listShipQueue)
+  const ask = useAsk()
+  const needYou = (works ?? []).filter((w) => w.status === 'waiting-human' || w.status === 'ready-to-validate')
+
+  return (
+    <>
+      <PageHeader
+        title="Início"
+        subtitle="O que está no ar (main), o que está sendo mexido (worktrees) e o que precisa de você."
+        actions={
+          <Btn variant="primary" onClick={() => ask({})}>
+            💬 pedir ajuste
+          </Btn>
+        }
+      />
+      <div className="space-y-5">
+        <ShipQueue works={ship ?? []} />
+
+        {needYou.length > 0 && (
+          <Card title={`Precisa de você · ${needYou.length}`} pad={false}>
+            {needYou.map((w) => (
+              <Link key={w.id} to={`/works/${w.id}`} className="flex items-center gap-4 border-b border-border/60 px-4 py-3 last:border-0 hover:bg-muted/30">
+                <Dot tone={statusMeta[w.status].tone} pulse />
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-medium">
+                    <span className="mr-2 font-mono text-xs text-muted-foreground">{w.id}</span>
+                    {w.title}
+                  </div>
+                  <div className="truncate text-xs text-warn">{w.lastMessage}</div>
+                </div>
+                <Badge>
+                  {PRODUCTS[w.product].icon} {PRODUCTS[w.product].short}
+                </Badge>
+                <WorkStepChip step={w.step} />
+              </Link>
+            ))}
+          </Card>
+        )}
+
+        <div className="grid grid-cols-3 gap-4">
+          {(products ?? []).map((p) => {
+            const active = p.works.filter((w) => w.step < 7)
+            return (
+              <Link key={p.id} to={`/products/${p.id}`} className="group flex flex-col rounded-lg border border-border bg-card p-4 hover:border-primary/50">
+                <div className="flex items-center gap-3">
+                  <span className="flex size-10 items-center justify-center rounded-lg bg-muted text-xl">{p.icon}</span>
+                  <div>
+                    <div className="font-display text-lg font-bold group-hover:text-primary">{p.name}</div>
+                    <div className="text-[11px] text-muted-foreground">{p.generatorSummary}</div>
+                  </div>
+                </div>
+                <dl className="mt-4 space-y-2 text-xs">
+                  <div className="flex justify-between">
+                    <dt className="text-muted-foreground">No ar (main)</dt>
+                    <dd>atualizado {ago(p.publishedAt)}</dd>
+                  </div>
+                  <div className="flex justify-between">
+                    <dt className="text-muted-foreground">Perguntas da anamnese</dt>
+                    <dd>
+                      {p.health.broken ? <span className="text-bad">✕ {p.health.broken} de {p.health.questions} desencontradas</span> : <span className="text-ok">✓ {p.health.questions} pareadas</span>}
+                    </dd>
+                  </div>
+                  {p.health.notEditable > 0 && (
+                    <div className="flex justify-between">
+                      <dt className="text-muted-foreground">Não editáveis nas preferências</dt>
+                      <dd className="text-warn">{p.health.notEditable}</dd>
+                    </div>
+                  )}
+                  <div className="flex justify-between">
+                    <dt className="text-muted-foreground">Qualidade dos testes</dt>
+                    <dd className={p.qualityPassRate < 0.9 ? 'text-warn' : 'text-ok'}>{pct(p.qualityPassRate)}</dd>
+                  </div>
+                </dl>
+                <div className="mt-4 border-t border-border pt-3">
+                  <div className="mb-2 text-[11px] uppercase tracking-wider text-muted-foreground">Em andamento</div>
+                  {active.length ? (
+                    <ul className="space-y-2.5">
+                      {active.map((w) => (
+                        <li key={w.id} className="flex items-center justify-between gap-3 text-xs">
+                          <span className="min-w-0 truncate">
+                            <span className="mr-1 font-mono text-muted-foreground">{w.id}</span>
+                            {w.title}
+                          </span>
+                          <WorkStepChip step={w.step} className="w-32 shrink-0" />
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <div className="text-xs text-muted-foreground">nada sendo mexido</div>
+                  )}
+                </div>
+              </Link>
+            )
+          })}
+        </div>
+
+        <div className="flex items-center justify-between rounded-lg border border-dashed border-border px-4 py-3 text-xs text-muted-foreground">
+          <span>HYROX não aparece aqui: não tem gerador (a skill só formata treino do coach).</span>
+          <Link to="/sync" className="text-primary hover:underline">
+            checagens técnicas entre os repos →
+          </Link>
+        </div>
+      </div>
+    </>
+  )
+}

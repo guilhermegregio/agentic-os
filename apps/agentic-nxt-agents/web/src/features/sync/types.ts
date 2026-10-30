@@ -1,12 +1,45 @@
-export type SyncLayer = 'skill' | 'script' | 'agent' | 'workflow' | 'anamnese'
+import type { ProductId, Version } from '~/lib/types'
 
-export type CellState = 'ok' | 'drift' | 'missing' | 'n/a'
+// --- Perguntas da anamnese × lugares onde precisam estar pareadas -------------
 
-export type MatrixCell = { state: CellState; ref?: string; note?: string }
+/** Lugares onde uma pergunta da anamnese aparece (ou deveria aparecer). */
+export type Surface = 'anamnese' | 'resumo' | 'preferencias' | 'mastra' | 'gerador'
 
-export type ModalityRow = { id: string; label: string; cells: Record<SyncLayer, MatrixCell> }
+export type SurfaceState = 'ok' | 'diff' | 'missing' | 'free' | 'n/a'
 
-export type DriftCheckId = 'anamnese-vocab' | 'skill-bundle' | 'skill-vs-script' | 'output-schema' | 'verify-paths'
+export type QuestionOption = { value: string; label: string; description?: string; change?: 'added' | 'removed' }
+
+export type SurfaceCell = {
+  state: SurfaceState
+  /** Resumo em linguagem simples (o que a pessoa não técnica lê). */
+  text: string
+  /** Valores aceitos/mostrados naquele lugar, quando é uma lista. */
+  values?: string[]
+  /** Arquivo/símbolo onde isso vive (detalhe técnico). */
+  ref?: string
+}
+
+export type Question = {
+  key: string
+  section: string
+  title: string
+  kind: 'single' | 'multi' | 'number' | 'date' | 'boolean'
+  options: QuestionOption[]
+  surfaces: Record<Surface, SurfaceCell>
+  change?: 'added' | 'removed' | 'changed'
+}
+
+export type QuestionsReport = {
+  product: ProductId
+  version: Version
+  questions: Question[]
+  /** Versões disponíveis para comparar (main + trabalhos que mexem na anamnese). */
+  versions: { id: Version; label: string }[]
+}
+
+// --- Checagens técnicas (drift entre repos) -----------------------------------
+
+export type DriftCheckId = 'anamnese-vocab' | 'preferences-vocab' | 'skill-bundle' | 'skill-vs-script' | 'output-schema' | 'verify-paths'
 
 export type DriftCheck = {
   id: DriftCheckId
@@ -15,7 +48,8 @@ export type DriftCheck = {
   summary: string
   details: string[]
   checkedAt: string
+  product?: ProductId
   openWorkId?: string
 }
 
-export type SyncReport = { matrix: ModalityRow[]; checks: DriftCheck[]; generatedAt: string }
+export type SyncReport = { checks: DriftCheck[]; generatedAt: string }

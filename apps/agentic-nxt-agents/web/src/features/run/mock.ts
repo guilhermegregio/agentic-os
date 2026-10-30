@@ -10,13 +10,14 @@ import inter from './fixtures/intermediate-m-w1.json'
 import interMd from './fixtures/intermediate-m-w1.md?raw'
 import type { RunValidation } from './types'
 
-const input = (over: Partial<RunInput> & { level?: RunInput['anamnese']['skillLevel'] } = {}): RunInput => ({
+const input = (over: Partial<RunInput> & { level?: string } = {}): RunInput => ({
+  product: 'weight-training',
   anamnese: {
     skillLevel: over.level ?? 'advanced',
     injury: 'none',
     jointLimitation: [],
     sessionTime: 'over-60',
-    weeklyDays: 4,
+    weeklyDays: '4',
     availableDays: ['mon', 'tue', 'thu', 'fri'],
   },
   semana: 1,

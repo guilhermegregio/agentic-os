@@ -27,8 +27,12 @@ export type WeightTrainingAnamnese = {
   availableDays: Weekday[]
 }
 
+/** Respostas cruas da anamnese (`anamneses.answers`); o shape muda por produto. */
+export type AnamneseAnswers = Record<string, string | string[]>
+
 export type RunInput = {
-  anamnese: WeightTrainingAnamnese
+  product: ProductId
+  anamnese: AnamneseAnswers
   semana: number
   seed: number
   includeWarmup: boolean
@@ -84,3 +88,17 @@ export type RunSummary = Omit<Run, 'markdown' | 'json'> & {
   passRate?: number
   title: string
 }
+
+// ---------------------------------------------------------------------------
+// Produtos (modalidades). Cada um tem anamnese, gerador e fluxo próprios.
+
+export type ProductId = 'weight-training' | 'strength-runners' | 'running'
+
+export const PRODUCTS: Record<ProductId, { name: string; short: string; icon: string; appSlug: string }> = {
+  'weight-training': { name: 'Musculação', short: 'Musculação', icon: '🏋', appSlug: 'weight-training' },
+  'strength-runners': { name: 'Força para Corredores', short: 'Força p/ Corredores', icon: '🦵', appSlug: 'strength-runners' },
+  running: { name: 'Corrida', short: 'Corrida', icon: '🏃', appSlug: 'running' },
+}
+
+/** "No ar" = o que está na main dos repos; trabalho = worktree em andamento. */
+export type Version = 'main' | `w-${string}`

@@ -10,7 +10,7 @@ export { listRuns as listHistory } from '~/features/run/api'
 // No mock, qualquer geração "devolve" o run real mais parecido.
 export const generate = (req: GenerateRequest) =>
   post<GenerateResponse>('/api/lab/runs', req, () => {
-    const n = req.batch ? req.batch.semanas.length * req.batch.seeds.length : 1
+    const n = req.batch ? Math.max(1, req.batch.scenarios.length) * req.batch.semanas.length * (req.batch.compareWithMain ? 2 : 1) : 1
     const id = req.target.kind === 'mastra' ? 'run-0142' : req.input.anamnese.skillLevel === 'intermediate' ? 'run-0137' : 'run-0139'
     return { runIds: Array.from({ length: n }, () => id) }
   })

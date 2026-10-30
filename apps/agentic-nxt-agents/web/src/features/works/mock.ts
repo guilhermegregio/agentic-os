@@ -6,10 +6,25 @@ const wt = (repo: 'app' | 'mastra' | 'agents', branch: string) => {
   return `~/code/worktrees/${dir}-${branch.replaceAll('/', '-')}`
 }
 
+function stub(w: Omit<WorkDetail, 'worktrees' | 'tasks' | 'session' | 'ready' | 'runs'>): WorkDetail {
+  return { ...w, worktrees: [], tasks: [], session: { id: `sess_${w.id.slice(2)}`, model: 'claude-opus-5-5', state: w.status === 'working' ? 'streaming' : w.status === 'waiting-human' ? 'waiting' : 'idle', messages: [] }, ready: [], runs: [] }
+}
+
 export const details: WorkDetail[] = [
   {
     id: 'w-014',
     title: 'Avançado com lesão: limitação de ombro no aquecimento e na escolha de empurrar',
+    product: 'weight-training',
+    step: 4,
+    ask: 'Na semana 3 do avançado com lesão de ombro ainda aparece Desenvolvimento com Halteres. Tirar empurrar acima da cabeça quando o ombro dói, inclusive no aquecimento.',
+    impact: [
+      { place: 'anamnese', label: 'Pergunta “limitação articular” (sem mudança)', state: 'n/a' },
+      { place: 'skill', label: 'Skill avançado com lesão — regra de ombro', state: 'done' },
+      { place: 'script', label: 'Script avançado com lesão — filtro de empurrar', state: 'done' },
+      { place: 'script', label: 'Script de aquecimento — sem Arnold Press com ombro ativo', state: 'todo', note: 'achado na semana 4' },
+      { place: 'cards', label: 'Formato de saída (sem mudança)', state: 'n/a' },
+    ],
+    tests: { scenarios: 7, better: 2, worse: 1, same: 4 },
     kind: 'atualizar-agent',
     repos: ['agents', 'mastra'],
     status: 'working',
@@ -89,9 +104,12 @@ export const details: WorkDetail[] = [
     ],
     runs: ['run-0142', 'run-0139'],
   },
-  {
+  stub({
     id: 'w-013',
-    title: 'Anamnese: nova limitação “punho” (wrist) no app, zod do Mastra e skills',
+    title: 'Anamnese de musculação: nova limitação “punho”',
+    product: 'weight-training',
+    step: 3,
+    ask: 'Adicionar “punho” nas limitações articulares da musculação, para quem tem dor no punho não receber pegadas que forçam.',
     kind: 'anamnese',
     repos: ['app', 'mastra', 'agents'],
     status: 'waiting-human',
@@ -99,59 +117,136 @@ export const details: WorkDetail[] = [
     plan: { id: 'nxt-anamnese-wrist', vault: 'vault-nxt', tasksDone: 3, tasksTotal: 6 },
     updatedAt: minutesAgo(26),
     lastMessage: 'Preciso de decisão: “punho” bloqueia pegada pronada ou só reduz carga?',
-    worktrees: [],
-    tasks: [],
-    session: { id: 'sess_51c0', model: 'claude-opus-5-5', state: 'waiting', messages: [] },
-    ready: [],
-    runs: [],
-  },
-  {
+    impact: [
+      { place: 'anamnese', label: 'Nova opção “Punho” na anamnese', state: 'done' },
+      { place: 'preferencias', label: 'Preferências do plano (mesma lista)', state: 'done' },
+      { place: 'resumo', label: 'Resumo do plano (não mostra limitações)', state: 'n/a' },
+      { place: 'mastra', label: 'Validação do Mastra aceitar “wrist”', state: 'todo', note: 'sem isso a geração falha' },
+      { place: 'script', label: 'Scripts “com lesão” tratarem punho', state: 'todo' },
+      { place: 'skill', label: 'Skills “com lesão” com regras de punho', state: 'done' },
+    ],
+  }),
+  stub({
+    id: 'w-016',
+    title: 'Força p/ Corredores: preferências com as opções certas de objetivo e foco',
+    product: 'strength-runners',
+    step: 2,
+    ask: 'Na tela de preferências da Força para Corredores aparece “performance” e “athlete” em vez do texto. Corrigir e deixar o aluno alterar as perguntas que são só desse produto.',
+    kind: 'anamnese',
+    repos: ['app'],
+    status: 'waiting-human',
+    branch: 'fix/sr-preferences',
+    plan: { id: 'nxt-sr-preferences', vault: 'vault-nxt', tasksDone: 0, tasksTotal: 4 },
+    updatedAt: minutesAgo(8),
+    lastMessage: 'Plano pronto. Aprova? Proponho liberar só pliometria, LPO e equipamento nas preferências.',
+    impact: [
+      { place: 'preferencias', label: 'Objetivo e Foco com as listas de Força p/ Corredores', state: 'todo' },
+      { place: 'resumo', label: '“Foco” no resumo mostrar o texto, não o código', state: 'todo' },
+      { place: 'preferencias', label: 'Liberar pliometria, LPO e equipamento', state: 'todo', note: 'decisão sua' },
+      { place: 'mastra', label: 'Validação do Mastra (sem mudança)', state: 'n/a' },
+    ],
+  }),
+  stub({
     id: 'w-012',
-    title: 'skill→script: nxt-lift-mobility vira determinístico (nxt-lift-mobility-script)',
+    title: 'Mobilidade vira script (sem IA)',
+    product: 'weight-training',
+    step: 5,
+    ask: 'Trocar a skill de mobilidade por um script, igual fizemos com os níveis, mantendo o mesmo resultado.',
     kind: 'skill→script',
     repos: ['agents', 'mastra'],
     status: 'ready-to-validate',
     branch: 'feat/mobility-script',
     plan: { id: 'nxt-mobility-script', vault: 'vault-nxt', tasksDone: 6, tasksTotal: 7 },
     updatedAt: hoursAgo(3),
-    lastMessage: 'Pronto para validar: 6/6 semanas, verify 22/22, paridade 97% com a skill.',
-    worktrees: [],
-    tasks: [],
-    session: { id: 'sess_2e9d', model: 'claude-opus-5-5', state: 'idle', messages: [] },
-    ready: [],
-    runs: [],
-  },
-  {
+    lastMessage: 'Pronto para você validar: 6/6 semanas, verify 22/22, 97% igual à skill.',
+    impact: [
+      { place: 'script', label: 'Novo nxt-lift-mobility-script', state: 'done' },
+      { place: 'mastra', label: 'Workflow usa o script no passo de mobilidade', state: 'done' },
+      { place: 'cards', label: 'Formato de saída igual', state: 'done' },
+    ],
+    tests: { scenarios: 7, better: 1, worse: 0, same: 6 },
+  }),
+  stub({
+    id: 'w-010',
+    title: 'Corrida: opção de 120 min por sessão',
+    product: 'running',
+    step: 6,
+    ask: 'Quem treina para maratona precisa poder escolher 2 horas por sessão.',
+    kind: 'anamnese',
+    repos: ['app', 'mastra'],
+    status: 'ready-to-ship',
+    branch: 'feat/run-120min',
+    plan: { id: 'nxt-run-120min', vault: 'vault-nxt', tasksDone: 5, tasksTotal: 5 },
+    updatedAt: hoursAgo(6),
+    lastMessage: 'Validado por você. Falta mergear app e mastra e publicar.',
+    impact: [
+      { place: 'anamnese', label: 'Nova opção “120 min” na anamnese', state: 'done' },
+      { place: 'preferencias', label: 'Preferências do plano', state: 'done' },
+      { place: 'resumo', label: 'Resumo mostra “120 min”', state: 'done' },
+      { place: 'mastra', label: 'Validação aceita 120', state: 'done' },
+      { place: 'script', label: 'Script de corrida monta sessão longa', state: 'done' },
+    ],
+    tests: { scenarios: 3, better: 1, worse: 0, same: 2 },
+    ship: {
+      approvedAt: hoursAgo(6),
+      approvedBy: 'Guilherme',
+      merges: [
+        { repo: 'app', branch: 'feat/run-120min', commits: 3 },
+        { repo: 'mastra', branch: 'feat/run-120min', commits: 2 },
+      ],
+      deploySteps: ['Mergear mastra primeiro (validação aceita 120 antes do app oferecer)', 'Deploy do Mastra na VPS', 'Mergear e publicar o app'],
+    },
+  }),
+  stub({
     id: 'w-011',
-    title: 'Sync: verify.ts dos nxt-lift-*-script aponta para grade_runs.py inexistente',
+    title: 'Conserto: verificação automática dos scripts apontava para arquivo que não existe',
+    product: 'weight-training',
+    step: 6,
+    ask: 'O pnpm verify dos scripts de musculação está quebrado. Arrumar.',
     kind: 'sync',
     repos: ['mastra'],
-    status: 'idle',
+    status: 'ready-to-ship',
     branch: 'fix/verify-paths',
-    plan: { id: 'nxt-verify-paths', vault: 'vault-nxt', tasksDone: 0, tasksTotal: 2 },
+    plan: { id: 'nxt-verify-paths', vault: 'vault-nxt', tasksDone: 2, tasksTotal: 2 },
     updatedAt: hoursAgo(20),
-    worktrees: [],
-    tasks: [],
-    session: { id: 'sess_a01b', model: 'claude-opus-5-5', state: 'idle', messages: [] },
-    ready: [],
-    runs: [],
-  },
-  {
+    impact: [{ place: 'script', label: 'verify.ts dos 6 scripts', state: 'done' }],
+    ship: {
+      approvedAt: hoursAgo(19),
+      approvedBy: 'Guilherme',
+      merges: [{ repo: 'mastra', branch: 'fix/verify-paths', commits: 1 }],
+      deploySteps: ['Mergear no nxtapp-vps (não muda o treino; sem deploy necessário)'],
+    },
+  }),
+  stub({
     id: 'w-009',
-    title: 'Novo agent: strength-runners avançado (workflow generate-microcycle-strength-runners-pro)',
+    title: 'Força p/ Corredores: versão avançada (pro)',
+    product: 'strength-runners',
+    step: 3,
+    ask: 'Criar uma versão mais puxada para corredores avançados.',
     kind: 'novo-agent',
     repos: ['mastra', 'agents', 'app'],
     status: 'stale',
     branch: 'feat/strength-runners-pro',
     plan: { id: 'nxt-strength-runners-pro', vault: 'vault-nxt', tasksDone: 1, tasksTotal: 8 },
     updatedAt: daysAgo(9),
-    lastMessage: 'Worktree do mastra 41 commits atrás da main.',
-    worktrees: [],
-    tasks: [],
-    session: { id: 'sess_9c77', model: 'claude-opus-5-5', state: 'idle', messages: [] },
-    ready: [],
-    runs: [],
-  },
+    lastMessage: 'Parado há 9 dias; o worktree do mastra está 41 commits atrás da main.',
+    impact: [],
+  }),
+  stub({
+    id: 'w-008',
+    title: 'Aquecimento sem cardio para quem tem menos de 30 min',
+    product: 'weight-training',
+    step: 7,
+    ask: 'Quem tem menos de 30 minutos não deveria gastar 5 minutos de bike no aquecimento.',
+    kind: 'atualizar-agent',
+    repos: ['mastra'],
+    status: 'published',
+    branch: 'feat/warmup-under-30',
+    plan: { id: 'nxt-warmup-under-30', vault: 'vault-nxt', tasksDone: 4, tasksTotal: 4 },
+    updatedAt: daysAgo(2),
+    lastMessage: 'Na main desde 28/10.',
+    impact: [{ place: 'script', label: 'Script de aquecimento', state: 'done' }],
+  }),
 ]
 
 // Trabalhos sem detalhe escrito à mão ganham worktrees/tasks genéricos (só para o protótipo).
@@ -162,7 +257,7 @@ for (const d of details) {
     path: wt(repo, d.branch),
     branch: d.branch,
     base: `main@${['9a3f1c0', '1be77d4', 'c02e5a9'][i]}`,
-    ahead: d.status === 'stale' ? 1 : 2 + i,
+    ahead: d.status === 'published' ? 0 : d.status === 'stale' ? 1 : 2 + i,
     behind: d.status === 'stale' ? 41 : 0,
     dirty: 0,
     diff: { files: 3 - i, insertions: 60 - i * 20, deletions: 8, top: [] },
@@ -170,20 +265,23 @@ for (const d of details) {
   d.tasks = Array.from({ length: d.plan.tasksTotal }, (_, i) => ({
     id: `T0${i + 1}`,
     title: i === d.plan.tasksTotal - 1 ? 'Pronto para validar (humano)' : `Task ${i + 1} do plano ${d.plan.id}`,
-    status: i < d.plan.tasksDone ? 'done' : i === d.plan.tasksDone && d.status === 'working' ? 'doing' : 'todo',
+    status: i < d.plan.tasksDone ? 'done' : i === d.plan.tasksDone && d.status === 'working' ? 'doing' : 'todo' as const,
     gate: i === d.plan.tasksTotal - 1 ? 'human' : undefined,
   }))
-  if (d.lastMessage) d.session.messages = [{ id: 'm1', role: 'operator', at: d.updatedAt, text: d.lastMessage }]
+  d.session.messages = [
+    { id: 'm0', role: 'user', at: d.updatedAt, text: d.ask },
+    ...(d.lastMessage ? [{ id: 'm1', role: 'operator' as const, at: d.updatedAt, text: d.lastMessage }] : []),
+  ]
   d.ready = [
     { id: 'r1', label: 'Worktrees sem alterações pendentes', done: true },
-    { id: 'r2', label: 'Graders ≥ base', done: d.status === 'ready-to-validate' },
-    { id: 'r3', label: '`pnpm verify` verde', done: d.status === 'ready-to-validate' },
-    { id: 'r4', label: 'Drift checks verdes', done: d.status !== 'stale' },
+    { id: 'r2', label: 'Testes ≥ versão no ar', done: d.step >= 5 },
+    { id: 'r3', label: '`pnpm verify` verde', done: d.step >= 5 },
+    { id: 'r4', label: 'Perguntas pareadas em todos os lugares', done: d.impact.every((x) => x.state !== 'todo') },
     { id: 'r5', label: 'Nenhum comando de deploy executado', done: true },
   ]
 }
 
-export const works: Work[] = details.map(({ worktrees: _w, tasks: _t, session: _s, ready: _r, runs: _ru, ...w }) => w)
+export const works: Work[] = details.map(({ worktrees: _w, tasks: _t, session: _s, ready: _r, runs: _ru, impact: _i, tests: _te, ship: _sh, ...w }) => w)
 
 // Resposta "streaming" do operador no mock: chega em pedaços.
 export const streamReply = (prompt: string) =>

@@ -1,0 +1,734 @@
+{
+  "weight-training": {
+    "trainingGoal": [
+      {
+        "value": "hypertrophy",
+        "label": "Hipertrofia",
+        "description": "Aumento de volume e definição muscular"
+      },
+      {
+        "value": "max-strength",
+        "label": "Força máxima",
+        "description": "Levantar o máximo de peso possível"
+      },
+      {
+        "value": "conditioning",
+        "label": "Condicionamento geral",
+        "description": "Melhorar resistência e disposição"
+      },
+      {
+        "value": "body-comp",
+        "label": "Emagrecimento",
+        "description": "Reduzir gordura e melhorar composição"
+      },
+      {
+        "value": "rehab",
+        "label": "Reabilitação",
+        "description": "Recuperação e fortalecimento pós-lesão"
+      }
+    ],
+    "primaryFocus": [
+      {
+        "value": "bodybuilding",
+        "label": "Bodybuilding",
+        "description": "Hipertrofia e estética muscular"
+      },
+      {
+        "value": "powerlifting",
+        "label": "Powerlifting",
+        "description": "Força em agachamento, supino e terra"
+      },
+      {
+        "value": "functional",
+        "label": "Funcional",
+        "description": "Força aplicada ao dia a dia"
+      },
+      {
+        "value": "hybrid",
+        "label": "Híbrido",
+        "description": "Mix de força e hipertrofia"
+      }
+    ],
+    "skillLevel": [
+      {
+        "value": "beginner",
+        "label": "Iniciante",
+        "description": "Menos de 6 meses treinando"
+      },
+      {
+        "value": "intermediate",
+        "label": "Intermediário",
+        "description": "6 meses a 2 anos de experiência"
+      },
+      {
+        "value": "advanced",
+        "label": "Avançado",
+        "description": "Mais de 2 anos treinando"
+      }
+    ],
+    "strengthFrequency": [
+      {
+        "value": "regular",
+        "label": "Sim, de forma regular",
+        "description": "Toda semana, com consistência"
+      },
+      {
+        "value": "sporadic",
+        "label": "Sim, mas de forma esporádica",
+        "description": "De vez em quando, sem rotina fixa"
+      },
+      {
+        "value": "none",
+        "label": "Não faço treino de força",
+        "description": "Quero começar agora"
+      }
+    ],
+    "injury": [
+      {
+        "value": "active",
+        "label": "Sim, com dor atual",
+        "description": "Tenho lesão que ainda incomoda"
+      },
+      {
+        "value": "healed",
+        "label": "Sim, mas sem dor",
+        "description": "Já tive lesão, mas estou recuperado"
+      },
+      {
+        "value": "none",
+        "label": "Não tenho histórico",
+        "description": "Nunca tive lesões significativas"
+      }
+    ],
+    "jointLimitation": [
+      {
+        "value": "knee",
+        "label": "Joelho",
+        "description": "Dor ao flexionar"
+      },
+      {
+        "value": "hip",
+        "label": "Quadril",
+        "description": "Pouca mobilidade"
+      },
+      {
+        "value": "shoulder",
+        "label": "Ombro",
+        "description": "Dor acima de 90 graus"
+      },
+      {
+        "value": "ankle",
+        "label": "Tornozelo",
+        "description": "Rigidez na dorsiflexão"
+      },
+      {
+        "value": "spine",
+        "label": "Coluna",
+        "description": "Limitação de extensão ou flexão"
+      },
+      {
+        "value": "other",
+        "label": "Outra",
+        "description": "Outra limitação articular"
+      }
+    ],
+    "weeklyDays": [
+      {
+        "value": "2",
+        "label": "2 dias",
+        "description": "Ideal para manutenção"
+      },
+      {
+        "value": "3",
+        "label": "3 dias",
+        "description": "Equilíbrio entre treino e descanso"
+      },
+      {
+        "value": "4",
+        "label": "4 dias",
+        "description": "Recomendado para progressão"
+      },
+      {
+        "value": "5",
+        "label": "5 dias",
+        "description": "Para atletas dedicados"
+      },
+      {
+        "value": "6",
+        "label": "6 dias",
+        "description": "Treinamento intensivo"
+      }
+    ],
+    "availableDays": [
+      {
+        "value": "mon",
+        "label": "Seg"
+      },
+      {
+        "value": "tue",
+        "label": "Ter"
+      },
+      {
+        "value": "wed",
+        "label": "Qua"
+      },
+      {
+        "value": "thu",
+        "label": "Qui"
+      },
+      {
+        "value": "fri",
+        "label": "Sex"
+      },
+      {
+        "value": "sat",
+        "label": "Sáb"
+      },
+      {
+        "value": "sun",
+        "label": "Dom"
+      }
+    ],
+    "sessionTime": [
+      {
+        "value": "under-30",
+        "label": "Menos de 30 min"
+      },
+      {
+        "value": "30-45",
+        "label": "30 a 45 min"
+      },
+      {
+        "value": "45-60",
+        "label": "45 a 60 min"
+      },
+      {
+        "value": "over-60",
+        "label": "Mais de 60 min"
+      }
+    ]
+  },
+  "strength-runners": {
+    "trainingGoal": [
+      {
+        "value": "performance",
+        "label": "Melhorar desempenho esportivo",
+        "description": "Foco em performance e resultados"
+      },
+      {
+        "value": "injury-prevention",
+        "label": "Prevenir lesões",
+        "description": "Melhorar mobilidade e estabilidade"
+      },
+      {
+        "value": "strength-power",
+        "label": "Aumentar força e potência",
+        "description": "Ganho de força muscular"
+      },
+      {
+        "value": "endurance",
+        "label": "Melhorar resistência",
+        "description": "Capacidade física e cardiovascular"
+      }
+    ],
+    "primaryFocus": [
+      {
+        "value": "athlete",
+        "label": "Athlete Runner",
+        "description": "Performance de corrida pura"
+      },
+      {
+        "value": "fit",
+        "label": "Fit Runner",
+        "description": "Corrida com ênfase em fortalecimento"
+      },
+      {
+        "value": "hybrid",
+        "label": "Hybrid Runner",
+        "description": "Corrida com atenção estética"
+      }
+    ],
+    "motivation": [
+      {
+        "value": "records",
+        "label": "Superar marcas pessoais",
+        "description": "Bater meus próprios recordes"
+      },
+      {
+        "value": "aesthetics",
+        "label": "Estética corporal",
+        "description": "Melhorar composição física"
+      },
+      {
+        "value": "pain-relief",
+        "label": "Reduzir dores",
+        "description": "Eliminar desconfortos e limitações"
+      },
+      {
+        "value": "wellbeing",
+        "label": "Sentir-se bem",
+        "description": "Prazer durante os treinos"
+      }
+    ],
+    "skillLevel": [
+      {
+        "value": "beginner",
+        "label": "Iniciante",
+        "description": "Menos de 6 meses treinando"
+      },
+      {
+        "value": "intermediate",
+        "label": "Intermediário",
+        "description": "6 meses a 2 anos de experiência"
+      },
+      {
+        "value": "advanced",
+        "label": "Avançado",
+        "description": "Mais de 2 anos treinando"
+      }
+    ],
+    "strengthFrequency": [
+      {
+        "value": "regular",
+        "label": "Sim, de forma regular",
+        "description": "Toda semana, com consistência"
+      },
+      {
+        "value": "sporadic",
+        "label": "Sim, mas de forma esporádica",
+        "description": "De vez em quando, sem rotina fixa"
+      },
+      {
+        "value": "none",
+        "label": "Não faço treino de força",
+        "description": "Quero começar agora"
+      }
+    ],
+    "pliometryExperience": [
+      {
+        "value": "expert",
+        "label": "Domínio em pliometria",
+        "description": "Executo saltos e movimentos complexos com facilidade"
+      },
+      {
+        "value": "intermediate",
+        "label": "Boa coordenação",
+        "description": "Tenho prática limitada, mas aprendo rápido"
+      },
+      {
+        "value": "beginner",
+        "label": "Sem experiência",
+        "description": "Nunca fiz exercícios pliométricos"
+      }
+    ],
+    "lpoExperience": [
+      {
+        "value": "expert",
+        "label": "Domínio técnico",
+        "description": "Executo arranco e arremesso com segurança"
+      },
+      {
+        "value": "basic",
+        "label": "Conhecimento básico",
+        "description": "Preciso aprimorar a técnica"
+      },
+      {
+        "value": "none",
+        "label": "Sem experiência",
+        "description": "Nunca pratiquei LPO"
+      }
+    ],
+    "injury": [
+      {
+        "value": "active",
+        "label": "Sim, com dor atual",
+        "description": "Tenho lesão que ainda incomoda"
+      },
+      {
+        "value": "healed",
+        "label": "Sim, mas sem dor",
+        "description": "Já tive lesão, mas estou recuperado"
+      },
+      {
+        "value": "none",
+        "label": "Não tenho histórico",
+        "description": "Nunca tive lesões significativas"
+      }
+    ],
+    "jointLimitation": [
+      {
+        "value": "knee",
+        "label": "Joelho",
+        "description": "Dor ao flexionar"
+      },
+      {
+        "value": "hip",
+        "label": "Quadril",
+        "description": "Pouca mobilidade"
+      },
+      {
+        "value": "shoulder",
+        "label": "Ombro",
+        "description": "Dor acima de 90 graus"
+      },
+      {
+        "value": "ankle",
+        "label": "Tornozelo",
+        "description": "Rigidez na dorsiflexão"
+      },
+      {
+        "value": "spine",
+        "label": "Coluna",
+        "description": "Limitação de extensão ou flexão"
+      },
+      {
+        "value": "other",
+        "label": "Outra",
+        "description": "Outra limitação articular"
+      }
+    ],
+    "weekVolumeRun": [
+      {
+        "value": "under-20",
+        "label": "Menos de 20 km",
+        "description": "Volume leve"
+      },
+      {
+        "value": "20-40",
+        "label": "20 a 40 km",
+        "description": "Volume moderado"
+      },
+      {
+        "value": "40-60",
+        "label": "40 a 60 km",
+        "description": "Volume alto"
+      },
+      {
+        "value": "over-60",
+        "label": "Mais de 60 km",
+        "description": "Volume muito alto"
+      }
+    ],
+    "intensityRun": [
+      {
+        "value": "light",
+        "label": "Leve",
+        "description": "Ritmo confortável"
+      },
+      {
+        "value": "moderate",
+        "label": "Moderada",
+        "description": "Ritmo desafiador, mas controlado"
+      },
+      {
+        "value": "intense",
+        "label": "Intensa",
+        "description": "Treinos fortes com alta exigência"
+      },
+      {
+        "value": "varied",
+        "label": "Variada",
+        "description": "Alterno entre leve, moderado e intenso"
+      }
+    ],
+    "posturalControl": [
+      {
+        "value": "excellent",
+        "label": "Muito bom",
+        "description": "Boa estabilidade e alinhamento"
+      },
+      {
+        "value": "moderate",
+        "label": "Razoável",
+        "description": "Preciso melhorar em alguns aspectos"
+      },
+      {
+        "value": "poor",
+        "label": "Baixo",
+        "description": "Preciso trabalhar bastante"
+      }
+    ],
+    "jumpResponse": [
+      {
+        "value": "no-difficulty",
+        "label": "Sem dificuldade",
+        "description": "Executo saltos sem problemas"
+      },
+      {
+        "value": "some-difficulty",
+        "label": "Alguma dificuldade técnica",
+        "description": "Preciso melhorar a coordenação"
+      },
+      {
+        "value": "avoid",
+        "label": "Evita por dor ou insegurança",
+        "description": "Prefiro não fazer saltos"
+      }
+    ],
+    "equipment": [
+      {
+        "value": "full-gym",
+        "label": "Academia completa"
+      },
+      {
+        "value": "bodyweight",
+        "label": "Peso corporal"
+      },
+      {
+        "value": "dumbbells",
+        "label": "Halteres"
+      },
+      {
+        "value": "barbell",
+        "label": "Barra"
+      },
+      {
+        "value": "kettlebell",
+        "label": "Kettlebell"
+      },
+      {
+        "value": "bands",
+        "label": "Elásticos"
+      },
+      {
+        "value": "box",
+        "label": "Caixa/Step"
+      },
+      {
+        "value": "pullup-bar",
+        "label": "Barra fixa"
+      },
+      {
+        "value": "rower",
+        "label": "Remo"
+      },
+      {
+        "value": "skierg",
+        "label": "SkiErg"
+      }
+    ],
+    "weeklyDays": [
+      {
+        "value": "2",
+        "label": "2 dias",
+        "description": "Ideal para manutenção"
+      },
+      {
+        "value": "3",
+        "label": "3 dias",
+        "description": "Equilíbrio entre treino e descanso"
+      }
+    ],
+    "availableDays": [
+      {
+        "value": "mon",
+        "label": "Seg"
+      },
+      {
+        "value": "tue",
+        "label": "Ter"
+      },
+      {
+        "value": "wed",
+        "label": "Qua"
+      },
+      {
+        "value": "thu",
+        "label": "Qui"
+      },
+      {
+        "value": "fri",
+        "label": "Sex"
+      },
+      {
+        "value": "sat",
+        "label": "Sáb"
+      },
+      {
+        "value": "sun",
+        "label": "Dom"
+      }
+    ],
+    "sessionTime": [
+      {
+        "value": "under-30",
+        "label": "Menos de 30 min"
+      },
+      {
+        "value": "30-45",
+        "label": "30 a 45 min"
+      },
+      {
+        "value": "45-60",
+        "label": "45 a 60 min"
+      },
+      {
+        "value": "over-60",
+        "label": "Mais de 60 min"
+      }
+    ],
+    "planDuration": [
+      {
+        "value": "4",
+        "label": "4 semanas",
+        "description": "Ciclo curto para ajustes"
+      },
+      {
+        "value": "6",
+        "label": "6 semanas",
+        "description": "Ciclo rápido com resultados"
+      },
+      {
+        "value": "8",
+        "label": "8 semanas",
+        "description": "Duração equilibrada para a maioria"
+      },
+      {
+        "value": "12",
+        "label": "12 semanas",
+        "description": "Preparação completa e progressiva"
+      }
+    ],
+    "hasCompetition": [
+      {
+        "value": "yes",
+        "label": "Sim, tenho uma prova marcada",
+        "description": "O plano é montado regressivamente até a data"
+      },
+      {
+        "value": "no",
+        "label": "Não tenho prova marcada",
+        "description": "O ciclo segue a duração escolhida"
+      }
+    ]
+  },
+  "running": {
+    "objetivo": [
+      {
+        "value": "5k10k",
+        "label": "Melhorar meu tempo de 5k/10k",
+        "description": "Foco em velocidade"
+      },
+      {
+        "value": "meia",
+        "label": "Correr uma meia maratona",
+        "description": "21 km"
+      },
+      {
+        "value": "maratona",
+        "label": "Correr uma maratona",
+        "description": "42 km"
+      },
+      {
+        "value": "peso",
+        "label": "Perder peso correndo",
+        "description": "Sem intensidade alta"
+      },
+      {
+        "value": "zero",
+        "label": "Começar do zero",
+        "description": "Nunca corri ou estou voltando"
+      }
+    ],
+    "experiencia": [
+      {
+        "value": "nunca",
+        "label": "Nunca corri",
+        "description": "Ou parei há mais de 1 ano"
+      },
+      {
+        "value": "menos6",
+        "label": "Menos de 6 meses",
+        "description": "Comecei recentemente"
+      },
+      {
+        "value": "1a3",
+        "label": "1 a 3 anos",
+        "description": "Já tenho uma base"
+      },
+      {
+        "value": "mais3",
+        "label": "Mais de 3 anos",
+        "description": "Corro com regularidade"
+      }
+    ],
+    "modo": [
+      {
+        "value": "prova",
+        "label": "Tenho uma prova marcada",
+        "description": "Periodização regressiva com taper"
+      },
+      {
+        "value": "continuo",
+        "label": "Sem data de prova",
+        "description": "Evolução contínua"
+      }
+    ],
+    "limitante": [
+      {
+        "value": "VO2max",
+        "label": "Fico sem fôlego rápido",
+        "description": "Teto aeróbico (VO2max)"
+      },
+      {
+        "value": "LT2",
+        "label": "Seguro o ritmo forte por pouco tempo",
+        "description": "Limiar de lactato (LT2)"
+      },
+      {
+        "value": "Economia",
+        "label": "Me canso mais que os outros no mesmo ritmo",
+        "description": "Economia de corrida"
+      },
+      {
+        "value": "Muscular",
+        "label": "Minhas pernas travam antes do fôlego",
+        "description": "Resistência muscular"
+      }
+    ],
+    "frequencia": [
+      {
+        "value": "2",
+        "label": "2"
+      },
+      {
+        "value": "3",
+        "label": "3"
+      },
+      {
+        "value": "4",
+        "label": "4"
+      },
+      {
+        "value": "5",
+        "label": "5"
+      },
+      {
+        "value": "6",
+        "label": "6"
+      }
+    ],
+    "tempo": [
+      {
+        "value": "30",
+        "label": "30"
+      },
+      {
+        "value": "45",
+        "label": "45"
+      },
+      {
+        "value": "60",
+        "label": "60"
+      },
+      {
+        "value": "75",
+        "label": "75"
+      },
+      {
+        "value": "90",
+        "label": "90"
+      }
+    ]
+  }
+}

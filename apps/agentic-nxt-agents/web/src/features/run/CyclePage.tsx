@@ -3,7 +3,7 @@
 // validações do ciclo e a comparação no ar × trabalho do ciclo inteiro.
 import { Fragment, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
-import { useAsk } from '~/components/Assistant'
+import { AskBtn } from '~/components/Assistant'
 import { Badge, Btn, Card, Loading, Mono, Tabs, type Tone } from '~/components/ui'
 import { ago, cx, ms, pct, usd } from '~/lib/format'
 import { PRODUCTS } from '~/lib/types'
@@ -46,7 +46,6 @@ export function CyclePage() {
 function CycleView({ id }: { id: string }) {
   const { data: c, error, reload } = useApi(() => getCycle(id), [id])
   const [params, setParams] = useSearchParams()
-  const ask = useAsk()
   const semana = Number(params.get('semana') ?? 1)
   const compare = params.get('compare') === '1'
   const [day, setDay] = useState<number | null>(null)
@@ -106,9 +105,9 @@ function CycleView({ id }: { id: string }) {
               ]}
             />
           )}
-          <Btn variant="primary" onClick={() => ask({ product: c.product, about: `ciclo ${c.id}`, draft: `No ciclo ${c.id} (${c.title}), quero…` })}>
+          <AskBtn variant="primary" ctx={{ product: c.product, about: `ciclo ${c.id}`, draft: `No ciclo ${c.id} (${c.title}), quero…` }}>
             💬 pedir ajuste
-          </Btn>
+          </AskBtn>
         </div>
       </div>
 

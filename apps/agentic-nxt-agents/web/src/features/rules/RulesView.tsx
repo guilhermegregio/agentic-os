@@ -4,7 +4,7 @@
 import { Fragment, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { GuardBtn, useCan } from '~/components/access'
-import { useAsk } from '~/components/Assistant'
+import { AskBtn } from '~/components/Assistant'
 import { Badge, Btn, Card, Chips, Empty, inputCls, Loading, SealLegend, Tabs, type Tone } from '~/components/ui'
 import { cx } from '~/lib/format'
 import type { ProductId } from '~/lib/types'
@@ -71,10 +71,8 @@ function RuleAction({ children, onClick, open, compact, ...rest }: { children: R
   )
 }
 
-function useAskRule(product: ProductId, gen: string) {
-  const ask = useAsk()
-  return (about: string) => ask({ product, about: `${gen}: ${about}`, draft: `No gerador ${gen}, sobre “${about}”, quero…` })
-}
+/** Contexto do 💬 por item de regra (abre o pedido de ajuste já com o assunto). */
+const askRuleCtx = (product: ProductId, gen: string, about: string) => ({ product, about: `${gen}: ${about}`, draft: `No gerador ${gen}, sobre “${about}”, quero…` })
 
 /** Botão por regra divergente: abre um trabalho `regras` para alinhar as cópias com a referência. */
 function AlignBtn({ product, gen, about }: { product: ProductId; gen: string; about: string }) {
@@ -267,7 +265,6 @@ function ExercisesSection({ product, r, onlyDiff }: SectionProps) {
   const [group, setGroup] = useState('')
   const [types, setTypes] = useState<string[]>([])
   const [inj, setInj] = useState('')
-  const askRule = useAskRule(product, r.id)
   const groups = useMemo(() => [...new Set(r.exercises.map((e) => e.group ?? ''))], [r])
   const allTiers = useMemo(() => [...new Set(r.exercises.map((e) => e.tier))].sort(), [r])
   const allTypes = useMemo(() => [...new Set(r.exercises.map((e) => e.type).filter((t): t is string => !!t))].sort(), [r])
@@ -353,7 +350,7 @@ function ExercisesSection({ product, r, onlyDiff }: SectionProps) {
                     </td>
                   </tr>
                   {xs.map((e) => (
-                    <ExerciseRow key={e.id} e={e} r={r} product={product} regions={regions} onAsk={() => askRule(e.name)} />
+                    <ExerciseRow key={e.id} e={e} r={r} product={product} regions={regions} />
                   ))}
                 </Fragment>
               ))}
@@ -410,7 +407,7 @@ function InjuryLine({ e }: { e: RuleExercise }) {
   )
 }
 
-function ExerciseRow({ e, r, product, regions, onAsk }: { e: RuleExercise; r: GeneratorRules; product: ProductId; regions: string[]; onAsk: () => void }) {
+function ExerciseRow({ e, r, product, regions }: { e: RuleExercise; r: GeneratorRules; product: ProductId; regions: string[] }) {
   return (
     <tr className={cx('group border-b border-border/50 align-top last:border-0 hover:bg-muted/30', rowTone(e.seals))}>
       <td className="py-2 pr-2 pl-4">
@@ -435,9 +432,9 @@ function ExerciseRow({ e, r, product, regions, onAsk }: { e: RuleExercise; r: Ge
       })}
       <SealCells copies={r.copies} seals={e.seals} />
       <td className="px-1 py-2 text-right">
-        <Btn size="sm" variant="ghost" className="opacity-0 group-hover:opacity-100 focus:opacity-100" title="pedir ajuste neste exercício" onClick={onAsk}>
+        <AskBtn size="sm" variant="ghost" className="opacity-0 group-hover:opacity-100 focus:opacity-100" title="pedir ajuste neste exercício" ctx={askRuleCtx(product, r.id, e.name)}>
           💬
-        </Btn>
+        </AskBtn>
       </td>
     </tr>
   )

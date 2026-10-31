@@ -11,9 +11,10 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/*.test.ts"
+    "test": "tsx --test 'src/**/*.test.ts'"
   },
   "dependencies": {
+    "fast-xml-parser": "5.11.2",
     "tsx": "^4.21.0"
   },
   "devDependencies": {

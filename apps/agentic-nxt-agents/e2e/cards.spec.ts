@@ -1,7 +1,8 @@
 // Fidelidade dos cards (T07, passo 2): o card de um `parsed_data` fixo
 // (`web/src/features/run/fixtures/advanced-w1.json`, semeado pelo server do e2e) na tela
 // Run × o mesmo card na rota de preview isolada (a que o iframe do worktree do app usa),
-// e × a baseline aprovada em `e2e/baseline/`. Comparação com pixelmatch.
+// e × a baseline aprovada em `e2e/baseline/`. Comparação com pixelmatch. Desde a T08
+// (regras), também o card da tela Ciclo (ciclo de 1 semana com o mesmo run) × a baseline.
 //
 // O white-label não entra aqui: rodá-lo local exige Supabase + login + uma linha de
 // `microcycle` com esse `parsed_data` (escrita num banco), o que o e2e não faz.
@@ -12,6 +13,8 @@ import pixelmatch from 'pixelmatch'
 import { PNG } from 'pngjs'
 
 const RUN = 'run-e2e-fixed-advanced-w1'
+/** Ciclo de 1 semana com o mesmo run (semeado pelo server do e2e). */
+const CYCLE = 'cyc-e2e-fixed-advanced'
 /** Fração máxima de pixels diferentes (antialias de fonte entre execuções). */
 const TOLERANCE = Number(process.env.NXTAG_E2E_PIXEL_TOLERANCE ?? 0.002)
 const BASELINE = fileURLToPath(new URL('./baseline/card-advanced-w1-day1.png', import.meta.url))
@@ -93,6 +96,30 @@ test('card do parsed_data fixo: tela Run = preview isolado = baseline', async ({
   }
   const b = diff(inRun, readFileSync(BASELINE), info.outputPath('diff-run-x-baseline.png'))
   console.log(`pixelmatch run × baseline: ${b.pixels} px (${(b.ratio * 100).toFixed(3)}%, deslocamento ${b.shift.join(',')})`)
+  expect(b.ratio).toBeLessThanOrEqual(TOLERANCE)
+})
+
+test('card da tela Ciclo (mesmo run) = card do Run = baseline', async ({ page }, info) => {
+  await page.goto(`/runs/${RUN}`)
+  const runPhone = page.locator('.phone-frame:visible').first()
+  await expect(runPhone.getByText('Remada Curvada Barra').first()).toBeVisible()
+  await settle(page)
+  const inRun = await runPhone.locator('> div').screenshot()
+
+  await page.goto(`/cycles/${CYCLE}?semana=1`)
+  await expect(page.getByRole('heading', { level: 1 }).first()).toContainText(CYCLE)
+  const phone = page.locator('.phone-frame:visible').first()
+  await expect(phone.getByText('Remada Curvada Barra').first()).toBeVisible()
+  await settle(page)
+  const inCycle = await phone.locator('> div').screenshot()
+  writeFileSync(info.outputPath('card-ciclo.png'), inCycle)
+
+  const a = diff(inCycle, inRun, info.outputPath('diff-ciclo-x-run.png'))
+  console.log(`pixelmatch ciclo × run: ${a.pixels} px (${(a.ratio * 100).toFixed(3)}%, deslocamento ${a.shift.join(',')})`)
+  expect(a.ratio).toBeLessThanOrEqual(TOLERANCE)
+  expect(existsSync(BASELINE), 'baseline gravada pelo teste do Run').toBeTruthy()
+  const b = diff(inCycle, readFileSync(BASELINE), info.outputPath('diff-ciclo-x-baseline.png'))
+  console.log(`pixelmatch ciclo × baseline: ${b.pixels} px (${(b.ratio * 100).toFixed(3)}%, deslocamento ${b.shift.join(',')})`)
   expect(b.ratio).toBeLessThanOrEqual(TOLERANCE)
 })
 

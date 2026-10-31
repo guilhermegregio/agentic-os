@@ -18,13 +18,13 @@
 // Uso: `tsx e2e/server.ts` (o `playwright.config.ts` sobe isto e o Vite).
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { serve } from '@hono/node-server'
 import { Hono } from 'hono'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import type { SessionManager, ToolGuard, UiEvent, UiEventBody } from '@agentic-os/agent-runtime'
 import { procs } from '@agentic-os/devtools'
-import { REPO_NAMES, type RepoKey } from '@agentic-os/nxt-domain'
+import { ProductRulesSchema, REPO_NAMES, rulesFromScript, sourcePath, VIDEO_CATALOG, type RepoKey } from '@agentic-os/nxt-domain'
 import { createAccess } from '../server/access/access.js'
 import { discoverFeatures } from '../server/boot/app.js'
 import { configureLibs } from '../server/boot/boot.js'
@@ -179,6 +179,8 @@ function operate(worktrees: { repo: string; path: string }[]) {
 export const FIXED_RUN_ID = 'run-e2e-fixed-advanced-w1'
 /** Run cujo `json` não segue o formato dos cards. */
 export const BROKEN_RUN_ID = 'run-e2e-broken-format'
+/** Ciclo de 1 semana com o run fixo (cards da tela Ciclo × baseline). */
+export const FIXED_CYCLE_ID = 'cyc-e2e-fixed-advanced'
 const RUN_FIXTURES = new URL('../web/src/features/run/fixtures/', import.meta.url)
 
 function seedFixedRun(dataDir: string) {
@@ -204,6 +206,82 @@ function seedFixedRun(dataDir: string) {
   // saída que o app não entende: dia sem `exercises` e `sessionDay` como texto
   const broken = { ...run, id: BROKEN_RUN_ID, json: { metadata: (json as { metadata: unknown }).metadata, workouts: [{ name: 'DIA A - Segunda', sessionDay: 'um' }] } }
   writeFileSync(join(dataDir, 'runs', `${BROKEN_RUN_ID}.json`), JSON.stringify(broken, null, 2))
+  // ciclo de 1 semana com o mesmo run: os cards da tela Ciclo contra a mesma baseline
+  const cycle = {
+    id: FIXED_CYCLE_ID,
+    target: run.target,
+    source: run.source,
+    input: run.input,
+    seed: run.seed,
+    runs: { '1': FIXED_RUN_ID },
+    product: run.product,
+    generatorId: 'nxt-lift-avancado',
+    plan: [{ semana: 1, phaseId: 'acumulacao-base', fase: 'Acumulação Base', deload: false }],
+    title: 'Avançado · 4x · sem lesão (fixo do e2e)',
+    createdAt: run.createdAt,
+  }
+  mkdirSync(join(dataDir, 'cycles'), { recursive: true })
+  writeFileSync(join(dataDir, 'cycles', `${FIXED_CYCLE_ID}.json`), JSON.stringify(cycle, null, 2))
+}
+
+// --- divergência plantada nas "mains" do sandbox (regras) ---------------------------------
+
+/** Linha do script do avançado com as séries por tier da S4 (a fonte única fica com o original). */
+const ADV_S4 = '4: { S: 4, A: 5, B: 5 },'
+/** Nome da lista curada escrito diferente (minúsculas) num split da fonte única. */
+export const OUTSIDE_NAME = 'supino reto com barra'
+/** Exercício do catálogo do app sem vídeo (o catálogo real tem vídeo em todos). */
+export const NO_VIDEO_NAME = 'Swing com Kettlebell'
+const NO_VIDEO_ENTRY = `  },
+  {
+    "name_canonical": "${NO_VIDEO_NAME}",
+    "name_br": "${NO_VIDEO_NAME}",
+    "name_en": "kettlebell swing",
+    "name_slug": "swing-com-kettlebell",
+    "video_url": "",
+    "group": "POSTERIOR",
+    "equipment": "Kettlebell",
+    "base_cues": "e2e: sem vídeo",
+    "aliases": []
+  }
+];`
+
+/**
+ * Cenários "Selo de cópia divergente célula a célula", "Nome fora da lista curada" e
+ * "Exercício sem vídeo é avisado": cria a fonte única do avançado a partir do script do
+ * sandbox (com um nome fora da lista num split de 3×), baixa o script para 4 séries no
+ * tier B da S4 e põe no catálogo do app um exercício sem vídeo. Tudo commitado nas
+ * "mains" do sandbox (nunca nas reais). Idempotente.
+ */
+async function plantRules(sb: Sandbox) {
+  const source = join(sb.roots.agents, sourcePath('nxt-lift-avancado'))
+  const script = join(sb.roots.mastra, 'packages', 'nxt-lift-advanced-script', 'src', 'data', 'periodization.ts')
+  if (existsSync(source)) return { planted: false, source, script }
+  const rules = await rulesFromScript(sb.roots, 'nxt-lift-avancado')
+  const s4 = rules.periodization.find((w) => w.week === 4)
+  if (s4?.byTier.B?.sets !== '5') throw new Error(`e2e: o script do avançado não tem 5 séries no tier B da S4 (veio ${s4?.byTier.B?.sets}) — ajuste o plantRules()`)
+  const split = rules.splits.find((x) => x.freq === 3) ?? rules.splits[0]
+  if (!split?.days.length) throw new Error('e2e: o avançado não tem split para plantar o nome fora da lista')
+  if (!rules.exercises.some((e) => e.name === 'Supino Reto com Barra')) throw new Error('e2e: "Supino Reto com Barra" saiu da lista curada do avançado — ajuste o OUTSIDE_NAME')
+  split.days[0] = { ...split.days[0], exercises: [OUTSIDE_NAME, ...split.days[0].exercises] }
+  const out = { ...rules, origin: 'fonte-unica' as const }
+  const v = ProductRulesSchema.safeParse(out)
+  if (!v.success) throw new Error(`e2e: fonte única plantada inválida: ${JSON.stringify(v.error.issues.slice(0, 3))}`)
+  mkdirSync(dirname(source), { recursive: true })
+  writeFileSync(source, `${JSON.stringify(out, null, 2)}\n`)
+  git(sb.roots.agents, 'add', '-A')
+  git(sb.roots.agents, 'commit', '-qm', 'e2e: fonte única do avançado (plantada)')
+
+  const src = readFileSync(script, 'utf8')
+  if (!src.includes(ADV_S4)) throw new Error(`e2e: periodization.ts do avançado sem "${ADV_S4}" — ajuste o plantRules()`)
+  writeFileSync(script, src.replace(ADV_S4, '4: { S: 4, A: 5, B: 4 },'))
+  const catalog = join(sb.roots.mastra, VIDEO_CATALOG)
+  const cat = readFileSync(catalog, 'utf8')
+  const end = cat.indexOf('\n  }\n];')
+  if (end < 0 || cat.includes(`"${NO_VIDEO_NAME}"`)) throw new Error(`e2e: ${VIDEO_CATALOG} mudou de formato (ou já tem "${NO_VIDEO_NAME}") — ajuste o plantRules()`)
+  writeFileSync(catalog, `${cat.slice(0, end + 1)}${NO_VIDEO_ENTRY}${cat.slice(end + '\n  }\n];'.length)}`)
+  git(sb.roots.mastra, 'commit', '-qam', 'e2e: avançado com 4 séries no tier B da S4 e um exercício sem vídeo no catálogo (plantados)')
+  return { planted: true, source, script, catalog }
 }
 
 // --- receitas falsas do Publicar ---------------------------------------------------------
@@ -297,6 +375,7 @@ async function main() {
     if (plan) Object.assign(plan, { status: 'in-progress', tasks: [{ id: 'T01', title: 'ajustar o avançado com lesão', status: 'review' }] })
     return c.json({ committed: done, plan: plan ?? null })
   })
+  app.post('/api/__e2e/plant-rules', async (c) => c.json(await plantRules(sb)))
   app.get('/api/__e2e/mains', (c) => {
     const now = realMainsState()
     const changed = Object.keys(realBefore).filter((k) => realBefore[k] !== now[k])

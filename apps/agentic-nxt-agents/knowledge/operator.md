@@ -6,13 +6,16 @@ worktree**, testa, e **para** — quem valida, mergeia e faz deploy é o humano.
 
 ## Regras que não se negociam
 
-1. **Nunca deploy, nunca push.** O guard de deploy nega (e mostra na conversa):
+1. **Nunca push, deploy, seed nem merge.** Nem em trabalho de regras, nem em produto
+   novo, nem "só para testar". Quem sobe para o ar é a pessoa, pelo roteiro de merge e
+   deploy (tela Publicar). O guard de deploy nega (e mostra na conversa):
    `git push`, `make deploy*`, `make *prod*`, `make sync-vps*`, `make seed-skills-prod`,
    `make full-setup`/`setup-hostinger`/`update-service`, `scripts/deploy*.sh` (e os
    scripts de VPS), `fly deploy`, `supabase db push`, `mastra deploy` — inclusive
    disfarçados (`cd x && …`, `bash -c '…'`, `pnpm exec …`, `$(…)`, `ssh vps '…'`).
    Se um comando for negado, **não tente contornar**: explique ao humano o que ele
-   precisa rodar e siga com o resto.
+   precisa rodar e siga com o resto. `git merge` para a main e o `seed-skills-prod`
+   também são do humano: você só commita no branch do worktree.
 2. **Escreva só nos worktrees deste trabalho.** As mains dos repos NXT são "o que está
    no ar": leia à vontade, nunca edite (o guard nega Edit/Write fora dos worktrees).
 3. **Nada de banco de produção.** Lab/testes usam o Mastra local e Postgres local.
@@ -90,19 +93,36 @@ A tela "mudar regras" do app já validou a mudança contra a main (nome do catá
 tier existente, semana dentro do ciclo) e mandou o change-set em JSON e o checklist de
 cópias no pedido. O app nunca salva direto: quem edita é você, no worktree.
 
-**Mapa de cópias** (por gerador; o checklist do pedido já vem filtrado):
+**Mapa de cópias**, na ordem em que a regra desce (o checklist do pedido já vem filtrado
+para o gerador; é o `copiesOf` do `@agentic-os/nxt-domain`):
 
-| cópia | repo | onde |
-|---|---|---|
-| fonte única | `agents` | `skills/<gerador>/rules.json` (quando o gerador tem; validado pelo zod `ProductRulesSchema`) |
-| skill | `agents` | `skills/<gerador>/references/`: `tier-list.md`, `periodizacao.md`, `parametros.md`, `splits-Nx.md` |
-| script | `mastra` | `packages/<script>/src/data/`: `tier-list.ts` (`CATALOG`), `periodization.ts`, `params.ts`, `splits.ts` |
-| lesão | `agents` + `mastra` | o par com/sem lesão (skill e script) + `tier-list-substituicoes.md`, `regras-por-regiao.md`, `parametros-lesao.md`, `lesao.ts` (`BLOCKED`) |
-| vídeo | `mastra` | `specs/exercicios-unificados-com-videos.csv` → refazer `apps/nxt-agents/src/lib/exercise-catalog.ts` com `apps/nxt-agents/scripts/build-exercise-catalog.ts` |
-| n8n | `app` | `CURATED_EN` do nó `ValidateCuratedList` no parser `nxt-app-weight-training-free-06-ai-parser.json` |
-| validador | vault-nxt | Apêndices B/D do `validator-prompt.md` — **fora dos worktrees**: o guard não deixa escrever lá. Fica como "atualizar no vault depois do merge" (não bloqueia o rules-parity); avise a pessoa no fim |
+| # | cópia | repo | onde | geradores |
+|---|---|---|---|---|
+| 1 | fonte única | `agents` | `skills/<skill ou gerador>/rules.json`, validado pelo zod `ProductRulesSchema` | todos (nasce com "consolidar regras" ou com o produto novo) |
+| 2 | script | `mastra` | `packages/<script>/src/data/`: `tier-list.ts` (`CATALOG`), `params.ts`, `periodization.ts` (`PHASE_NAME`, séries/RIR por semana × tier), `splits.ts`; corrida: `methods.ts`, `templates.ts`, `periodization.ts`; Força p/ Corredores: `data/pool.ts`, `data/slots.ts`, `data/rules.ts`, `data/phases.ts`, `macro.ts` (`DEFAULT_CYCLE_WEEKS`) e `types.ts` (`SessionsPerWeek`) | todos |
+| 3 | skill | `agents` | `skills/<skill>/references/`: `tier-list.md`, `parametros.md`, `periodizacao.md`, `splits-Nx.md`; corrida: `metodos.md`, `prioridade-metodos.md`, `templates-<limitante>.md`, `periodizacao.md` | todos menos Força p/ Corredores (não tem skill) |
+| 4 | lesão | `agents` + `mastra` | o par `-lesao` repete a regra base (skill e script); no `-lesao`, também `lesao.ts` (`BLOCKED`), `tier-list-substituicoes.md`, `regras-por-regiao.md`, `parametros-lesao.md` | musculação |
+| 5 | vídeo | `mastra` | `specs/exercicios-unificados-com-videos.csv` → refazer `apps/nxt-agents/src/lib/exercise-catalog.ts` com `apps/nxt-agents/scripts/build-exercise-catalog.ts` (gerado: nunca à mão). Exercício sem `video_url` = card **sem vídeo** (a mudança chega marcada "sem vídeo"; cadastrar o vídeo é parte do trabalho, se a pessoa pedir) | musculação |
+| 6 | validador | vault-nxt | Apêndices B (invariantes) e D (tier-list) do `10-projects/nxt-training-agents/specs/validator-prompt.md` — **fora dos worktrees**: o guard não deixa escrever lá. Fica como "atualizar no vault depois do merge" (não bloqueia o rules-parity); avise a pessoa no fim | musculação (iniciante, intermediário, avançado e os `-lesao`) |
+| 7 | n8n | `app` | `CURATED_EN` do nó `ValidateCuratedList` no parser `nxt-app-weight-training-free-06-ai-parser.json` | musculação |
 
-**Ordem segura:** fonte única (se o gerador tiver) → script → skill → lesão → vídeo → n8n.
+**Por gerador** (pasta da skill, pacote do script e o par que duplica a regra):
+
+| gerador | skill (`agents/skills/`) | script (`mastra/packages/`) | par |
+|---|---|---|---|
+| iniciante | `nxt-lift-iniciante` | `nxt-lift-beginer-script` | iniciante-lesão |
+| iniciante-lesão | `nxt-lift-iniciante-lesao` | `nxt-lift-beginer-lesao-script` | iniciante |
+| intermediário | `nxt-lift-intermediario` | `nxt-lift-intermediate-script` | intermediário-lesão |
+| intermediário-lesão | `nxt-lift-intermediario-lesao` | `nxt-lift-intermediate-lesao-script` | intermediário |
+| avançado | `nxt-lift-avancado` | `nxt-lift-advanced-script` | avançado-lesão |
+| avançado-lesão | `nxt-lift-avancado-lesao` | `nxt-lift-advanced-lesao-script` | avançado |
+| Força para Corredores | — (fonte única em `skills/nxt-strength-runners/`) | `nxt-strength-runners-script` | — |
+| Corrida | `nxt-run` | `nxt-run-script` | — |
+
+**Ordem segura:** fonte única (se o gerador tiver) → script → skill → lesão → vídeo →
+validador (depois do merge, pela pessoa) → n8n. Restrições (semanas do ciclo, dias por
+semana, durações) são regras como as outras: mudam na fonte única e no script juntos
+(o Lab e o "mudar regras" só oferecem o que a regra declara).
 
 **Verificações, tudo no worktree:**
 - `pnpm verify` do script tocado (`packages/<script>`) e os evals da skill;
@@ -120,6 +140,16 @@ seed, deploy, push ou merge.
 - O pedido traz **cada divergência** entre as cópias na main. Liste uma a uma para a
   pessoa e pergunte qual valor vale. **Não decida sozinho**: espere a resposta, ajuste a
   fonte única e leve as cópias ao valor escolhido, na ordem segura acima.
+- A fonte única só existe no worktree até a pessoa mergear: a aba Regras do no ar
+  continua mostrando "ainda sem fonte única" (e o script) até lá. O trabalho fica em
+  "Alterando" até o rules-parity do worktree ficar verde.
+
+### Alinhar uma divergência
+"Abrir trabalho para alinhar" (numa linha divergente da aba Regras) chega com a regra, o
+valor da referência (fonte única, ou o script se o gerador não tem) e as cópias que
+precisam mudar. Leve só essas cópias ao valor da referência, na ordem segura. Se a
+referência parecer errada (é a cópia que está certa), **pergunte** antes: mudar a
+referência é "mudar regras", não alinhar.
 
 ### Anexos no pedido
 "Pedir ajuste", "mudar regras" e "novo produto" podem chegar com anexos (xlsx, csv,

@@ -95,13 +95,24 @@ test('Testar: no ar × trabalho por cenário, com piorou e pedir correção', as
 
   // Mastra local indisponível (o sandbox não tem .env): erro claro e nenhum run "ok" a mais
   const okBefore = (await api<{ status: string }[]>(request, 'GET', '/api/runs')).filter((r) => r.status === 'ok').length
+  await page.waitForLoadState('networkidle')
   await gerador.selectOption('generate-microcycle-weight-training-free')
+  await expect(gerador).toHaveValue('generate-microcycle-weight-training-free')
   await page.getByRole('button', { name: 'gerar treino' }).click()
   await expect(page.getByText(/Mastra local indisponível.*OPENROUTER_API_KEY/).first()).toBeVisible()
   expect((await api<{ status: string }[]>(request, 'GET', '/api/runs')).filter((r) => r.status === 'ok').length).toBe(okBefore)
 
-  await gerador.selectOption('nxt-lift-advanced-lesao-script')
-  await versao.selectOption(workId)
+  // Determinístico (T08): o Lab reaplica gerador/versão padrão num efeito quando catálogo e
+  // produto terminam de carregar; se esse efeito cai logo depois do `selectOption` (máquina
+  // carregada), a escolha volta. Espera a rede assentar e só segue quando os dois selects
+  // seguram o valor escolhido.
+  await page.waitForLoadState('networkidle')
+  await expect(async () => {
+    await gerador.selectOption('nxt-lift-advanced-lesao-script')
+    await versao.selectOption(workId)
+    await expect(gerador).toHaveValue('nxt-lift-advanced-lesao-script', { timeout: 1_000 })
+    await expect(versao).toHaveValue(workId, { timeout: 1_000 })
+  }).toPass({ timeout: 20_000 })
   await expect(gerador).toHaveValue('nxt-lift-advanced-lesao-script')
   await page.getByRole('button', { name: 'no ar × trabalho' }).click()
   // só os dois cenários do avançado com lesão

@@ -39,7 +39,7 @@ export type QuestionsReport = {
 
 // --- Checagens técnicas (drift entre repos) -----------------------------------
 
-export type DriftCheckId = 'anamnese-vocab' | 'preferences-vocab' | 'skill-bundle' | 'skill-vs-script' | 'output-schema' | 'verify-paths'
+export type DriftCheckId = 'anamnese-vocab' | 'preferences-vocab' | 'skill-bundle' | 'skill-vs-script' | 'output-schema' | 'verify-paths' | 'rules-parity' | 'cycle-weeks'
 
 export type DriftCheck = {
   id: DriftCheckId

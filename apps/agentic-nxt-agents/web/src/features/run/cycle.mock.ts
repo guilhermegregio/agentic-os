@@ -123,14 +123,14 @@ function mismatches(weeks: CycleWeek[], period: PeriodWeek[]): CycleMismatch[] {
     for (const d of DAYS)
       d.slots.forEach((s, i) => {
         if (s.tier === 'ISO') return
-        const ex = w.json.workouts.find((x) => x.sessionDay === d.sessionDay)?.exercises[i]
+        const ex = w.json!.workouts.find((x) => x.sessionDay === d.sessionDay)?.exercises[i]
         if (!ex) return
         for (const [field, key] of [['sets', 'sets'], ['reps', 'reps'], ['rer', 'rir']] as const) {
-          const want = p[key][s.tier as Tier]
+          const want = p.byTier[s.tier]?.[key] ?? '—'
           const k = `${w.semana}|${s.name}|${field}`
           if (!inRange(ex[field], want) && !seen.has(k)) {
             seen.add(k)
-            out.push({ semana: w.semana, exercise: s.name, field, got: ex[field], want })
+            out.push({ semana: w.semana, exercise: s.name, field: key, got: ex[field], want })
           }
         }
       })
@@ -138,12 +138,14 @@ function mismatches(weeks: CycleWeek[], period: PeriodWeek[]): CycleMismatch[] {
   return out
 }
 
-const period = rulesMock('weight-training', 'nxt-lift-iniciante').rules.periodization
+const rules = rulesMock('weight-training', 'nxt-lift-iniciante').generator
+const period = rules.periodization
+const phaseName = (id: string) => rules.phases.find((x) => x.id === id)?.name ?? id
 
 const buildWeeks = (p: Params, prefix: string, rate: (bad: number) => number): CycleWeek[] =>
   period.map((pw) => {
-    const json = weekJson(p, pw.week, pw.phase)
-    const w: CycleWeek = { semana: pw.week, fase: pw.phase, deload: !!pw.deload, runId: `${prefix}-s${pw.week}`, status: 'ok', passRate: 1, json }
+    const json = weekJson(p, pw.week, phaseName(pw.phaseId))
+    const w: CycleWeek = { semana: pw.week, phaseId: pw.phaseId, fase: phaseName(pw.phaseId), deload: pw.deload, runId: `${prefix}-s${pw.week}`, status: 'ok', passRate: 1, json }
     w.passRate = rate(mismatches([w], period).length)
     return w
   })
@@ -152,8 +154,8 @@ const mainWeeks = buildWeeks(SCRIPT, 'run-0150', (bad) => (bad ? Math.max(0.71, 
 const workWeeks = buildWeeks(WORK, 'run-0160', (bad) => (bad ? Math.max(0.71, 1 - bad * 0.04) : 1))
 const mainMis = mismatches(mainWeeks, period)
 
-const volume = (w: CycleWeek) => w.json.workouts.flatMap((d) => d.exercises).reduce((n, e) => n + (Number(e.sets) || 0) * (Number(e.reps) || 0), 0)
-const fieldLabel = { sets: 'séries', reps: 'reps', rer: 'RIR' } as const
+const volume = (w: CycleWeek) => w.json!.workouts.flatMap((d) => d.exercises).reduce((n, e) => n + (Number(e.sets) || 0) * (Number(e.reps) || 0), 0)
+const fieldLabel = { sets: 'séries', reps: 'reps', rir: 'RIR', rer: 'RIR' } as const
 const weeksOf = (f: CycleMismatch['field']) => [...new Set(mainMis.filter((m) => m.field === f).map((m) => m.semana))]
 const describe = (f: CycleMismatch['field']) =>
   [...new Set(mainMis.filter((m) => m.field === f).map((m) => `S${m.semana}: ${fieldLabel[f]} ${m.got} (pede ${m.want})`))].slice(0, 4).join(' · ')
@@ -162,7 +164,7 @@ const v5 = volume(mainWeeks[4])
 const v6 = volume(mainWeeks[5])
 
 const checks: CycleCheck[] = [
-  { text: 'RIR de cada semana confere com a periodização', passed: !weeksOf('rer').length, evidence: weeksOf('rer').length ? `${describe('rer')} — tier S` : '6/6 semanas', weeks: weeksOf('rer') },
+  { text: 'RIR de cada semana confere com a periodização', passed: !weeksOf('rir').length, evidence: weeksOf('rir').length ? `${describe('rir')} — tier S` : '6/6 semanas', weeks: weeksOf('rir') },
   { text: 'Reps de cada semana conferem com a periodização (piso → teto)', passed: !weeksOf('reps').length, evidence: weeksOf('reps').length ? describe('reps') : 'S1–S2 no piso · S5 no teto · S6 −20%', weeks: weeksOf('reps') },
   { text: 'Séries de cada semana conferem com a periodização', passed: !weeksOf('sets').length, evidence: weeksOf('sets').length ? `${describe('sets')} — tier B` : '6/6 semanas', weeks: weeksOf('sets') },
   { text: 'Deload (S6) reduz o volume', passed: v6 < v5, evidence: `séries × reps: S5 ${v5} → S6 ${v6} (${Math.round((v6 / v5 - 1) * 100)}%) · a skill fala em 50%`, weeks: [6] },
@@ -175,14 +177,14 @@ function compareRows(): CycleCompareRow[] {
   return mainWeeks.map((m, i) => {
     const w = workWeeks[i]
     const changes = new Set<string>()
-    m.json.workouts.forEach((d, di) =>
+    m.json!.workouts.forEach((d, di) =>
       d.exercises.forEach((e, ei) => {
-        const o = w.json.workouts[di].exercises[ei]
+        const o = w.json!.workouts[di].exercises[ei]
         const slot = DAYS[di].slots[ei]
         for (const f of ['sets', 'reps', 'rer'] as const) if (e[f] !== o[f]) changes.add(`tier ${slot.tier}: ${fieldLabel[f]} ${e[f]} → ${o[f]}`)
       }),
     )
-    const verdict = (w.passRate ?? 0) > (m.passRate ?? 0) ? 'melhorou' : (w.passRate ?? 0) < (m.passRate ?? 0) ? 'piorou' : 'igual'
+    const verdict: CycleCompareRow['verdict'] = (w.passRate ?? 0) > (m.passRate ?? 0) ? 'melhorou' : (w.passRate ?? 0) < (m.passRate ?? 0) ? 'piorou' : 'igual'
     return { semana: m.semana, main: { runId: m.runId, score: m.passRate }, work: { runId: w.runId, score: w.passRate }, verdict, changes: [...changes] }
   })
 }

@@ -273,8 +273,9 @@ function JobLine({ job }: { job: QualityJob }) {
 const VERIFY_ICON: Record<VerifyResult['status'], { icon: string; cls: string; text: string }> = {
   pass: { icon: '✓', cls: 'bg-ok/20 text-ok', text: 'text-muted-foreground' },
   fail: { icon: '✕', cls: 'bg-bad/20 text-bad', text: 'text-bad' },
-  error: { icon: '!', cls: 'bg-warn/20 text-warn', text: 'text-warn' },
-  never: { icon: '·', cls: 'bg-muted text-muted-foreground', text: 'text-muted-foreground' },
+  error: { icon: '⚠', cls: 'bg-warn/20 text-warn', text: 'text-warn' },
+  // nunca rodou = ausente: o mesmo — do resto do app
+  never: { icon: '—', cls: 'bg-muted text-muted-foreground', text: 'text-muted-foreground' },
   running: { icon: '⏳', cls: 'bg-muted text-muted-foreground', text: 'text-muted-foreground' },
 }
 

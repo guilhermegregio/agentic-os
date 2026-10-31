@@ -11,7 +11,8 @@ import { ago, cx, ms, pct, usd } from '~/lib/format'
 import { PRODUCTS, type AnamneseAnswers, type ProductId } from '~/lib/types'
 import { useApi } from '~/lib/use-api'
 import { generate, getCatalog, getCompare, getMastraStatus, listHistory, listPresets, savePreset } from './api'
-import { weeksCount, type CompareView, type Verdict } from './types'
+import type { CompareView, TargetOption, Verdict } from './types'
+import { costText, planWeeks } from './weeks'
 
 type Mode = 'single' | 'batch' | 'compare'
 const toggle = <T,>(xs: T[], x: T) => (xs.includes(x) ? xs.filter((y) => y !== x) : [...xs, x])
@@ -41,7 +42,8 @@ export function LabPage() {
   const [error, setError] = useState<string | null>(null)
   const [compareId, setCompareId] = useState<string | null>(null)
   const [cycle, setCycle] = useState(false)
-  const [raceDate, setRaceDate] = useState(() => new Date(Date.now() + 84 * 86_400_000).toISOString().slice(0, 10))
+  // Força p/ Corredores: data da prova opcional (mede o ciclo); a Corrida usa a `dataProva` da anamnese
+  const [raceDate, setRaceDate] = useState('')
 
   // trocar de produto reseta alvo/origem e aplica o primeiro cenário
   useEffect(() => {
@@ -61,17 +63,16 @@ export function LabPage() {
   const target = targets.find((t) => t.id === targetId)
   const source = sources.find((s) => (s.workId ?? 'main') === sourceKey)
   const { data: mastra } = useApi(() => (target?.kind === 'mastra' ? getMastraStatus(source?.workId) : Promise.resolve(null)), [target?.kind, source?.workId])
-  // semanas do ciclo: pelo gerador; na corrida, contando até a data da prova
-  const weeksN =
-    target?.weeks === 'race'
-      ? Math.min(24, Math.max(4, Math.ceil((new Date(raceDate).getTime() - Date.now()) / (7 * 86_400_000))))
-      : weeksCount(target?.weeks, answers.skillLevel === 'intermediate' ? 5 : 6)
-  const allWeeks = Array.from({ length: weeksN }, (_, i) => i + 1)
+  // semanas do ciclo pela regra do gerador (fixo, faixa, data da prova ou modo contínuo)
+  const plan = planWeeks(target, targets, answers, raceDate)
+  const weeksN = plan.n
+  const allWeeks = weeksN ? Array.from({ length: weeksN }, (_, i) => i + 1) : []
   const perWeek = mode === 'single' ? 1 : picked.length * (mode === 'compare' ? 2 : 1)
-  const total = perWeek * (cycle ? weeksN : 1)
-  const cost = target?.costPerWeekUsd ? total * target.costPerWeekUsd : null
+  const total = perWeek * (cycle ? (weeksN ?? 1) : 1)
+  const cost = costText(target?.cost, total)
+  const blocked = plan.error ?? (plan.needsDate ? 'informe a data da prova para o gerador contar as semanas' : null)
   useEffect(() => {
-    if (semana > weeksN) setSemana(1)
+    if (weeksN && semana > weeksN) setSemana(1)
   }, [weeksN])
 
   const request = useMemo(
@@ -84,10 +85,10 @@ export function LabPage() {
             ...(mode !== 'single' || cycle
               ? { batch: { scenarios: mode === 'single' ? [scenarioId] : picked, semanas: cycle ? allWeeks : [semana], compareWithMain: mode === 'compare', ...(cycle ? { cycle: true } : {}) } }
               : {}),
-            ...(target.weeks === 'race' ? { raceDate } : {}),
+            ...(plan.mode === 'range' && raceDate ? { raceDate } : {}),
           }
         : null,
-    [target, source, productId, answers, semana, seed, flags, mode, picked, cycle, weeksN, raceDate, scenarioId],
+    [target, source, productId, answers, semana, seed, flags, mode, picked, cycle, weeksN, raceDate, scenarioId, plan.mode],
   )
 
   if (!cat || !qs || !prod) return <Loading />
@@ -148,7 +149,7 @@ export function LabPage() {
                     {qs.questions
                       .filter((q) => q.section === sec)
                       .map((q) => (
-                        <QuestionInput key={q.key} q={q} value={answers[q.key]} onChange={(v) => setAnswers({ ...answers, [q.key]: v })} />
+                        <QuestionInput key={q.key} q={q} limits={target?.constraints} value={answers[q.key]} onChange={(v) => setAnswers({ ...answers, [q.key]: v })} />
                       ))}
                   </div>
                 </div>
@@ -156,28 +157,65 @@ export function LabPage() {
             </div>
           </Card>
 
-          <Card title="Semana, seed e opcionais" actions={<Badge>{target?.weeks === 'race' ? `${weeksN} semanas até a prova` : `ciclo de ${weeksN} semanas`}</Badge>}>
+          <Card
+            title="Semana, seed e opcionais"
+            actions={<span className={cx('rounded border px-1.5 py-0.5 text-[13px] font-medium', blocked ? 'border-warn/30 bg-warn/15 text-warn' : 'border-border bg-muted text-muted-foreground')}>{weeksN ? `ciclo de ${weeksN} semanas · ${plan.basis}` : plan.basis}</span>}
+          >
             <div className="mb-5 space-y-3 border-b border-border pb-4">
-              {target?.weeks === 'race' && (
-                <Field label="data da prova" hint={`as semanas contam para trás a partir da prova: hoje é a S1 de ${weeksN}`}>
-                  <input type="date" value={raceDate} onChange={(e) => setRaceDate(e.target.value)} className={cx(inputCls, 'w-48')} />
+              {target?.weeks === 'race' && plan.mode !== 'continuo' && (
+                <Field label="data da prova" hint={weeksN ? `as semanas contam para trás a partir da prova: hoje é a S1 de ${weeksN}` : 'modo prova: o gerador conta as semanas até a data'}>
+                  <input
+                    type="date"
+                    aria-label="data da prova"
+                    value={typeof answers.dataProva === 'string' ? answers.dataProva : ''}
+                    onChange={(e) => setAnswers({ ...answers, modo: 'prova', dataProva: e.target.value })}
+                    className={cx(inputCls, 'w-48')}
+                  />
                 </Field>
               )}
-              <Field label={cycle ? 'semanas do ciclo (todas serão geradas)' : 'semana do ciclo'}>
-                <div className={cx(cycle && 'pointer-events-none opacity-60')}>
-                  <Chips value={cycle ? allWeeks : semana} multi={cycle} options={allWeeks.map((n) => ({ value: n, label: `S${n}` }))} onToggle={setSemana} />
+              {plan.range && (
+                <div className="space-y-3">
+                  <Field label={`semanas do ciclo (a regra aceita de ${plan.range.min} a ${plan.range.max}; padrão ${plan.range.default})`} hint="escolher aqui grava a duração do ciclo na anamnese; com data da prova, vale a data">
+                    <Chips
+                      value={raceDate ? -1 : (weeksN ?? -1)}
+                      options={Array.from({ length: plan.range.max - plan.range.min + 1 }, (_, i) => plan.range!.min + i).map((n) => ({ value: n, label: `${n} sem` }))}
+                      onToggle={(n) => {
+                        setRaceDate('')
+                        setAnswers({ ...answers, planDuration: String(n) })
+                      }}
+                    />
+                  </Field>
+                  <Field label="data da prova (opcional)" hint={`conta do início do ciclo (${typeof answers.startDate === 'string' && answers.startDate ? answers.startDate : 'hoje'}) até a prova, dentro da faixa`}>
+                    <input type="date" aria-label="data da prova (opcional)" value={raceDate} onChange={(e) => setRaceDate(e.target.value)} className={cx(inputCls, 'w-48')} />
+                  </Field>
                 </div>
-              </Field>
+              )}
+              {weeksN ? (
+                <Field label={cycle ? 'semanas do ciclo (todas serão geradas)' : 'semana do ciclo'}>
+                  <div className={cx(cycle && 'pointer-events-none opacity-60')}>
+                    <Chips value={cycle ? allWeeks : semana} multi={cycle} options={allWeeks.map((n) => ({ value: n, label: `S${n}` }))} onToggle={setSemana} />
+                  </div>
+                </Field>
+              ) : (
+                plan.mode !== 'race' && (
+                  <Field label="semana do ciclo" hint={`${plan.basis}; semana além do ciclo é recusada com o motivo`}>
+                    <input type="number" min={1} aria-label="semana do ciclo" value={semana} onChange={(e) => setSemana(Math.max(1, Number(e.target.value) || 1))} className={cx(inputCls, 'w-24 font-mono')} />
+                  </Field>
+                )
+              )}
               <label className="flex items-start gap-2 text-[15px]">
                 <input type="checkbox" checked={cycle} onChange={(e) => setCycle(e.target.checked)} className="mt-1 accent-[var(--primary)]" />
                 <span>
-                  <b>ciclo completo (S1…S{weeksN}, mesma seed)</b>
+                  <b>ciclo completo (S1…S{weeksN ?? 'N'}, mesma seed)</b>
                   <span className="block text-[13px] text-muted-foreground">gera todas as semanas do mesmo aluno e abre a tela Ciclo: progressão, deload e validações do ciclo</span>
                 </span>
               </label>
-              {cycle && cost != null && (
+              <div className="text-[13px] text-muted-foreground">
+                restrições do gerador: dias por semana {target?.constraints?.daysPerWeek?.join(' ou ') ?? '—'} · duração {target?.constraints?.durations ? `${target.constraints.durations.join(', ')} min` : '—'}
+              </div>
+              {cycle && (
                 <div className="rounded-md border border-accent/30 bg-accent/10 px-3 py-2 text-[13px]">
-                  💲 custo estimado no Mastra: <b>{usd(cost)}</b> ({total} semana(s) × {usd(target?.costPerWeekUsd)}) · ~{Math.round((total * 48) / 60)} min
+                  <CostLine cost={cost} inline />
                 </div>
               )}
             </div>
@@ -280,7 +318,7 @@ export function LabPage() {
               cap={target?.kind === 'mastra' ? 'lab:mastra' : 'lab:script'}
               variant="primary"
               className="mt-3 w-full"
-              disabled={!request || busy || total === 0 || (mode === 'compare' && sourceKey === 'main')}
+              disabled={!request || busy || total === 0 || !!blocked || (mode === 'compare' && sourceKey === 'main')}
               onClick={async () => {
                 if (!request) return
                 setBusy(true)
@@ -300,9 +338,10 @@ export function LabPage() {
                 }
               }}
             >
-              {busy ? 'gerando…' : cycle && mode === 'single' ? `gerar ciclo (${weeksN} semanas)` : total > 1 ? `gerar ${total} treinos` : 'gerar treino'}
+              {busy ? 'gerando…' : cycle && mode === 'single' ? `gerar ciclo (${weeksN ?? 'N'} semanas)` : total > 1 ? `gerar ${total} treinos` : 'gerar treino'}
             </GuardBtn>
-            {cost != null && !cycle && <p className="mt-1 text-[13px] text-muted-foreground">custo estimado: {usd(cost)}</p>}
+            <CostLine cost={cost} />
+            {blocked && <p className="mt-1 text-[13px] text-warn">{blocked}</p>}
             {mode === 'compare' && sourceKey === 'main' && <p className="mt-1 text-[13px] text-warn">escolha a versão de um trabalho para comparar com o que está no ar</p>}
             {target?.kind === 'mastra' && mastra && !mastra.ok && (
               <div className="mt-2 rounded-md border border-bad/40 bg-bad/5 p-2 text-[13px] text-bad">
@@ -351,7 +390,7 @@ export function LabPage() {
                   </td>
                   <td className="px-2 py-2.5 text-[13px]">{r.source.kind === 'main' ? <Badge tone="ok">no ar</Badge> : <Badge tone="warn">{r.source.workId}</Badge>}</td>
                   <td className="px-2 py-2.5 text-[13px] text-muted-foreground">
-                    {String(r.input.anamnese.skillLevel ?? '')} · {String(r.input.anamnese.weeklyDays ?? '')}x · S{r.input.semana} · seed {r.seed}
+                    {String(r.input.anamnese.skillLevel ?? '—')} · {r.input.anamnese.weeklyDays ? `${String(r.input.anamnese.weeklyDays)}x` : '—'} · S{r.input.semana} · seed {r.seed}
                     {r.input.includeWarmup && ' · +aquecimento'}
                     {r.input.includeMobility && ` · +mob ${r.input.mobilityMinutes}`}
                   </td>
@@ -380,9 +419,26 @@ export function LabPage() {
   )
 }
 
-function QuestionInput({ q, value, onChange }: { q: Question; value?: string | string[]; onChange: (v: string | string[]) => void }) {
+/** Custo antes de confirmar (script 0, Mastra pela faixa do histórico, ou "sem histórico"). */
+function CostLine({ cost, inline }: { cost: { text: string; runs?: string }; inline?: boolean }) {
   return (
-    <Field label={q.title}>
+    <p className={cx('text-[13px]', inline ? '' : 'mt-1 text-muted-foreground')}>
+      💲 {cost.text}
+      {cost.runs && <span className="text-muted-foreground"> · {cost.runs}</span>}
+    </p>
+  )
+}
+
+/** Perguntas de dias por semana e de duração em minutos: só as opções que a regra do gerador aceita. */
+const DAYS_KEYS = ['weeklyDays', 'frequencia']
+const MINUTES_KEYS = ['tempoSessao']
+
+function QuestionInput({ q, value, onChange, limits }: { q: Question; value?: string | string[]; onChange: (v: string | string[]) => void; limits?: TargetOption['constraints'] }) {
+  const allowed = DAYS_KEYS.includes(q.key) ? limits?.daysPerWeek : MINUTES_KEYS.includes(q.key) ? limits?.durations : undefined
+  const options = allowed ? q.options.filter((o) => allowed.includes(Number(o.value))) : q.options
+  q = options === q.options ? q : { ...q, options }
+  return (
+    <Field label={q.title} hint={allowed ? `a regra do gerador aceita: ${allowed.join(', ')}` : undefined}>
       {q.kind === 'date' ? (
         <input type="date" value={typeof value === 'string' ? value : ''} onChange={(e) => onChange(e.target.value)} className={cx(inputCls, 'w-48')} />
       ) : q.kind === 'multi' ? (

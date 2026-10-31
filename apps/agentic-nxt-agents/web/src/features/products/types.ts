@@ -52,14 +52,20 @@ export type Verdict = 'melhorou' | 'piorou' | 'igual' | 'diferente' | 'pendente'
 export type TestSide = { runId: string; status: RunStatus; score: number | null; semana?: number }
 
 /** Linha da aba "Testar e comparar": todo cenário aparece, com ou sem run. */
+export type TestWeek = { semana: number; main?: TestSide; work?: TestSide & { workId: string }; verdict?: Verdict }
+
 export type TestRow = {
   scenario: Scenario
   main?: TestSide
   work?: TestSide & { workId: string }
   verdict?: Verdict
+  /** O mesmo lote em várias semanas (semanas escolhidas ou ciclo completo): um par por semana. */
+  weeks?: TestWeek[]
+  /** Ciclo completo do lado do trabalho (ou da main, sem trabalho). */
+  cycleId?: string
 }
 
-export type RunTestsResponse = { runIds: string[]; workId?: string; scripts: string[]; skipped: { scenario: string; reason: string }[]; errors?: string[] }
+export type RunTestsResponse = { runIds: string[]; workId?: string; scripts: string[]; skipped: { scenario: string; reason: string }[]; errors?: string[]; semanas?: number[]; cycleIds?: string[] }
 
 export type ProductSummary = {
   id: ProductId

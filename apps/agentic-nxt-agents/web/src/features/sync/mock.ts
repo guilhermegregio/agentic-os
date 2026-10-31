@@ -69,5 +69,31 @@ export const report: SyncReport = {
       checkedAt: minutesAgo(6),
       openWorkId: 'w-011',
     },
+    {
+      id: 'rules-parity',
+      title: 'Regras: cópias × fonte única (ou script)',
+      ok: false,
+      summary: '7 de 8 geradores com cópia divergente (721 regras)',
+      details: [
+        'Musculação — iniciante contra o script (sem fonte única): skill 69 ✓ · 12 ✕ · 0 —; lesão 69 ✓ · 12 ✕ · 0 —; vídeo 65 ✓ · 0 ✕ · 1 —; validador 63 ✓ · 0 ✕ · 3 —; n8n 2 ✓ · 0 ✕ · 64 —',
+        'Musculação — iniciante: fora da lista curada (20): Peck Deck (validador:tier-list), Rosca Direta com Halteres (skill:split 2x-v1), Agachamento Goblet (skill:split 2x-v1)…',
+        'Musculação — avançado: exercícios na skill e fora do script: Puxada Alta Pronada (carga max), Pull-Over no Cabo (barra reta)…',
+      ],
+      checkedAt: minutesAgo(6),
+    },
+    {
+      id: 'cycle-weeks',
+      title: 'Semanas do ciclo: regra × script × Mastra × n8n',
+      ok: false,
+      summary:
+        'O macrociclo do n8n tem de 8 a 12 semanas, o workflow do Mastra aceita no máximo 6 e, acima do limite, a semana não volta para a S1 (no intermediário, da S6 em diante cai sempre no deload).',
+      details: [
+        'semanas lado a lado — nível: regra · script (SEMANA_MAX) · Mastra (zod) · n8n (macrociclo) · acima do limite',
+        'iniciante: regra 6 · script 6 · Mastra 1–6 · n8n 8–12 · fica sempre na S6 (Deload Ativo, deload) — não volta para a S1',
+        'intermediário: regra 5 · script 5 · Mastra 1–6 · n8n 8–12 · fica sempre na S5 (Deload Estruturado, deload) — não volta para a S1',
+        'avançado: regra 6 · script 6 · Mastra 1–6 · n8n 8–12 · fica sempre na S6 (Deload, deload) — não volta para a S1',
+      ],
+      checkedAt: minutesAgo(6),
+    },
   ],
 }

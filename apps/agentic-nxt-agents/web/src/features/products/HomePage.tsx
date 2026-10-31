@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
 import { AskBtn } from '~/components/Assistant'
-import { Badge, Btn, Card, Dot, PageHeader } from '~/components/ui'
+import { Badge, Card, Dot, PageHeader } from '~/components/ui'
 import { listShipQueue, listWorks } from '~/features/works/api'
 import { statusMeta } from '~/features/works/meta'
 import { ShipQueue } from '~/features/works/ShipQueue'
@@ -28,14 +28,10 @@ export function HomePage() {
         title="Início"
         subtitle="O que está no ar (main), o que está sendo mexido (worktrees) e o que precisa de você."
         actions={
-          <>
-            <Link to="/products/new">
-              <Btn>📗 novo produto a partir de planilha</Btn>
-            </Link>
-            <AskBtn variant="primary" ctx={{}}>
-              💬 pedir ajuste
-            </AskBtn>
-          </>
+          // "novo produto" volta com a T07 (prompt e/ou anexos).
+          <AskBtn variant="primary" ctx={{}}>
+            💬 pedir ajuste
+          </AskBtn>
         }
       />
       <div className="space-y-5">

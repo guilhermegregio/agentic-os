@@ -38,7 +38,26 @@ export type RunInput = {
   includeWarmup: boolean
   includeMobility: boolean
   mobilityMinutes: 5 | 10 | 15
+  /** Início da S1 (AAAA-MM-DD) quando o ciclo é medido pela data da prova. */
+  today?: string
 }
+
+// --- Semanas do ciclo e custo (regras do gerador × Lab) ---------------------------
+
+/** Semanas do ciclo como a regra do gerador declara (`nxt-domain` `WeeksRule`). */
+export type WeeksRule =
+  | { kind: 'fixed'; n: number }
+  | { kind: 'range'; min: number; max: number; default: number; byRaceDate: boolean }
+  | { kind: 'race' }
+
+/** Semanas de um alvo do Lab: N fixo, `race` (pela data da prova) ou faixa (padrão sem prova). */
+export type WeeksSpec = number | 'race' | { min: number; max: number; default: number }
+
+/** Custo por semana gerada: zero no script; faixa dos runs reais no Mastra; `none` sem histórico. */
+export type TargetCost = { kind: 'zero' } | { kind: 'history'; min: number; median: number; max: number; runs: number } | { kind: 'none' }
+
+/** O que a regra do gerador aceita; campo ausente = a regra não declara. */
+export type TargetConstraints = { daysPerWeek?: number[]; durations?: number[] }
 
 /** Exercício como sai do `treino-parser.ts` do Mastra (`workout-plan-schema.ts`). */
 export type PlanExercise = {

@@ -1,51 +1,73 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { RoleBadge, useAccess } from '~/components/access'
 import { Badge, Btn } from '~/components/ui'
-import { ROLE_META } from '~/lib/access'
+import { CAP_LABEL, isCapability, isRole, ROLE_META } from '~/lib/access'
 import { cx } from '~/lib/format'
-import { login } from './api'
+import { login, redeemQr } from './api'
 import { SAMPLE_TOKENS, TAILNET_URL } from './mock'
-import type { LoginResult } from './types'
+import type { LoginFail, LoginResult } from './types'
 
-const errorTitle: Record<'invalido' | 'revogado' | 'expirado', string> = {
+const errorTitle: Record<LoginFail, string> = {
   invalido: 'Token inválido',
   revogado: 'Acesso revogado',
   expirado: 'Acesso vencido',
+  qr: 'Este QR não vale mais',
+}
+
+/** Motivo de ter caído aqui (401 no meio do uso) → o mesmo aviso de quem tenta entrar. */
+const kickedFail: Record<string, LoginFail> = { revoked: 'revogado', expired: 'expirado', invalid_token: 'invalido' }
+
+/** O que o acesso pode, para o "Bem-vindo": o resumo do papel, ou as capacidades do avulso. */
+function canText(r: Extract<LoginResult, { ok: true }>) {
+  const role = r.principal.role
+  if (isRole(role)) return ROLE_META[role].hint
+  return r.principal.caps.filter(isCapability).map((c) => CAP_LABEL[c]).join(', ')
 }
 
 /** Entrar: colar o token ou abrir pelo QR (celular na tailnet). Fora do Shell. */
 export function LoginPage() {
   const navigate = useNavigate()
-  const { setRole, mock } = useAccess()
+  const { signIn, mock, kicked } = useAccess()
   const [secret, setSecret] = useState('')
   const [busy, setBusy] = useState(false)
-  const [result, setResult] = useState<LoginResult | null>(null)
+  const [result, setResult] = useState<LoginResult | null>(() =>
+    kicked && kickedFail[kicked.code] ? { ok: false, reason: kickedFail[kicked.code], detail: kicked.error } : null,
+  )
   const [fromQr, setFromQr] = useState(false)
 
-  const enter = async (s: string) => {
+  const finish = (r: LoginResult) => {
+    setResult(r)
+    if (r.ok) {
+      signIn(r.token, r.principal)
+      setTimeout(() => navigate('/', { replace: true }), 900)
+    }
+  }
+
+  const run = async (fn: () => Promise<LoginResult>) => {
     setBusy(true)
     setResult(null)
     try {
-      const r = await login(s)
-      setResult(r)
-      if (r.ok) {
-        setRole(r.role)
-        setTimeout(() => navigate('/'), 700)
-      }
+      finish(await fn())
+    } catch (e) {
+      setResult({ ok: false, reason: 'invalido', detail: e instanceof Error ? e.message : String(e) })
     } finally {
       setBusy(false)
     }
   }
+  const enter = (s: string) => run(() => login(s))
 
-  // QR: o link traz o segredo no fragmento (`#t=…`, não vai para log de servidor)
+  // QR: o link traz no fragmento (`#qr=…`, que não vai ao servidor como URL) um código de
+  // uso único — nunca o token. Limpa a barra antes de trocar o código pelo token.
+  const once = useRef(false)
   useEffect(() => {
-    const t = new URLSearchParams(window.location.hash.slice(1)).get('t')
-    if (!t) return
+    if (once.current) return
+    once.current = true
+    const code = new URLSearchParams(window.location.hash.slice(1)).get('qr')
+    if (!code) return
+    window.history.replaceState(null, '', window.location.pathname)
     setFromQr(true)
-    setSecret(t)
-    window.history.replaceState(null, '', window.location.pathname + window.location.search)
-    void enter(t)
+    void run(() => redeemQr(code))
   }, [])
 
   return (
@@ -100,8 +122,9 @@ export function LoginPage() {
             )}
             {result?.ok && (
               <div role="status" className="mt-4 rounded-md border border-ok/40 bg-ok/10 px-3 py-2.5 text-[15px]">
-                <span className="font-semibold text-ok">✓ Bem-vindo, {result.name}.</span> Seu acesso: <RoleBadge role={result.role} />{' '}
-                <span className="text-muted-foreground">— {ROLE_META[result.role].hint}.</span>
+                <span className="font-semibold text-ok">✓ Bem-vindo, {result.principal.name}.</span> Seu acesso:{' '}
+                <RoleBadge role={isRole(result.principal.role) ? result.principal.role : null} caps={result.principal.caps.length} />{' '}
+                <span className="text-muted-foreground">— {canText(result)}.</span>
               </div>
             )}
 
@@ -149,8 +172,8 @@ export function LoginPage() {
               ))}
             </ol>
             <div className="mt-4 rounded-md border border-border bg-background/50 p-3 text-[13px] text-muted-foreground">
-              O QR abre <span className="break-all font-mono text-foreground">{TAILNET_URL}/entrar#t=…</span>. O token vai depois do <span className="font-mono">#</span> e não aparece em log de servidor. Quem tiver a foto do QR entra com o seu acesso: não mande por
-              WhatsApp.
+              O QR abre <span className="break-all font-mono text-foreground">{mock ? TAILNET_URL : window.location.origin}/entrar#qr=…</span>. Depois do <span className="font-mono">#</span> vai um código de uso único, nunca o token: ele não vai ao
+              servidor como URL, vale uma vez só e vence 10 minutos depois de criado. Não mande a foto do QR por WhatsApp.
             </div>
           </section>
         </div>

@@ -1,6 +1,10 @@
 import { CAPABILITIES, ROLE_CAPS, type Capability, type Role } from '~/lib/access'
 import type { AccessToken, AuditEntry, CreatedToken, LoginResult, NewToken } from './types'
 
+/** QR de uso único do mock (o real fica só na memória do server). */
+const QR_TTL_MS = 10 * 60_000
+const qrCodes = new Map<string, { secret: string; name: string; issuedAt: number; used: boolean }>()
+
 const min = (n: number) => new Date(Date.now() - n * 60_000).toISOString()
 const days = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString()
 
@@ -14,6 +18,7 @@ export const tokens: AccessToken[] = [
   { id: 'tk-04', name: 'Coach Ana', role: 'validador', caps: ROLE_CAPS.validador, createdAt: min(60 * 24 * 7), createdBy: 'Guilherme', expiresAt: days(23), lastUsedAt: min(60 * 20), lastFrom: { device: 'pixel-ana', ip: '100.88.51.7', kind: 'celular' }, prefix: 'nxtag_A2NA' },
   { id: 'tk-05', name: 'Diretoria', role: 'leitura', caps: ROLE_CAPS.leitura, createdAt: min(60 * 24 * 20), createdBy: 'Guilherme', lastUsedAt: min(60 * 24 * 5), lastFrom: { device: 'ipad-diretoria', ip: '100.88.60.3', kind: 'tablet' }, prefix: 'nxtag_D1RT' },
   { id: 'tk-06', name: 'Coach Beto (teste de corrida)', role: null, caps: ['ver', 'lab:script', 'feedback', 'trabalhos:criar'], createdAt: min(60 * 3), createdBy: 'Guilherme', expiresAt: days(7), prefix: 'nxtag_B3TO' },
+  { id: 'tk-08', name: 'Coach Léo (avaliação de agosto)', role: 'validador', caps: ROLE_CAPS.validador, createdAt: min(60 * 24 * 70), createdBy: 'Guilherme', expiresAt: days(-40), lastUsedAt: min(60 * 24 * 45), lastFrom: { device: 'iphone-leo', ip: '100.88.72.5', kind: 'celular' }, prefix: 'nxtag_L3OV' },
   { id: 'tk-07', name: 'Estagiário', role: 'validador', caps: ROLE_CAPS.validador, createdAt: min(60 * 24 * 40), createdBy: 'Guilherme', revokedAt: min(60 * 24 * 3), revokedBy: 'Guilherme', lastUsedAt: min(60 * 24 * 4), lastFrom: { device: 'moto-g-estag', ip: '100.88.70.11', kind: 'celular' }, prefix: 'nxtag_E5TG' },
 ]
 
@@ -49,7 +54,17 @@ export function createMock(input: NewToken): CreatedToken {
   }
   tokens.unshift(token)
   audit.unshift({ id: `a-${Date.now()}`, at: token.createdAt, who: 'Guilherme · notebook', role: 'admin', what: `criou o acesso “${token.name}”`, kind: 'acessos', target: token.id, from: { device: 'gregio-asus', ip: '100.88.12.4' } })
-  return { token, secret, url: `${TAILNET_URL}/entrar#t=${secret}` }
+  const code = Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => B32[b % B32.length]).join('')
+  qrCodes.set(code, { secret, name: token.name, issuedAt: Date.now(), used: false })
+  return { token, secret, url: `${TAILNET_URL}/entrar#qr=${code}`, qrExpiresAt: new Date(Date.now() + QR_TTL_MS).toISOString() }
+}
+
+/** Troca o código do QR pelo token, uma vez, até 10 min depois de criado. */
+export function redeemMock(code: string): { token: string; name: string } | null {
+  const q = qrCodes.get(code)
+  if (!q || q.used || Date.now() - q.issuedAt > QR_TTL_MS) return null
+  q.used = true
+  return { token: q.secret, name: q.name }
 }
 
 export function revokeMock(id: string): AccessToken {
@@ -68,6 +83,7 @@ export const SAMPLE_TOKENS: { label: string; value: string }[] = [
   { label: 'leitura', value: 'nxtag_D1RTLEITURAEXEMPLO0000000000' },
   { label: 'inválido', value: 'nxtag_XXXXNAOEXISTE' },
   { label: 'revogado', value: 'nxtag_E5TGREVOGADOEXEMPLO000000000' },
+  { label: 'vencido', value: 'nxtag_L3OVVENCIDOEXEMPLO0000000000' },
 ]
 
 export function loginMock(secret: string): LoginResult {
@@ -77,6 +93,8 @@ export function loginMock(secret: string): LoginResult {
     return { ok: false, reason: 'invalido', detail: 'Esse token não existe. Confira se copiou inteiro — ele começa com nxtag_ e tem 34 caracteres.' }
   if (t.revokedAt)
     return { ok: false, reason: 'revogado', detail: `Esse acesso (“${t.name}”) foi revogado por ${t.revokedBy} em ${new Date(t.revokedAt).toLocaleDateString('pt-BR')}. Peça um novo ao admin.` }
-  const role: Role = t.role ?? 'validador'
-  return { ok: true, role, name: t.name }
+  if (t.expiresAt && Date.parse(t.expiresAt) < Date.now())
+    return { ok: false, reason: 'expirado', detail: `Esse acesso (“${t.name}”) venceu em ${new Date(t.expiresAt).toLocaleDateString('pt-BR')}. Peça um novo ao admin.` }
+  const role: Role | null = t.role
+  return { ok: true, token: s, principal: { id: t.id, name: t.name, role, caps: t.caps, via: 'token', device: t.lastFrom?.device ?? null, ip: t.lastFrom?.ip ?? null } }
 }

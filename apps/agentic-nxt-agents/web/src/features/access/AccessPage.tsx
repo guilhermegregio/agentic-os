@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { NoAccess, RoleBadge, useCan } from '~/components/access'
 import { Badge, Btn, Card, Empty, Field, inputCls, Loading, PageHeader, Tabs, type Tone } from '~/components/ui'
-import { CAP_LABEL, CAPABILITIES, ROLE_CAPS, ROLE_META, ROLES, type Capability, type Role } from '~/lib/access'
+import { ADMIN_ONLY, CAP_LABEL, CAPABILITIES, ROLE_CAPS, ROLE_META, ROLES, type Capability, type Role } from '~/lib/access'
 import { ago, cx } from '~/lib/format'
 import { useApi } from '~/lib/use-api'
 import { createToken, listAudit, listTokens, revokeToken } from './api'
@@ -13,12 +13,21 @@ type Tab = 'tokens' | 'auditoria'
 
 export function AccessPage() {
   const can = useCan()
+  // sem a capacidade nem chama a API (que responderia 403): só a tela com o motivo
+  if (!can('acessos:gerenciar')) return <NoAccess cap="acessos:gerenciar" what="Acessos" />
+  return <AccessAdmin />
+}
+
+function Failed({ error }: { error: string }) {
+  return <div className="rounded-md border border-bad/40 bg-bad/10 px-3 py-2.5 text-[15px] text-bad">✕ {error}</div>
+}
+
+function AccessAdmin() {
   const [params, setParams] = useSearchParams()
   const tab = (params.get('tab') as Tab) ?? 'tokens'
   const tokens = useApi(listTokens)
   const audit = useApi(listAudit, [tab])
   const [creating, setCreating] = useState(false)
-  if (!can('acessos:gerenciar')) return <NoAccess cap="acessos:gerenciar" what="Acessos" />
   const active = (tokens.data ?? []).filter((t) => !t.revokedAt)
 
   return (
@@ -41,8 +50,8 @@ export function AccessPage() {
           { value: 'auditoria', label: 'Auditoria' },
         ]}
       />
-      {tab === 'tokens' && (tokens.data ? <TokenList tokens={tokens.data} onChange={tokens.reload} /> : <Loading />)}
-      {tab === 'auditoria' && (audit.data ? <AuditList entries={audit.data} /> : <Loading />)}
+      {tab === 'tokens' && (tokens.data ? <TokenList tokens={tokens.data} onChange={tokens.reload} /> : tokens.error ? <Failed error={tokens.error} /> : <Loading />)}
+      {tab === 'auditoria' && (audit.data ? <AuditList entries={audit.data} /> : audit.error ? <Failed error={audit.error} /> : <Loading />)}
       {creating && (
         <CreateDialog
           onClose={() => {
@@ -60,19 +69,25 @@ export function AccessPage() {
 
 const kindIcon = { celular: '📱', computador: '💻', tablet: '▭' } as const
 
+/** "há 3 d" (o contrato pede "revogado há …"). */
+const since = (iso: string) => `há ${ago(iso).replace(/ atrás$/, '')}`
+
 function expiresText(t: AccessToken) {
-  if (t.revokedAt) return `revogado ${ago(t.revokedAt)}`
+  if (t.revokedAt) return `revogado ${since(t.revokedAt)}`
   if (!t.expiresAt) return 'sem validade'
-  const d = Math.ceil((new Date(t.expiresAt).getTime() - Date.now()) / 86_400_000)
-  return `vence em ${d} dia(s)`
+  const ms = new Date(t.expiresAt).getTime() - Date.now()
+  if (ms <= 0) return `venceu ${since(t.expiresAt)}`
+  return `vence em ${Math.ceil(ms / 86_400_000)} dia(s)`
 }
+
+const isExpired = (t: AccessToken) => !!t.expiresAt && Date.parse(t.expiresAt) <= Date.now()
 
 function RoleCell({ t }: { t: AccessToken }) {
   return t.role ? (
     <RoleBadge role={t.role} />
   ) : (
     <span title={t.caps.map((c) => CAP_LABEL[c]).join(', ')}>
-      <Badge tone="warn">avulso · {t.caps.length} capacidades</Badge>
+      <RoleBadge role={null} caps={t.caps.length} />
     </span>
   )
 }
@@ -80,12 +95,16 @@ function RoleCell({ t }: { t: AccessToken }) {
 function TokenList({ tokens, onChange }: { tokens: AccessToken[]; onChange: () => void }) {
   const [confirm, setConfirm] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const revoke = async (id: string) => {
     setBusy(true)
+    setError(null)
     try {
       await revokeToken(id)
       setConfirm(null)
       onChange()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
     } finally {
       setBusy(false)
     }
@@ -93,6 +112,7 @@ function TokenList({ tokens, onChange }: { tokens: AccessToken[]; onChange: () =
   const confirmBox = (t: AccessToken) => (
     <div className="mt-2 rounded-md border border-bad/40 bg-bad/10 p-3 text-[15px]">
       <b className="text-bad">Revogar “{t.name}”?</b> Quem estiver usando este token sai na hora e não entra mais. Não dá para desfazer — se precisar, crie outro.
+      {error && <div className="mt-1 text-[13px] text-bad">✕ {error}</div>}
       <div className="mt-2 flex gap-2">
         <Btn size="sm" onClick={() => setConfirm(null)}>
           cancelar
@@ -144,7 +164,7 @@ function TokenList({ tokens, onChange }: { tokens: AccessToken[]; onChange: () =
                   <span className="text-muted-foreground">—</span>
                 )}
               </td>
-              <td className={cx('px-2 py-3 text-[13px]', t.revokedAt ? 'text-bad' : t.expiresAt ? 'text-warn' : 'text-muted-foreground')}>{expiresText(t)}</td>
+              <td className={cx('px-2 py-3 text-[13px]', t.revokedAt || isExpired(t) ? 'text-bad' : t.expiresAt ? 'text-warn' : 'text-muted-foreground')}>{expiresText(t)}</td>
               <td className="px-4 py-3 text-right">
                 {!t.revokedAt && confirm !== t.id && (
                   <Btn size="sm" variant="danger" onClick={() => setConfirm(t.id)}>
@@ -170,7 +190,7 @@ function TokenList({ tokens, onChange }: { tokens: AccessToken[]; onChange: () =
             </div>
             <div className="mt-1.5 text-[13px] text-muted-foreground">
               {t.lastFrom ? `${kindIcon[t.lastFrom.kind]} ${t.lastFrom.device} · ` : ''}
-              {t.lastUsedAt ? `usado ${ago(t.lastUsedAt)}` : 'nunca usado'} · <span className={t.revokedAt ? 'text-bad' : t.expiresAt ? 'text-warn' : undefined}>{expiresText(t)}</span>
+              {t.lastUsedAt ? `usado ${ago(t.lastUsedAt)}` : 'nunca usado'} · <span className={t.revokedAt || isExpired(t) ? 'text-bad' : t.expiresAt ? 'text-warn' : undefined}>{expiresText(t)}</span>
             </div>
             {!t.revokedAt && confirm !== t.id && (
               <Btn size="sm" variant="danger" className="mt-2" onClick={() => setConfirm(t.id)}>
@@ -195,9 +215,6 @@ const EXPIRY: { value: number | null; label: string }[] = [
   { value: 90, label: '90 dias' },
 ]
 
-/** Capacidades que só o papel admin tem (avulso não pode). */
-const ADMIN_ONLY: Capability[] = ['deploy', 'acessos:gerenciar']
-
 function CreateDialog({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState('')
   const [role, setRole] = useState<Role | null>('validador')
@@ -205,12 +222,16 @@ function CreateDialog({ onClose }: { onClose: () => void }) {
   const [expires, setExpires] = useState<number | null>(30)
   const [busy, setBusy] = useState(false)
   const [created, setCreated] = useState<CreatedToken | null>(null)
+  const [error, setError] = useState<string | null>(null)
   const shown = role ? ROLE_CAPS[role] : caps
 
   const submit = async () => {
     setBusy(true)
+    setError(null)
     try {
-      setCreated(await createToken({ name: name.trim(), role, caps, expiresInDays: expires }))
+      setCreated(await createToken({ name: name.trim(), role, caps: caps.filter((c) => !ADMIN_ONLY.includes(c)), expiresInDays: expires }))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
     } finally {
       setBusy(false)
     }
@@ -298,6 +319,7 @@ function CreateDialog({ onClose }: { onClose: () => void }) {
               </div>
             </div>
             <footer className="mt-auto flex items-center justify-end gap-2 border-t border-border p-4">
+              {error && <span className="mr-auto text-[13px] text-bad">✕ {error}</span>}
               <Btn onClick={onClose}>cancelar</Btn>
               <Btn variant="primary" disabled={!name.trim() || busy || (!role && caps.length < 2)} onClick={() => void submit()}>
                 {busy ? 'criando…' : 'criar acesso'}
@@ -332,7 +354,9 @@ function SecretView({ created, onClose }: { created: CreatedToken; onClose: () =
         <div className="grid items-start gap-5 md:grid-cols-[auto_minmax(0,1fr)]">
           <div className="flex flex-col items-center gap-1.5">
             <Qr value={created.url} />
-            <span className="text-[12px] text-muted-foreground">QR ilustrativo (protótipo)</span>
+            <span className="max-w-[184px] text-center text-[12px] text-muted-foreground">
+              uso único · vale até {new Date(created.qrExpiresAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} (10 min)
+            </span>
           </div>
           <div className="min-w-0 space-y-3">
             <div>
@@ -345,9 +369,10 @@ function SecretView({ created, onClose }: { created: CreatedToken; onClose: () =
               </Btn>
             </div>
             <div className="text-[13px] text-muted-foreground">
-              <b className="text-foreground">No celular:</b> com o Tailscale ligado, aponte a câmera para o QR e toque no link. Abre já com este acesso.
+              <b className="text-foreground">No celular:</b> com o Tailscale ligado, aponte a câmera para o QR e toque no link. Abre já com este acesso, uma vez só, nos
+              próximos 10 minutos. O token copiado continua valendo pela validade escolhida.
               <button type="button" onClick={() => copy('link', created.url)} className="mt-1 block text-primary hover:underline">
-                {copied === 'link' ? '✓ link copiado' : 'ou copiar o link de entrada'}
+                {copied === 'link' ? '✓ link copiado' : 'ou copiar o link de entrada (uso único)'}
               </button>
             </div>
           </div>
@@ -372,13 +397,16 @@ const kindMeta: Record<AuditEntry['kind'], { label: string; tone: Tone }> = {
   publicar: { label: 'publicou', tone: 'accent' },
   acessos: { label: 'acessos', tone: 'warn' },
   negado: { label: 'negado', tone: 'bad' },
+  outro: { label: 'escrita', tone: 'muted' },
 }
+
+const matches = (e: AuditEntry, f: Filter) => f === 'todos' || e.kind === f || (f === 'publicar' && !!e.publish)
 
 type Filter = 'todos' | 'negado' | 'publicar' | 'acessos'
 
 function AuditList({ entries }: { entries: AuditEntry[] }) {
   const [filter, setFilter] = useState<Filter>('todos')
-  const rows = filter === 'todos' ? entries : entries.filter((e) => e.kind === filter)
+  const rows = entries.filter((e) => matches(e, filter))
   return (
     <Card
       pad={false}

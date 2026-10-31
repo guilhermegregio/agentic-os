@@ -1,15 +1,22 @@
-// Sessão de acesso + travas de UI. No mock o papel vem do seletor (`nxtag:role` na aba,
-// `?role=` na URL); fora do mock tudo liberado (o real ainda não tem token).
-import { createContext, useContext, useState, type ComponentProps, type ReactNode } from 'react'
-import { Link } from 'react-router'
-import { CAP_LABEL, denyText, isRole, ROLE_CAPS, ROLE_META, ROLES, type Capability, type Role } from '~/lib/access'
+// Sessão de acesso + travas de UI.
+// - Real: `GET /api/access/me` com o token do aparelho (ou nenhum: loopback). 401 →
+//   Entrar (também quando o token é revogado no meio do uso: qualquer 401 depois).
+//   Servidor sem `/api/access/*` (o do e2e, montado à mão) → loopback = operador.
+// - Mock: o papel vem do seletor (`nxtag:role` na aba, `?role=` na URL).
+import { createContext, useContext, useEffect, useState, type ComponentProps, type ReactNode } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router'
+import { CAP_LABEL, denyText, isCapability, isRole, ROLE_CAPS, ROLE_META, ROLES, type Capability, type Role } from '~/lib/access'
 import { cx } from '~/lib/format'
-import { isMock } from '~/lib/http'
+import { clearToken, isMock, onUnauthorized, request, setToken, type Unauthorized } from '~/lib/http'
 import { Badge, Btn } from './ui'
 
 const ROLE_KEY = 'nxtag:role'
 
-export type Identity = { name: string; device: string; role: Role; caps: Capability[] }
+/** `role: null` = avulso (capacidades escolhidas uma a uma). */
+export type Identity = { name: string; device: string; role: Role | null; caps: Capability[]; via: 'token' | 'loopback' | 'env' | 'mock' }
+
+/** `principal` do `/api/access/me` e do `/api/access/login`. */
+export type Principal = { id: string; name: string; role: string | null; caps: string[]; via: 'token' | 'loopback' | 'env'; device?: string | null; ip?: string | null }
 
 /** Quem é quem no mock (um token por papel). */
 export const MOCK_PEOPLE: Record<Role, { name: string; device: string }> = {
@@ -27,29 +34,147 @@ function initialRole(): Role {
   return isRole(saved) ? saved : 'admin'
 }
 
-type Access = { me: Identity; can: (cap: Capability) => boolean; setRole: (r: Role) => void; mock: boolean }
+const mockIdentity = (role: Role): Identity => ({ ...MOCK_PEOPLE[role], role, caps: ROLE_CAPS[role], via: 'mock' })
 
-const identity = (role: Role): Identity => ({ ...MOCK_PEOPLE[role], role, caps: ROLE_CAPS[role] })
+/** Loopback sem token (padrão do server): operador, sem deploy nem acessos. */
+const LOOPBACK: Identity = { name: 'esta máquina', device: 'loopback · sem token', role: 'operador', caps: ROLE_CAPS.operador, via: 'loopback' }
 
-const Ctx = createContext<Access>({ me: identity('admin'), can: () => true, setRole: () => {}, mock: false })
+export function identityOf(p: Principal): Identity {
+  const role = isRole(p.role) ? p.role : null
+  const caps = p.caps.filter(isCapability)
+  if (p.via === 'loopback') return { ...LOOPBACK, role, caps }
+  const where = [p.device, p.ip].filter(Boolean).join(' · ')
+  return { name: p.via === 'env' ? 'env (NXTAG_TOKEN)' : p.name, device: where || 'este aparelho', role, caps, via: p.via }
+}
+
+/** `ready`: há acesso; `anon`: precisa entrar (401). */
+type Status = 'loading' | 'ready' | 'anon'
+
+type Access = {
+  me: Identity
+  status: Status
+  can: (cap: Capability) => boolean
+  mock: boolean
+  /** Mock: troca o papel da aba. */
+  setRole: (r: Role) => void
+  /** Entrou: guarda o token neste aparelho e passa a valer o principal. */
+  signIn: (token: string, p: Principal) => void
+  /** "trocar de acesso / sair": apaga o token do aparelho e vai para Entrar. */
+  signOut: () => void
+  /** Por que caiu para Entrar (token revogado/vencido no meio do uso). */
+  kicked: Unauthorized | null
+}
+
+const Ctx = createContext<Access>({
+  me: mockIdentity('admin'),
+  status: 'ready',
+  can: () => true,
+  mock: false,
+  setRole: () => {},
+  signIn: () => {},
+  signOut: () => {},
+  kicked: null,
+})
+
+const LOGIN_PATH = '/entrar'
 
 export function AccessProvider({ children }: { children: ReactNode }) {
   const mock = isMock()
+  const navigate = useNavigate()
+  const { pathname } = useLocation()
   const [role, setRoleState] = useState<Role>(initialRole)
-  const me = identity(role)
+  const [real, setReal] = useState<Identity | null>(null)
+  const [status, setStatus] = useState<Status>(mock ? 'ready' : 'loading')
+  const [kicked, setKicked] = useState<Unauthorized | null>(null)
+
+  // quem sou eu (uma vez por load; depois, cada 401 derruba)
+  useEffect(() => {
+    if (mock) return
+    let alive = true
+    request<{ principal: Principal }>('/api/access/me', () => ({ principal: { id: 'loopback', name: 'loopback', role: 'operador', caps: ROLE_CAPS.operador, via: 'loopback' as const } }))
+      .then((r) => {
+        if (!alive) return
+        setReal(identityOf(r.principal))
+        setStatus('ready')
+      })
+      .catch((e: unknown) => {
+        if (!alive) return
+        const st = (e as { status?: number }).status
+        if (st === 401) return setStatus('anon')
+        // servidor sem `/api/access/*` (e2e) ou API fora do ar: vale o loopback (a API decide)
+        setReal(LOOPBACK)
+        setStatus('ready')
+      })
+    return () => {
+      alive = false
+    }
+  }, [mock])
+
+  // 401 em qualquer chamada: o acesso não vale mais → Entrar, com o motivo
+  useEffect(() => {
+    if (mock) return
+    return onUnauthorized((e) => {
+      if (e.code === 'revoked' || e.code === 'expired' || e.code === 'invalid_token') clearToken()
+      setKicked(e.code === 'unauthenticated' ? null : e)
+      setReal(null)
+      setStatus('anon')
+    })
+  }, [mock])
+
+  useEffect(() => {
+    if (status === 'anon' && pathname !== LOGIN_PATH) navigate(LOGIN_PATH, { replace: true })
+  }, [status, pathname, navigate])
+
   const setRole = (r: Role) => {
     sessionStorage.setItem(ROLE_KEY, r)
     setRoleState(r)
   }
-  // fora do mock ainda não há token: vale o loopback sem token = operador (D3), sem deploy nem acessos
-  const can = (cap: Capability) => (mock ? me.caps : ROLE_CAPS.operador).includes(cap)
-  return <Ctx.Provider value={{ me, can, setRole, mock }}>{children}</Ctx.Provider>
+  const signIn = (token: string, p: Principal) => {
+    if (mock) {
+      if (isRole(p.role)) setRole(p.role)
+      return
+    }
+    setToken(token)
+    setKicked(null)
+    setReal(identityOf(p))
+    setStatus('ready')
+  }
+  const signOut = () => {
+    clearToken()
+    setKicked(null)
+    if (!mock) {
+      setReal(null)
+      setStatus('anon')
+    }
+    navigate(LOGIN_PATH)
+  }
+
+  const me = mock ? mockIdentity(role) : (real ?? { ...LOOPBACK, caps: ['ver'] as Capability[] })
+  const can = (cap: Capability) => status === 'ready' && me.caps.includes(cap)
+  const value: Access = { me, status, can, mock, setRole, signIn, signOut, kicked }
+
+  // sem acesso ainda: só a tela Entrar (nada de tela quebrada ou em branco por trás)
+  const onLogin = pathname === LOGIN_PATH
+  let body: ReactNode = children
+  if (!onLogin && status === 'loading') body = <Gate>conferindo o acesso…</Gate>
+  if (!onLogin && status === 'anon') body = <Gate>indo para Entrar…</Gate>
+  return <Ctx.Provider value={value}>{body}</Ctx.Provider>
+}
+
+function Gate({ children }: { children: ReactNode }) {
+  return <div className="flex min-h-screen items-center justify-center text-[15px] text-muted-foreground">{children}</div>
 }
 
 export const useAccess = () => useContext(Ctx)
 export const useCan = () => useContext(Ctx).can
 
-export function RoleBadge({ role, className }: { role: Role; className?: string }) {
+export function RoleBadge({ role, caps, className }: { role: Role | null; caps?: number; className?: string }) {
+  if (!role)
+    return (
+      <Badge tone="warn" className={className}>
+        avulso{caps ? ` · ${caps} capacidades` : ''}
+      </Badge>
+    )
   return (
     <Badge tone={ROLE_META[role].tone} className={className}>
       {ROLE_META[role].label}
@@ -123,7 +248,7 @@ export function NoAccess({ cap, what }: { cap: Capability; what: string }) {
       <div className="text-[32px]">🔒</div>
       <h1 className="mt-2 font-display text-xl font-bold">{what}</h1>
       <p className="mt-2 text-[15px] text-muted-foreground">
-        Seu acesso (<RoleBadge role={me.role} />) não permite {CAP_LABEL[cap]}. Se precisar, peça ao admin.
+        Seu acesso (<RoleBadge role={me.role} caps={me.caps.length} />) não permite {CAP_LABEL[cap]}. Se precisar, peça ao admin.
       </p>
       <Link to="/" className="mt-4 inline-block text-[15px] text-primary">
         ← voltar para o Início

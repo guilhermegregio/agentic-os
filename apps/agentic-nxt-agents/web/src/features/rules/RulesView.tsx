@@ -7,10 +7,9 @@ import { GuardBtn, useCan } from '~/components/access'
 import { useAsk } from '~/components/Assistant'
 import { Badge, Btn, Card, Chips, Empty, inputCls, Loading, SealLegend, Tabs, type Tone } from '~/components/ui'
 import { cx } from '~/lib/format'
-import { isMock } from '~/lib/http'
 import type { ProductId } from '~/lib/types'
 import { useApi } from '~/lib/use-api'
-import { getRules } from './api'
+import { alignRule, consolidateRules, getRules } from './api'
 import { countDiff, DiffNotes, hasDiff, rowTone, SealCells, SealHead, SealRow } from './seals'
 import type { GeneratorRules, InjuryStatus, PeriodWeek, RuleExercise, RunningMethod, Seals, Split, Tier } from './types'
 import { weeksLabel } from './weeks'
@@ -29,46 +28,58 @@ const tierTone = (t: Tier): Tone => ({ S: 'accent', A: 'info', B: 'muted', P: 'w
 /** "core__core_anti_extensao" → "core · core anti extensao" (grupos do script de Força p/ Corredores). */
 const prettyGroup = (g?: string) => (g ? g.replace(/__/g, ' · ').replace(/_/g, ' ') : '—')
 const dash = (v: unknown) => (v == null || v === '' ? '—' : String(v))
-const EDIT_SOON = 'disponível quando a edição de regras entrar'
 
 export function TierBadge({ tier }: { tier: Tier }) {
   return <Badge tone={tierTone(tier)}>{tier}</Badge>
 }
 
 /**
- * Ação de escrita nas regras (mudar, consolidar, alinhar): trava por `regras:editar`; com a
- * capacidade e fora do mock, fica desabilitada até a T06 ligar a edição ao servidor.
+ * Ação de escrita nas regras (mudar, consolidar, alinhar): trava por `regras:editar` (sem
+ * ela, desabilitada com o motivo). Com `open`, abre o trabalho no servidor e vai para ele;
+ * a recusa aparece embaixo do botão.
  */
-function RuleAction({ children, onClick, compact, ...rest }: { children: ReactNode; onClick?: () => void; compact?: boolean; size?: 'sm' | 'md'; variant?: 'primary' | 'ghost' | 'outline' | 'danger'; className?: string }) {
+function RuleAction({ children, onClick, open, compact, ...rest }: { children: ReactNode; onClick?: () => void; open?: () => Promise<{ workId: string }>; compact?: boolean; size?: 'sm' | 'md'; variant?: 'primary' | 'ghost' | 'outline' | 'danger'; className?: string }) {
   const can = useCan()
-  if (!can('regras:editar')) return <GuardBtn cap="regras:editar" note={compact ? 'none' : 'below'} {...rest}>{children}</GuardBtn>
-  if (!isMock())
+  const navigate = useNavigate()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  if (!can('regras:editar') || !can('trabalhos:criar'))
     return (
-      <span className={cx('inline-flex gap-1', compact ? '' : 'flex-col items-stretch md:items-end')}>
-        <Btn {...rest} disabled title={EDIT_SOON}>
-          {children}
-        </Btn>
-        {!compact && <span className="text-[12px] leading-snug text-muted-foreground">{EDIT_SOON}</span>}
-      </span>
+      <GuardBtn cap={can('regras:editar') ? 'trabalhos:criar' : 'regras:editar'} note={compact ? 'none' : 'below'} {...rest}>
+        {children}
+      </GuardBtn>
     )
+  const run = async () => {
+    if (!open) return onClick?.()
+    setBusy(true)
+    setError(null)
+    try {
+      navigate(`/works/${(await open()).workId}`)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
   return (
-    <Btn {...rest} onClick={onClick}>
-      {children}
-    </Btn>
+    <span className={cx('inline-flex gap-1', compact ? 'flex-col items-start' : 'flex-col items-stretch md:items-end')}>
+      <Btn {...rest} disabled={busy} onClick={() => void run()}>
+        {busy ? 'abrindo…' : children}
+      </Btn>
+      {error && <span className="text-[12px] leading-snug text-bad">✕ {error}</span>}
+    </span>
   )
 }
 
 function useAskRule(product: ProductId, gen: string) {
   const ask = useAsk()
-  return (about: string, kind: 'ajuste' | 'alinhar' = 'ajuste') =>
-    ask({ product, about: `${gen}: ${about}`, draft: kind === 'alinhar' ? `No gerador ${gen}, alinhar as cópias de “${about}” com a fonte.` : `No gerador ${gen}, sobre “${about}”, quero…` })
+  return (about: string) => ask({ product, about: `${gen}: ${about}`, draft: `No gerador ${gen}, sobre “${about}”, quero…` })
 }
 
-/** Botão por regra divergente: abre trabalho para alinhar as cópias (T06 liga ao servidor). */
+/** Botão por regra divergente: abre um trabalho `regras` para alinhar as cópias com a referência. */
 function AlignBtn({ product, gen, about }: { product: ProductId; gen: string; about: string }) {
-  const askRule = useAskRule(product, gen)
   return (
-    <RuleAction compact size="sm" variant="ghost" className="mt-1 h-6 px-1.5 text-[12px]" onClick={() => askRule(about, 'alinhar')}>
+    <RuleAction compact size="sm" variant="ghost" className="mt-1 h-6 px-1.5 text-[12px]" open={() => alignRule(product, gen, about)}>
       abrir trabalho para alinhar
     </RuleAction>
   )
@@ -77,7 +88,6 @@ function AlignBtn({ product, gen, about }: { product: ProductId; gen: string; ab
 export function RulesView({ product }: { product: ProductId }) {
   const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
-  const ask = useAsk()
   const gen = params.get('gen') ?? undefined
   const root = params.get('root') ?? undefined
   const { data, error } = useApi(() => getRules(product, gen, root), [product, gen, root])
@@ -98,7 +108,6 @@ export function RulesView({ product }: { product: ProductId }) {
     r.running && ['metodos', 'Métodos'],
     r.running && ['templates', 'Templates'],
   ].filter(Boolean) as [string, string][]
-  const consolidate = () => ask({ product, about: `consolidar regras: ${r.id}`, draft: `Consolidar as regras de ${r.label}: criar a fonte única a partir do script, listando cada divergência entre as cópias para eu decidir.` })
 
   return (
     <div className="space-y-4">
@@ -114,7 +123,7 @@ export function RulesView({ product }: { product: ProductId }) {
       ) : (
         <div role="note" className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-warn/30 bg-warn/10 px-3 py-2">
           <span className="text-[15px] text-warn">⚠ {r.notice}</span>
-          <RuleAction size="sm" onClick={consolidate}>
+          <RuleAction size="sm" open={() => consolidateRules(product, r.id)}>
             consolidar regras
           </RuleAction>
         </div>

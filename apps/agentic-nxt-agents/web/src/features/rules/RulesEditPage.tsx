@@ -1,8 +1,11 @@
 // Mudar regras de um gerador: adicionar/remover exercício, trocar tier, editar célula da
-// periodização. Nada é salvo aqui: o fim é "abrir trabalho com essa mudança", que cria os
-// worktrees e o plano. A tela mostra o change-set e as cópias (arquivos) que vão mudar.
+// periodização. Nada é salvo aqui: o fim é "abrir trabalho com essa mudança", que cria um
+// trabalho `regras` (o operador altera as cópias no worktree). O servidor valida cada item
+// contra a main (`POST …/rules/preview`) e a tela mostra o resumo antes → depois, as
+// recusas com o motivo e as cópias (repo e arquivo) que vão mudar.
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
+import { GuardBtn } from '~/components/access'
 import { useAsk } from '~/components/Assistant'
 import { Badge, Btn, Card, Empty, Field, inputCls, Loading, Mono } from '~/components/ui'
 import { cx } from '~/lib/format'
@@ -13,6 +16,9 @@ import { periodCellDiff, TierBadge } from './RulesView'
 import type { CatalogExercise, ChangeSetPreview, GeneratorRules, RuleChange, Tier } from './types'
 
 const TIERS: Tier[] = ['S', 'A', 'B']
+/** Tiers do gerador (os declarados; sem declaração, S/A/B). */
+const tiersOf = (r: GeneratorRules): Tier[] => (r.tiers.length ? r.tiers.map((t) => t.tier) : TIERS)
+const clean = (s: string) => s.normalize('NFC').replace(/\s+/g, ' ').trim()
 const FIELD_LABEL = { rir: 'RIR', reps: 'reps', sets: 'séries' } as const
 
 /** `?exemplo=1`: já abre com um change-set de exemplo (para revisar o layout). */
@@ -72,8 +78,10 @@ export function RulesEditPage() {
 function AddExercise({ r, catalog, onAdd }: { r: GeneratorRules; catalog: CatalogExercise[]; onAdd: (c: RuleChange) => void }) {
   const [q, setQ] = useState('')
   const [picked, setPicked] = useState<CatalogExercise | null>(null)
-  const [tier, setTier] = useState<Tier>('A')
+  const tiers = tiersOf(r)
+  const [tier, setTier] = useState<Tier>(tiers.includes('A') ? 'A' : tiers[0])
   const [group, setGroup] = useState('')
+  const [refused, setRefused] = useState<string | null>(null)
   const inList = new Set(r.exercises.map((e) => e.name))
   const groups = [...new Set(r.exercises.map((e) => e.group).filter((g): g is string => !!g))]
   const hits = q.length >= 2 && !picked ? catalog.filter((c) => c.name.toLowerCase().includes(q.toLowerCase())).slice(0, 8) : []
@@ -86,6 +94,7 @@ function AddExercise({ r, catalog, onAdd }: { r: GeneratorRules; catalog: Catalo
               value={picked?.name ?? q}
               onChange={(e) => {
                 setPicked(null)
+                setRefused(null)
                 setQ(e.target.value)
               }}
               placeholder="digite 2 letras… ex.: leg press"
@@ -118,7 +127,7 @@ function AddExercise({ r, catalog, onAdd }: { r: GeneratorRules; catalog: Catalo
         </Field>
         <Field label="tier">
           <div className="flex gap-1">
-            {TIERS.map((t) => (
+            {tiers.map((t) => (
               <Btn key={t} variant={tier === t ? 'primary' : 'outline'} onClick={() => setTier(t)} className="w-10">
                 {t}
               </Btn>
@@ -127,7 +136,7 @@ function AddExercise({ r, catalog, onAdd }: { r: GeneratorRules; catalog: Catalo
         </Field>
         <Field label="grupo">
           <select value={group} onChange={(e) => setGroup(e.target.value)} className={cx(inputCls, 'w-44')}>
-            <option value="">escolha…</option>
+            <option value="">do catálogo</option>
             {groups.map((g) => (
               <option key={g}>{g}</option>
             ))}
@@ -140,14 +149,23 @@ function AddExercise({ r, catalog, onAdd }: { r: GeneratorRules; catalog: Catalo
         </div>
       )}
       {picked?.video && <div className="mt-3 text-[13px] text-ok">▶ tem vídeo no catálogo · <span className="font-mono text-muted-foreground">{picked.slug}</span></div>}
+      {refused && (
+        <div role="alert" className="mt-3 rounded-md border border-bad/40 bg-bad/10 px-3 py-2 text-[13px] text-bad">
+          ✕ {refused}
+        </div>
+      )}
       <div className="mt-3 flex justify-end">
         <Btn
           variant="primary"
-          disabled={!picked || !group}
+          disabled={!picked && clean(q).length < 2}
           onClick={() => {
-            if (!picked) return
-            onAdd({ kind: 'add', exercise: picked.name, tier, group, video: picked.video })
+            // lista curada sem sinônimo: só entra o nome exato do catálogo
+            const hit = picked ?? catalog.find((c) => clean(c.name) === clean(q)) ?? null
+            if (!hit) return setRefused(`“${clean(q)}”: o nome não está na lista do catálogo do app. Escolha uma sugestão — sinônimo não vale como o mesmo exercício.`)
+            if (inList.has(hit.name)) return setRefused(`“${hit.name}” já está na lista curada`)
+            onAdd({ kind: 'add', exercise: hit.name, tier, ...(group || hit.group ? { group: group || hit.group } : {}), video: hit.video })
             setPicked(null)
+            setRefused(null)
             setQ('')
           }}
         >
@@ -191,7 +209,7 @@ function ExerciseList({ r, changes, onChange, onUndo }: { r: GeneratorRules; cha
                 <span className="ml-2 text-[13px] text-muted-foreground">{e.group ?? '—'}</span>
               </span>
               <div className="flex items-center gap-1" role="group" aria-label={`tier de ${e.name}`}>
-                {TIERS.map((t) => {
+                {tiersOf(r).map((t) => {
                   const on = (newTier ?? e.tier) === t
                   return (
                     <button
@@ -236,8 +254,8 @@ function PeriodEditor({ r, changes, onChange, onUndo }: { r: GeneratorRules; cha
             <tr className="border-b border-border text-left uppercase tracking-wider text-muted-foreground">
               <th className="px-4 py-2 font-medium">semana</th>
               {(['rir', 'reps', 'sets'] as const).map((f) => (
-                <th key={f} colSpan={3} className="border-l border-border px-2 py-2 text-center font-medium">
-                  {FIELD_LABEL[f]} · S / A / B
+                <th key={f} colSpan={tiersOf(r).length} className="border-l border-border px-2 py-2 text-center font-medium">
+                  {FIELD_LABEL[f]} · {tiersOf(r).join(' / ')}
                 </th>
               ))}
             </tr>
@@ -249,7 +267,7 @@ function PeriodEditor({ r, changes, onChange, onUndo }: { r: GeneratorRules; cha
                   <span className="font-display text-[15px] font-bold">S{w.week}</span> <span className="text-muted-foreground">{r.phases.find((p) => p.id === w.phaseId)?.name ?? w.phaseId}</span>
                 </td>
                 {(['rir', 'reps', 'sets'] as const).flatMap((f) =>
-                  TIERS.map((t, i) => {
+                  tiersOf(r).map((t, i) => {
                     const e = edited(w.week, f, t)
                     const d = periodCellDiff(w, f, t)[0]
                     const cur = w.byTier[t]?.[f] ?? ''
@@ -298,16 +316,25 @@ function ChangeSet({ product, r, changes, onUndo }: { product: ProductId; r: Gen
     setWorkId(null)
     if (!changes.length) return setPreview(null)
     let alive = true
-    previewChanges(product, r.id, changes).then((p) => alive && setPreview(p), (e: unknown) => alive && setError(String(e)))
+    previewChanges(product, r.id, changes).then(
+      (p) => {
+        if (!alive) return
+        setPreview(p)
+        setError(null)
+      },
+      (e: unknown) => alive && setError(e instanceof Error ? e.message : String(e)),
+    )
     return () => {
       alive = false
     }
   }, [sig])
   const repos = [...new Set(preview?.files.map((f) => f.repo) ?? [])]
+  const refusedAt = (i: number) => preview?.rejected.find((x) => x.index === i)?.reason
+  const refused = preview?.rejected.length ?? 0
 
   return (
     <div id="mudanca" className="space-y-4 lg:sticky lg:top-4">
-      <Card title={`Mudança · ${changes.length} ${changes.length === 1 ? 'item' : 'itens'}`} actions={<Badge tone={changes.length ? 'warn' : 'muted'}>ainda não está no ar</Badge>}>
+      <Card title={`Mudança · ${changes.length} ${changes.length === 1 ? 'item' : 'itens'}`} actions={<Badge tone={changes.length ? 'warn' : 'muted'}>{preview?.live === false || !preview ? 'ainda não está no ar' : 'no ar'}</Badge>}>
         {!changes.length ? (
           <Empty>Adicione, remova, troque o tier de um exercício ou edite uma célula da periodização.</Empty>
         ) : (
@@ -316,9 +343,12 @@ function ChangeSet({ product, r, changes, onUndo }: { product: ProductId; r: Gen
               {changes.map((c, i) => (
                 <li key={keyOf(c)} className="flex items-start gap-2">
                   <span className="mt-0.5 font-mono text-[13px] text-muted-foreground">{i + 1}.</span>
-                  <span className="min-w-0 flex-1">{preview?.summary[i] ?? '…'}</span>
-                  <button type="button" onClick={() => onUndo(keyOf(c))} className="text-muted-foreground hover:text-bad" aria-label="desfazer">
-                    ×
+                  <span className="min-w-0 flex-1">
+                    <span className={refusedAt(i) ? 'text-bad line-through' : undefined}>{preview?.summary[i] ?? '…'}</span>
+                    {refusedAt(i) && <span className="block text-[13px] text-bad">✕ recusada: {refusedAt(i)}</span>}
+                  </span>
+                  <button type="button" onClick={() => onUndo(keyOf(c))} className="shrink-0 text-[13px] text-muted-foreground hover:text-bad">
+                    desfazer
                   </button>
                 </li>
               ))}
@@ -340,7 +370,7 @@ function ChangeSet({ product, r, changes, onUndo }: { product: ProductId; r: Gen
             {preview.files.map((f) => (
               <li key={f.repo + f.path} className="px-4 py-2">
                 <div className="flex items-center gap-2 text-[13px]">
-                  <Badge tone="info">{f.repo === 'vault' ? 'vault' : REPOS[f.repo].label}</Badge>
+                  <Badge tone={f.repo === 'vault-nxt' ? 'muted' : 'info'}>{f.repo === 'vault-nxt' ? 'vault-nxt' : REPOS[f.repo].label}</Badge>
                   <span className="text-muted-foreground">{f.what}</span>
                 </div>
                 <Mono className="mt-1 block break-all bg-transparent px-0 text-xs text-foreground/80">{f.path}</Mono>
@@ -363,10 +393,11 @@ function ChangeSet({ product, r, changes, onUndo }: { product: ProductId; r: Gen
               </Link>
             </div>
           ) : (
-            <Btn
+            <GuardBtn
+              cap="regras:editar"
               variant="primary"
               className="mt-3 w-full"
-              disabled={busy || !preview}
+              disabled={busy || !preview || refused > 0}
               onClick={async () => {
                 setBusy(true)
                 setError(null)
@@ -380,8 +411,9 @@ function ChangeSet({ product, r, changes, onUndo }: { product: ProductId; r: Gen
               }}
             >
               {busy ? 'abrindo…' : 'abrir trabalho com essa mudança'}
-            </Btn>
+            </GuardBtn>
           )}
+          {refused > 0 && !workId && <p className="mt-2 text-[13px] text-bad">✕ desfaça os itens recusados para abrir o trabalho</p>}
           {error && <p className="mt-2 text-[13px] text-bad">✕ {error}</p>}
           <p className="mt-2 text-[13px] text-muted-foreground">Nada é salvo direto: o trabalho cria uma cópia (worktree) de cada repo, faz a mudança e testa.</p>
         </Card>

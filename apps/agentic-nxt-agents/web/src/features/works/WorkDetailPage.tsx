@@ -9,6 +9,7 @@ import { useApi } from '~/lib/use-api'
 import { closeWork, getWork, publishWork, validateWork } from './api'
 import { kindMeta, placeLabel, statusMeta } from './meta'
 import { DeployBtn, PublishLink, useDeployStatus } from './deploy-guard'
+import { RulesWorkPanel } from './RulesWorkPanel'
 import { SessionPanel } from './SessionPanel'
 import { WORK_STEPS, type PlanTask, type WorkDetail } from './types'
 
@@ -66,6 +67,8 @@ export function WorkDetailPage() {
           <Card title="O pedido">
             <blockquote className="border-l-2 border-primary pl-3 text-[15px] italic text-foreground/90">{w.ask}</blockquote>
           </Card>
+
+          {w.rules && <RulesWorkPanel w={w} />}
 
           {w.ship && <ShipPlan w={w} />}
 

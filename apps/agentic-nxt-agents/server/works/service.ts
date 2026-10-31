@@ -1,12 +1,15 @@
+import { mkdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import type { AgentSession, UiEvent } from '@agentic-os/agent-runtime'
-import { PRODUCT_IDS, REPO_KEYS, REPO_NAMES, resolveRoots, type ProductId, type RepoKey, type Roots } from '@agentic-os/nxt-domain'
-import { liveOperator, messagesFromEvents, guardDenials, lastOperatorText, startOperator, type OperatorDeps } from '../operator/session.js'
+import { GENERATORS, PRODUCT_IDS, REPO_KEYS, REPO_NAMES, resolveRoots, type ProductId, type RepoKey, type Roots } from '@agentic-os/nxt-domain'
+import { liveOperator, messagesFromEvents, guardDenials, lastOperatorText, startOperator, workHome, type OperatorDeps } from '../operator/session.js'
 import { commitsAhead, git, isMerged, mainStatus, worktreeInfo, worktreeOn } from './git.js'
 import { filesImpact, pairing as defaultPairing, type PairingInput } from './impact.js'
 import { inferKind, inferProduct, slugOf, titleOf } from './infer.js'
+import { checklistState, defaultRulesGate, rulesBrief, rulesCopies, type RulesGateFn } from './rules.js'
 import { deriveStep, fallbackMessage, type KbTaskLike } from './steps.js'
 import type { WorkStore } from './store.js'
-import type { Impact, SessionMessage, Ship, Work, WorkDetail, WorkKind, WorkRecord } from './types.js'
+import type { Impact, RulesGate, SessionMessage, Ship, Work, WorkDetail, WorkKind, WorkRecord, WorkRules } from './types.js'
 
 /** Item da lista com `need`: a frase do "Precisa de você" (o que falta do seu lado). */
 export type WorkListItem = Work & { need?: string }
@@ -81,6 +84,8 @@ export interface WorksDeps {
   /** `pnpm install` nos worktrees novos (default true). */
   install?: boolean
   pairing?: (i: PairingInput) => Promise<{ impact: Impact[]; blockers: string[] }>
+  /** rules-parity dos geradores tocados numa raiz (trabalho `regras`); default: o leitor do nxt-domain sem o vault. */
+  rulesGate?: RulesGateFn
 }
 
 /**
@@ -97,13 +102,37 @@ export interface AskInput {
   kind?: WorkKind
   repos?: string[]
   context?: string
+  /**
+   * Só `kind: 'regras'` (feature Regras, depois de validar contra a main): o change-set e
+   * o modo. `draftJson` (consolidar) é o rascunho do `rules.json`, gravado na pasta do
+   * trabalho — nunca num repo.
+   */
+  rules?: Omit<WorkRules, 'draft'> & { draftJson?: unknown }
 }
 
-const KINDS: WorkKind[] = ['novo-agent', 'atualizar-agent', 'anamnese', 'skill→script', 'sync']
+const KINDS: WorkKind[] = ['novo-agent', 'atualizar-agent', 'anamnese', 'skill→script', 'sync', 'regras']
+const RULE_MODES = ['mudar', 'consolidar', 'alinhar']
+
+/** Corpo `rules` do pedido: gerador conhecido, modo e lista de mudanças. */
+function checkRules(kind: WorkKind | undefined, rules: AskInput['rules']): void {
+  if (kind !== 'regras') {
+    if (rules) throw new WorkError(400, 'rules só vale para trabalho do tipo regras')
+    return
+  }
+  if (!rules || typeof rules !== 'object') throw new WorkError(400, 'trabalho de regras precisa de rules: { generator, changes, mode }')
+  if (!GENERATORS.some((g) => g.id === rules.generator)) throw new WorkError(400, `gerador desconhecido: ${String(rules.generator)}`)
+  if (!RULE_MODES.includes(rules.mode)) throw new WorkError(400, `modo desconhecido: ${String(rules.mode)} (use ${RULE_MODES.join(', ')})`)
+  if (!Array.isArray(rules.changes)) throw new WorkError(400, 'rules.changes deve ser uma lista')
+}
+
+/** Cache do rules-parity do worktree: por trabalho + versão dos worktrees, 60 s. */
+const GATE_TTL_MS = 60_000
 
 const now = () => new Date().toISOString()
 
 export class WorksService {
+  private gates = new Map<string, { at: number; value: Promise<RulesGate[]> }>()
+
   constructor(private d: WorksDeps) {}
 
   private async record(id: string): Promise<WorkRecord> {
@@ -129,6 +158,7 @@ export class WorksService {
     if (input.product && !PRODUCT_IDS.includes(input.product)) throw new WorkError(400, `produto desconhecido: ${input.product}`)
     if (input.kind && !KINDS.includes(input.kind)) throw new WorkError(400, `tipo desconhecido: ${input.kind}`)
     if (input.repos && (!Array.isArray(input.repos) || input.repos.some((r) => !REPO_KEYS.includes(r as RepoKey)))) throw new WorkError(400, `repos deve ser uma lista de ${REPO_KEYS.join(', ')}`)
+    checkRules(input.kind, input.rules)
     const product = input.product ?? inferProduct(`${input.about ?? ''} ${text}`)
     const created = await this.d.store.create((id) => {
       const title = input.title?.trim() ? titleOf(input.title) : titleOf(text)
@@ -146,12 +176,23 @@ export class WorksService {
         worktrees: [],
         sessions: [],
         runs: [],
+        ...(input.rules ? { rules: rulesRecord(input.rules) } : {}),
         createdAt: now(),
         updatedAt: now(),
       }
     })
-    const first = [text, input.about ? `(sobre: ${input.about})` : '', ...hint].filter(Boolean).join('\n\n')
-    const s = startOperator(created, this.d.operator, first)
+    let work = created
+    if (input.rules?.draftJson !== undefined && created.rules) {
+      // rascunho do rules.json na pasta do trabalho (fora dos repos): o operador copia para o worktree
+      const dir = join(workHome(this.d.operator.dataDir, created.id), 'rules-draft')
+      const file = join(dir, `${created.rules.generator}.rules.json`)
+      await mkdir(dir, { recursive: true })
+      await writeFile(file, `${JSON.stringify(input.rules.draftJson, null, 2)}\n`, 'utf8')
+      work = await this.d.store.update(created.id, (w) => ({ ...w, rules: { ...w.rules!, draft: file } }))
+    }
+    const brief = work.rules ? rulesBrief({ id: work.id, rules: work.rules }) : ''
+    const first = [text, input.about ? `(sobre: ${input.about})` : '', ...hint, brief].filter(Boolean).join('\n\n')
+    const s = startOperator(work, this.d.operator, first)
     await this.d.store.update(created.id, (w) => ({ ...w, sessions: [...w.sessions, s.id] }))
     return { id: created.id, workId: created.id, created: true }
   }
@@ -232,7 +273,8 @@ export class WorksService {
         .slice(-8)
         .map((m) => `${m.role === 'user' ? 'Pessoa' : 'Você'}: ${m.text.slice(0, 600)}`)
         .join('\n\n')
-      const prompt = `Os worktrees deste trabalho estão prontos (${fresh.worktrees.map((x) => `${x.repo}: ${x.path}`).join(', ')}). Esta conversa continua agora dentro do worktree principal. Siga de onde parou.${recap ? `\n\nResumo do que foi conversado:\n\n${recap}` : ''}`
+      const brief = fresh.rules ? `\n\n${rulesBrief({ id: fresh.id, rules: fresh.rules })}` : ''
+      const prompt = `Os worktrees deste trabalho estão prontos (${fresh.worktrees.map((x) => `${x.repo}: ${x.path}`).join(', ')}). Esta conversa continua agora dentro do worktree principal. Siga de onde parou.${recap ? `\n\nResumo do que foi conversado:\n\n${recap}` : ''}${brief}`
       const s = startOperator(fresh, this.d.operator, prompt)
       await this.d.store.update(w.id, (r) => ({ ...r, sessions: [...r.sessions, s.id] }))
     }
@@ -259,7 +301,7 @@ export class WorksService {
     })
     const rows = filter?.status ? details.filter((w) => w.status === filter.status) : details
     if (filter?.status) return rows
-    return rows.map(({ impact: _i, tests: _t, ship: _s, worktrees: _w, tasks: _ta, session: _se, ready: _r, runs: _ru, blockers: _b, ...w }) => w)
+    return rows.map(({ impact: _i, tests: _t, ship: _s, worktrees: _w, tasks: _ta, session: _se, ready: _r, runs: _ru, blockers: _b, rules: _rl, ...w }) => w)
   }
 
   async detail(id: string): Promise<WorkDetail> {
@@ -292,6 +334,17 @@ export class WorksService {
       pairingBlockers = p.blockers
     }
 
+    // trabalho de regras: checklist de cópias e rules-parity do worktree (critério extra de passo)
+    let rules: WorkDetail['rules']
+    if (w.kind === 'regras' && w.rules) {
+      const changed = Object.fromEntries(infos.map((i) => [i.repo, i.files.map((f) => f.path)]))
+      const overrides = Object.fromEntries(infos.map((i) => [i.repo, i.path])) as Partial<Roots>
+      const version = infos.map((i) => `${i.repo}:${i.head}:${i.dirty}:${i.diff.insertions}:${i.diff.deletions}:${i.files.map((f) => f.path).join(',')}`).join('|') || 'main'
+      const parity = await this.rulesGate(w, resolveRoots(overrides, this.d.roots), version)
+      const { draft: _d, ...rest } = w.rules
+      rules = { ...rest, checklist: checklistState(rulesCopies(w.rules), changed), parity }
+    }
+
     const sid = w.sessions.at(-1)
     const live = sid ? this.d.operator.sessions.get(sid) : undefined
     const stored = sid && !live ? this.d.operator.sessions.stored(sid) : undefined
@@ -308,6 +361,7 @@ export class WorksService {
       guardDenials: guardDenials(events),
       session: sessionState ? { state: sessionState, pendingPermissions: pending, lastOperatorText: lastText } : null,
       activity,
+      ...(rules ? { rulesGate: { ok: rules.parity.every((p) => p.ok), blockers: rules.parity.flatMap((p) => p.blockers) } } : {}),
     })
 
     return {
@@ -337,7 +391,20 @@ export class WorksService {
       ready: r.ready,
       runs: w.runs,
       blockers: r.blockers,
+      ...(rules ? { rules } : {}),
     }
+  }
+
+  /** rules-parity dos geradores tocados na raiz do trabalho, em cache pela versão dos worktrees. */
+  private rulesGate(w: WorkRecord, roots: Roots, version: string): Promise<RulesGate[]> {
+    const key = `${w.id}|${version}`
+    const hit = this.gates.get(key)
+    if (hit && Date.now() - hit.at < GATE_TTL_MS) return hit.value
+    for (const k of this.gates.keys()) if (k.startsWith(`${w.id}|`)) this.gates.delete(k)
+    const value = (this.d.rulesGate ?? defaultRulesGate)(roots, [w.rules!.generator])
+    value.catch(() => this.gates.delete(key))
+    this.gates.set(key, { at: Date.now(), value })
+    return value
   }
 
   // --- ações humanas --------------------------------------------------------------
@@ -444,6 +511,18 @@ export class WorksService {
     const w = this.d.store.peek(id)
     const sid = w?.sessions.at(-1)
     return sid ? this.d.operator.sessions.get(sid) : undefined
+  }
+}
+
+/** O que fica gravado do pedido de regras (o rascunho vai para um arquivo, não para o works.json). */
+function rulesRecord(r: NonNullable<AskInput['rules']>): WorkRules {
+  return {
+    generator: r.generator,
+    changes: r.changes,
+    mode: r.mode,
+    hasSource: r.hasSource === true,
+    ...(r.rule ? { rule: r.rule } : {}),
+    ...(r.divergences ? { divergences: r.divergences } : {}),
   }
 }
 

@@ -1,5 +1,6 @@
-// Mock do change-set de "mudar regras" (a T06 liga ao servidor): resumo e cópias tocadas.
-import type { ChangeSetPreview, RuleChange, TouchedFile } from './types'
+// Mock (modo `?mock=1`) da prévia de "mudar regras": resumo e cópias tocadas. O real é
+// `POST /api/products/:id/rules/preview`.
+import type { ChangeSetPreview, RuleChange } from './types'
 
 
 /** Pastas de cada gerador (skill no nxt-training-agents, script no nxtapp-vps). */
@@ -18,14 +19,14 @@ export function changeSetMock(generator: string, changes: RuleChange[]): ChangeS
   const g = GEN_PATHS[generator] ?? GEN_PATHS['nxt-lift-iniciante']
   const s = GEN_PATHS[sibling(generator)] ?? g
   const summary = changes.map((c) => {
-    if (c.kind === 'add') return `Adicionar “${c.exercise}” (tier ${c.tier}, ${c.group})${c.video ? '' : ' — sem vídeo no card'}`
-    if (c.kind === 'remove') return `Remover “${c.exercise}” da lista curada`
-    if (c.kind === 'tier') return `Mudar “${c.exercise}” do tier ${c.from} para ${c.to}`
-    return `Semana ${c.week}: ${c.field === 'rir' ? 'RIR' : c.field === 'reps' ? 'reps' : 'séries'} do tier ${c.tier} de ${c.from} para ${c.to}`
+    if (c.kind === 'add') return `Adicionar “${c.exercise}”: — → tier ${c.tier}${c.group ? ` (${c.group})` : ''}${c.video ? '' : ' · sem vídeo'}`
+    if (c.kind === 'remove') return `Remover “${c.exercise}” da lista curada: na lista → —`
+    if (c.kind === 'tier') return `“${c.exercise}”: tier ${c.from} → ${c.to}`
+    return `Semana ${c.week}, ${c.field === 'rir' ? 'RIR' : c.field === 'reps' ? 'reps' : 'séries'} do tier ${c.tier}: ${c.from || '—'} → ${c.to}`
   })
   const exChange = changes.some((c) => c.kind !== 'period')
   const periodChange = changes.some((c) => c.kind === 'period')
-  const files: TouchedFile[] = []
+  const files: ChangeSetPreview['files'] = []
   if (exChange)
     files.push(
       { repo: 'agents', path: `skills/${g.skill}/references/tier-list.md`, what: 'tabela de exercícios da skill' },
@@ -46,9 +47,8 @@ export function changeSetMock(generator: string, changes: RuleChange[]): ChangeS
     )
   if (exChange && !periodChange) files.push({ repo: 'agents', path: `skills/${g.skill}/evals/evals.json`, what: 'casos de teste que citam o exercício' })
   const warnings = [
-    'Nada muda no ar até o trabalho subir: a main dos repos NXT continua igual.',
-    ...changes.filter((c) => c.kind === 'add' && !c.video).map((c) => `“${(c as { exercise: string }).exercise}” não tem vídeo no catálogo: o card do aluno sai sem o botão de vídeo.`),
+    ...changes.filter((c) => c.kind === 'add' && !c.video).map((c) => `“${(c as { exercise: string }).exercise}”: sem vídeo no card`),
     ...changes.filter((c) => c.kind === 'remove').map((c) => `“${(c as { exercise: string }).exercise}” aparece em variações de split: o trabalho escolhe o substituto do mesmo tier e grupo.`),
   ]
-  return { summary, files, warnings }
+  return { summary, files, rejected: [], warnings, live: false }
 }

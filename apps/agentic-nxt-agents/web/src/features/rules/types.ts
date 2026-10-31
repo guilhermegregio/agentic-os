@@ -176,21 +176,45 @@ export type ChangeSetPreview = {
   live: false
 }
 
-// --- Produto novo (protótipo; a T07 refaz com anexos) ------------------------------
+// --- Produto novo (prompt e/ou anexos) ---------------------------------------------
 
-export type SheetTabKind = 'tiers' | 'parametros' | 'split' | 'periodizacao' | 'anamnese' | 'lesoes' | 'metodos' | 'visao' | null
+/** Lacuna das regras propostas: a tela mostra — e a pergunta; nunca preenchida por suposição. */
+export type RulesGap = { field: string; question: string }
 
-/** Resultado de ler um arquivo para criar um produto novo. */
-export type Recognition = {
-  file: string
-  tabs: { name: string; kind: SheetTabKind; summary: string }[]
-  tiers: string[]
-  exercises: number
-  splits: { freq: number; variations: number }[]
-  periodization: { weeks: number; deload: number | null }
-  questions: { title: string; options: string[] }[]
-  unrecognized: string[]
-  suggested: { name: string; slug: string; modality: string; family: string }
+/** Regras propostas de um produto novo: o `ProductRules` com tudo opcional. */
+export type ProductRulesDraft = {
+  tiers?: { tier: string; label?: string; role?: string; reps?: string; rest?: string; cadence?: string }[]
+  exercises?: { id?: string; name: string; tier: string; group?: string; equipment?: string; type?: string }[]
+  splits?: { id?: string; freq: number; name: string; days: { label: string; exercises: string[] }[] }[]
+  phases?: { id: string; name: string; deload: boolean }[]
+  periodization?: { week: number; phaseId: string; volume?: string; byTier: Record<string, { sets?: string; reps?: string; rir?: string }> }[]
+  constraints?: { weeks?: WeeksRule; daysPerWeek?: number[]; durations?: number[] }
+  injuryRules?: { region: string; category: string; text: string }[]
 }
 
-export type NewProductPlan = { workId: string; kind: 'novo-produto'; repos: { repo: RepoKey; what: string }[]; steps: string[]; files: TouchedFile[] }
+export const BASE_FAMILIES = [
+  { id: 'nxt-lift', label: 'nxt-lift (tiers + periodização)' },
+  { id: 'nxt-strength-runners', label: 'nxt-strength-runners (força p/ corrida)' },
+  { id: 'nxt-run', label: 'nxt-run (métodos + data da prova)' },
+  { id: 'nenhuma', label: 'nenhuma — começar do zero' },
+] as const
+export type BaseFamily = (typeof BASE_FAMILIES)[number]['id']
+
+/** `GET /api/products/drafts/:id`: o rascunho (ainda não é trabalho). */
+export type DraftView = {
+  id: string
+  /** `reading`: o assistente está lendo; `proposed`: regras para revisar; `revising`: você pediu correções. */
+  state: 'reading' | 'proposed' | 'revising' | 'accepted'
+  text: string
+  name?: string
+  slug?: string
+  modality?: string
+  baseFamily?: BaseFamily
+  attachments: { n: number; name: string; size: number; kind: 'xlsx' | 'csv' | 'pdf' | 'image' | 'text'; warnings: string[] }[]
+  recognized: { name: string; recognized: string[]; unrecognized: string[] }[]
+  rules?: ProductRulesDraft
+  gaps: RulesGap[]
+  messages: { id: string; role: 'user' | 'operator' | 'tool' | 'guard'; text: string; at: string }[]
+  session: 'streaming' | 'idle' | 'waiting'
+  workId?: string
+}

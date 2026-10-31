@@ -5,8 +5,8 @@ import { post, request } from '~/lib/http'
 import type { ProductId } from '~/lib/types'
 import { changeSetMock } from './changes.mock'
 import { catalogMock, rulesMock } from './mock'
-import { newProductMock, recognizeMock } from './new-product.mock'
-import type { CatalogExercise, ChangeSetPreview, NewProductPlan, Recognition, RuleChange, RulesView } from './types'
+import { draftMock } from './new-product.mock'
+import type { BaseFamily, CatalogExercise, ChangeSetPreview, DraftView, RuleChange, RulesView } from './types'
 
 /** `root`: `main` (o que está no ar) ou o id de um trabalho (lê os worktrees dele). */
 export const getRules = (product: ProductId, generator?: string, root?: string) => {
@@ -35,8 +35,38 @@ export const consolidateRules = (product: ProductId, generator: string) =>
 export const alignRule = (product: ProductId, generator: string, rule: string) =>
   post<{ workId: string }>(`/api/products/${product}/rules/align`, { generator, rule }, () => ({ workId: 'w-019' }))
 
-// Produto novo: protótipo que a T07 refaz (anexos no lugar do fluxo de arquivo único).
-export const recognizeSheet = (file: { name: string }) => post<Recognition>('/api/products/recognize', { file: file.name }, () => recognizeMock(file.name))
+/**
+ * "Mudar regras" com anexos: abre o trabalho `regras` sem change-set — o assistente lê os
+ * anexos e manda uma proposta item a item (com a origem), que você aceita ou corrige no
+ * trabalho. As mudanças marcadas na tela vão junto, como parte do pedido.
+ */
+export const openRulesWorkFromAttachments = (input: { product: ProductId; generator: string; label: string; hasSource: boolean; changes: RuleChange[]; text: string; attachments: string[] }) =>
+  post<{ id?: string; workId?: string }>(
+    '/api/works',
+    {
+      product: input.product,
+      kind: 'regras',
+      title: `Regras ${input.label}: proposta a partir de ${input.attachments.length} anexo(s)`,
+      about: `mudar:${input.generator}`,
+      text: input.text || `Mudar as regras de ${input.label} conforme os anexos.`,
+      attachments: input.attachments,
+      rules: { generator: input.generator, changes: input.changes, mode: 'mudar', hasSource: input.hasSource },
+    },
+    () => ({ workId: 'w-020' }),
+  )
 
-export const createProductFromSheet = (input: { file: string; name: string; slug: string; modality: string; family: string }) =>
-  post<NewProductPlan>('/api/works', { kind: 'novo-produto', ...input }, () => newProductMock(input.slug))
+// --- Produto novo: rascunho (prompt e/ou anexos) → regras propostas → trabalho novo-produto ---
+
+export type DraftInfo = { name?: string; slug?: string; modality?: string; baseFamily?: BaseFamily }
+
+/** Abre o rascunho (sem worktree; não aparece em Trabalhos nem no Início). `names`: só para o mock. */
+export const createDraft = (input: { text: string; attachments: string[] } & DraftInfo, names: string[] = []) =>
+  post<{ draftId: string }>('/api/products/drafts', { ...input, ...(input.attachments.length ? {} : { attachments: undefined }) }, () => draftMock.create(input, names))
+
+export const getDraft = (id: string) => request<DraftView>(`/api/products/drafts/${id}`, () => draftMock.get(id))
+
+/** "Pedir correções" das regras propostas: o texto vai ao assistente do rascunho. */
+export const reviseDraft = (id: string, text: string) => post<DraftView>(`/api/products/drafts/${id}/revise`, { text }, () => draftMock.revise(id, text))
+
+/** "Aceitar e abrir trabalho": nome, slug, modalidade e família base são obrigatórios. */
+export const acceptDraft = (id: string, info: DraftInfo) => post<{ workId: string }>(`/api/products/drafts/${id}/accept`, info, () => draftMock.accept(id))

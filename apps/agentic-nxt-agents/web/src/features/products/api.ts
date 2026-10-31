@@ -1,15 +1,29 @@
 import { post, request } from '~/lib/http'
 import type { ProductId } from '~/lib/types'
 import { product, productIds } from './mock'
-import type { Product, ProductSummary, RunTestsResponse } from './types'
+import type { InProgressProduct, Product, ProductListItem, RunTestsResponse } from './types'
+
+/** Mock: um produto nascendo no trabalho `novo-produto` w-021. */
+const kettlebell: InProgressProduct = {
+  id: 'kettlebell-home',
+  name: 'Kettlebell em Casa',
+  icon: '🆕',
+  description: 'Produto novo · Musculação em casa: nasce no trabalho w-021.',
+  appPaths: ['/plan/kettlebell-home'],
+  generatorSummary: 'a partir de nxt-lift',
+  status: 'em-andamento',
+  workId: 'w-021',
+  works: [{ id: 'w-021', title: 'Produto novo: Kettlebell em Casa', step: 2, status: 'waiting-human' }],
+}
 
 export const listProducts = () =>
-  request<ProductSummary[]>('/api/products', () =>
-    productIds.map((id) => {
+  request<ProductListItem[]>('/api/products', () => [
+    ...productIds.map((id) => {
       const { flow: _f, generators: _g, scenarios: _s, tests: _t, ...summary } = product(id)
-      return summary
+      return { ...summary, status: 'no-ar' as const }
     }),
-  )
+    kettlebell,
+  ])
 
 export const getProduct = (id: ProductId, workId?: string) => request<Product>(`/api/products/${id}${workId ? `?workId=${encodeURIComponent(workId)}` : ''}`, () => product(id))
 

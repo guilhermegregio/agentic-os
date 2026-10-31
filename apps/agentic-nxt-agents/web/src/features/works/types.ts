@@ -1,7 +1,8 @@
 import type { ProductId, RepoKey } from '~/lib/types'
-import type { CopyRepo, RuleChange } from '../rules/types'
+import type { AttachmentKind } from '~/components/AssistantAttachments'
+import type { CopyRepo, ProductRulesDraft, RulesGap, RuleChange } from '../rules/types'
 
-export type WorkKind = 'novo-agent' | 'atualizar-agent' | 'anamnese' | 'skill→script' | 'sync' | 'regras'
+export type WorkKind = 'novo-agent' | 'atualizar-agent' | 'anamnese' | 'skill→script' | 'sync' | 'regras' | 'novo-produto'
 export type WorkStatus = 'working' | 'waiting-human' | 'idle' | 'stale' | 'ready-to-validate' | 'ready-to-ship' | 'published'
 
 /**
@@ -29,6 +30,22 @@ export type Work = {
   plan: { id: string; vault: string; tasksDone: number; tasksTotal: number }
   updatedAt: string
   lastMessage?: string
+  /** Trabalho `novo-produto`: o produto que está nascendo (o `product` é o da família base). */
+  newProduct?: { name: string; slug: string; modality?: string; baseFamily?: string }
+}
+
+/** Anexo do trabalho (nome, tamanho, tipo), guardado fora dos repos. */
+export type WorkAttachment = { n: number; name: string; size: number; kind: AttachmentKind; warnings: string[] }
+
+/** Proposta de mudança de regras do operador (a partir dos anexos): a pessoa aceita ou pede correções. */
+export type Proposal = {
+  status: 'waiting' | 'proposed' | 'revising' | 'accepted'
+  /** `from`: nome de um anexo do trabalho, "pedido" ou "regras atuais"; `summary`: antes → depois. */
+  items: { change: RuleChange; from: string; summary: string }[]
+  questions: string[]
+  at?: string
+  acceptedAt?: string
+  revisions: { text: string; at: string }[]
 }
 
 export type DiffFile = { path: string; insertions: number; deletions: number; status: 'M' | 'A' | 'D' }
@@ -73,6 +90,10 @@ export type WorkDetail = Work & {
   blockers?: string[]
   /** Trabalho `regras`: o change-set, o checklist de cópias e o rules-parity do worktree. */
   rules?: WorkRules
+  attachments?: WorkAttachment[]
+  proposal?: Proposal
+  /** `novo-produto`: as regras aceitas e as lacunas que ficaram para responder. */
+  newProductRules?: { rules: ProductRulesDraft; gaps: RulesGap[] }
 }
 
 // --- trabalho `regras` (espelha `server/works/types.ts`) -------------------------------

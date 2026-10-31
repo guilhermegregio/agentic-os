@@ -241,3 +241,20 @@ test('produto desconhecido → 404', async () => {
   const t = await setup()
   assert.equal((await t.json('/api/products/hyrox')).status, 404)
 })
+
+// Cenário: "Produto em andamento no Início"
+test('Início: produto que só existe num trabalho novo-produto aparece em andamento (nunca no ar) e fora do card da família base', async () => {
+  const novo = { id: 'w-030', title: 'Produto novo: Kettlebell em Casa', product: 'weight-training', kind: 'novo-produto', step: 2, status: 'working', repos: ['agents', 'mastra', 'app'], newProduct: { name: 'Kettlebell em Casa', slug: 'kettlebell-home', modality: 'Musculação em casa', baseFamily: 'nxt-lift' } } as WorkRef
+  const t = await testApp(register, [novo, { id: 'w-031', title: 'Ajuste', product: 'weight-training', step: 3, status: 'working', repos: [] }])
+  cleanups.push(t.cleanup)
+  const { status, body } = await t.json<(Omit<ProductSummary, 'id'> & { id: string; status: string; workId?: string })[]>('/api/products')
+  assert.equal(status, 200)
+  const kb = body.find((p) => p.id === 'kettlebell-home')!
+  assert.equal(kb.status, 'em-andamento')
+  assert.equal(kb.workId, 'w-030')
+  assert.equal(kb.name, 'Kettlebell em Casa')
+  assert.ok(!Object.hasOwn(kb, 'publishedAt'), 'sem data de no ar')
+  assert.deepEqual(kb.works, [{ id: 'w-030', title: 'Produto novo: Kettlebell em Casa', step: 2, status: 'working' }])
+  assert.deepEqual(body.filter((p) => p.id !== 'kettlebell-home').map((p) => p.status), ['no-ar', 'no-ar', 'no-ar'])
+  assert.deepEqual(body.find((p) => p.id === 'weight-training')!.works.map((w) => w.id), ['w-031'], 'o novo-produto não entra no card da família base')
+})

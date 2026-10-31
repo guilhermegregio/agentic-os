@@ -4,7 +4,8 @@
 // (`/api/lab/presets`, `/api/lab/targets`, `POST /api/lab/runs`) e da Qualidade
 // (`GET /api/runs/:id/validation`), sempre em processo — sem importar as features.
 //
-//   GET  /api/products
+//   GET  /api/products                     inclui o produto que só existe num trabalho
+//                                           `novo-produto` ({ status: 'em-andamento', workId })
 //   GET  /api/products/:id[?workId=]        produto + cenários (prontos e salvos) + testes
 //   POST /api/products/:id/simulate         caminho de um cenário no fluxo
 //   POST /api/products/:id/tests/run        "gerar todos": { workId?, semanas?, cycle? } → Lab
@@ -12,13 +13,29 @@ import type { Hono } from 'hono'
 import { PRODUCT_IDS, simulate, type ProductId } from '@agentic-os/nxt-domain'
 import type { AppContext } from '../boot/context.js'
 import { ttlCache } from '../sync/cache.js'
-import { isOpen, worksClient } from '../sync/works.js'
+import { isOpen, worksClient, type WorkRef } from '../sync/works.js'
 import { buildProducts, summaryOf, type Product, type ProductBase } from './build.js'
 import type { Scenario } from './meta.js'
 import { pickWork, readRuns, testRows, type StoredRun } from './tests.js'
 import { need } from '../access/access.js'
 
 const CACHE_MS = 30_000
+
+/** Item de `GET /api/works` de um trabalho `novo-produto` (a feature Trabalhos põe `newProduct`). */
+type NewProductRef = WorkRef & { newProduct?: { name: string; slug: string; modality?: string; baseFamily?: string } }
+
+/** Produto que ainda não existe na main: só no trabalho `novo-produto`. */
+type InProgressProduct = {
+  id: string
+  name: string
+  icon: string
+  description: string
+  appPaths: string[]
+  generatorSummary: string
+  status: 'em-andamento'
+  workId: string
+  works: { id: string; title: string; step: number; status: string }[]
+}
 
 type Preset = Scenario & { product?: string; source?: 'spec' | 'saved' }
 type Target = { kind: 'script' | 'mastra'; id: string }
@@ -42,7 +59,24 @@ export function register(app: Hono, ctx: AppContext) {
     return { status: res.status, body: res.headers.get('content-type')?.includes('application/json') ? ((await res.json().catch(() => null)) as T | null) : null }
   }
 
-  const all = () => cache.get('products', async () => buildProducts({ roots: ctx.roots, works: await works.openWithChanges() }))
+  // trabalho `novo-produto` é do produto que está nascendo, não do produto da família base
+  const all = () => cache.get('products', async () => buildProducts({ roots: ctx.roots, works: (await works.openWithChanges()).filter(({ work }) => work.kind !== 'novo-produto') }))
+
+  /** Produtos que só existem num trabalho `novo-produto` aberto: "Em andamento", nunca "no ar". */
+  const inProgress = async (): Promise<InProgressProduct[]> =>
+    ((await works.list()) as NewProductRef[])
+      .filter((w): w is NewProductRef & { newProduct: NonNullable<NewProductRef['newProduct']> } => w.kind === 'novo-produto' && isOpen(w) && !!w.newProduct?.slug)
+      .map((w) => ({
+        id: w.newProduct.slug,
+        name: w.newProduct.name,
+        icon: '🆕',
+        description: `Produto novo${w.newProduct.modality ? ` · ${w.newProduct.modality}` : ''}: nasce no trabalho ${w.id}.`,
+        appPaths: [`/plan/${w.newProduct.slug}`],
+        generatorSummary: w.newProduct.baseFamily && w.newProduct.baseFamily !== 'nenhuma' ? `a partir de ${w.newProduct.baseFamily}` : 'do zero',
+        status: 'em-andamento',
+        workId: w.id,
+        works: [{ id: w.id, title: w.title, step: w.step, status: w.status ?? 'idle' }],
+      }))
   const base = async (id: string) => (PRODUCT_IDS.includes(id as ProductId) ? (await all()).find((p) => p.id === id) : undefined)
 
   /** Cenários prontos + os salvos pelo "+ cenário" (presets do Lab), sem cache: o novo aparece na hora. */
@@ -72,7 +106,7 @@ export function register(app: Hono, ctx: AppContext) {
     return { ...p, works: mine, scenarios, tests: await testRows(p.id, scenarios, runs, { workId, score }), ...(workId ? { testsWorkId: workId } : {}) }
   }
 
-  app.get('/api/products', need('ver'), async (c) => c.json((await all()).map(summaryOf)))
+  app.get('/api/products', need('ver'), async (c) => c.json([...(await all()).map((p) => ({ ...summaryOf(p), status: 'no-ar' as const })), ...(await inProgress())]))
 
   app.get('/api/products/:id', need('ver'), async (c) => {
     const p = await base(c.req.param('id'))

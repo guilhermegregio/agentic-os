@@ -7,11 +7,12 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { GuardBtn } from '~/components/access'
 import { useAsk } from '~/components/Assistant'
+import { AttachmentPicker, useAttachments } from '~/components/AssistantAttachments'
 import { Badge, Btn, Card, Empty, Field, inputCls, Loading, Mono } from '~/components/ui'
 import { cx } from '~/lib/format'
 import { PRODUCTS, REPOS, type ProductId } from '~/lib/types'
 import { useApi } from '~/lib/use-api'
-import { getExerciseCatalog, getRules, openRulesWork, previewChanges } from './api'
+import { getExerciseCatalog, getRules, openRulesWork, openRulesWorkFromAttachments, previewChanges } from './api'
 import { periodCellDiff, TierBadge } from './RulesView'
 import type { CatalogExercise, ChangeSetPreview, GeneratorRules, RuleChange, Tier } from './types'
 
@@ -418,6 +419,63 @@ function ChangeSet({ product, r, changes, onUndo }: { product: ProductId; r: Gen
           <p className="mt-2 text-[13px] text-muted-foreground">Nada é salvo direto: o trabalho cria uma cópia (worktree) de cada repo, faz a mudança e testa.</p>
         </Card>
       )}
+
+      <AttachRequest product={product} r={r} changes={changes} refused={refused} />
     </div>
+  )
+}
+
+// --- mudar regras a partir de anexos ---------------------------------------------------
+
+/**
+ * Planilha, PDF ou foto do coach: abre o trabalho `regras` sem change-set; o assistente lê
+ * os anexos e manda uma proposta item a item com a origem, que você aceita (ou corrige)
+ * no trabalho. As mudanças marcadas na tela vão junto, como parte do pedido.
+ */
+function AttachRequest({ product, r, changes, refused }: { product: ProductId; r: GeneratorRules; changes: RuleChange[]; refused: number }) {
+  const files = useAttachments()
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [workId, setWorkId] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  return (
+    <Card title="Mudar a partir de arquivos">
+      <p className="mb-3 text-[13px] text-muted-foreground">
+        O assistente lê os anexos e <b className="text-foreground">propõe</b> a mudança item a item, dizendo de qual anexo veio cada uma. O que ele não entender vira pergunta. Nada é aplicado antes de você aceitar a proposta.
+      </p>
+      <AttachmentPicker state={files} />
+      <textarea value={text} onChange={(e) => setText(e.target.value)} rows={2} placeholder="o que mudou? ex.: o coach atualizou a tier list e a periodização da semana 4…" className={cx(inputCls, 'mt-3 h-auto py-2')} />
+      {workId ? (
+        <div role="status" className="mt-3 rounded-md border border-ok/40 bg-ok/10 p-3 text-[15px] text-ok">
+          ✓ Trabalho <b>{workId}</b> aberto com os anexos. Quando a proposta chegar, revise e aceite lá.
+          <Link to={`/works/${workId}`} className="mt-2 block text-primary hover:underline">
+            acompanhar o trabalho →
+          </Link>
+        </div>
+      ) : (
+        <GuardBtn
+          cap="regras:editar"
+          variant="primary"
+          className="mt-3 w-full"
+          disabled={!files.ids.length || files.uploading || busy || refused > 0}
+          onClick={async () => {
+            setBusy(true)
+            setError(null)
+            try {
+              const out = await openRulesWorkFromAttachments({ product, generator: r.id, label: r.label, hasSource: r.origin === 'fonte-unica', changes, text: text.trim(), attachments: files.ids })
+              setWorkId(out.workId ?? out.id ?? null)
+              files.clear()
+            } catch (e) {
+              setError(e instanceof Error ? e.message : String(e))
+            } finally {
+              setBusy(false)
+            }
+          }}
+        >
+          {busy ? 'abrindo…' : `abrir trabalho com ${files.ids.length || 'os'} anexo(s)${changes.length ? ` e ${changes.length} mudança(s)` : ''}`}
+        </GuardBtn>
+      )}
+      {error && <p className="mt-2 text-[13px] text-bad">✕ {error}</p>}
+    </Card>
   )
 }

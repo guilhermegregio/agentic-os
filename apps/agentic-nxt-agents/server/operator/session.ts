@@ -40,24 +40,42 @@ export function operatorPlace(w: WorkRecord, deps: Pick<OperatorDeps, 'dataDir' 
   return { cwd, additionalDirectories: otherDirs(w, deps, cwd) }
 }
 
-/** Os demais worktrees + as mains (só leitura), menos o `cwd`. */
-const otherDirs = (w: WorkRecord, deps: Pick<OperatorDeps, 'roots'>, cwd: string) =>
-  [...w.worktrees.map((x) => x.path), ...Object.values(deps.roots)].filter((d) => d !== cwd)
+/** Anexos do trabalho (fora dos repos): o operador lê daqui. */
+export const attachmentsHome = (dataDir: string, id: string) => join(workHome(dataDir, id), 'attachments')
+
+const inside = (dir: string, root: string) => dir === root || dir.startsWith(`${root}/`)
+
+/**
+ * Os demais worktrees + as mains (só leitura), menos o `cwd`. Com anexos, a pasta deles
+ * entra também (só leitura: o guard só libera escrita nos worktrees) — inclusive depois
+ * que o `cwd` vai para o worktree.
+ */
+const otherDirs = (w: WorkRecord, deps: Pick<OperatorDeps, 'roots' | 'dataDir'>, cwd: string) => {
+  const att = attachmentsHome(deps.dataDir, w.id)
+  const extra = w.attachments?.length && !inside(att, cwd) ? [att] : []
+  return [...w.worktrees.map((x) => x.path), ...Object.values(deps.roots), ...extra].filter((d) => d !== cwd)
+}
 
 export function workContext(w: WorkRecord, deps: Pick<OperatorDeps, 'apiBase' | 'token' | 'roots'>): string {
   const auth = deps.token ? ` x-nxtag-token:${deps.token}` : ''
   const wts = w.worktrees.length ? w.worktrees.map((x) => `  - ${x.repo} (${REPO_NAMES[x.repo]}): ${x.path}`).join('\n') : '  - (nenhum ainda)'
-  return `
-## Este trabalho
+  const att = w.attachments?.length ? `\n- anexos (só leitura, fora dos repos): ${dirname(w.attachments[0].file)}` : ''
+  if (w.draft)
+    return `
+## Este rascunho de produto novo
 
-- id: ${w.id} — produto: ${w.product} — tipo: ${w.kind}
-- pedido original: ${w.ask}${w.about ? `\n- contexto: ${w.about}` : ''}
-- branch (a mesma em todos os repos que ele toca): \`${w.branch}\`
-- plano kb: \`${w.kbPlan.slug}\` no vault \`${w.kbPlan.vault}\`
+- id: ${w.id} — ainda **não é trabalho**: sem worktree, sem plano kb. Não edite repo nenhum.${att}
 - mains (só leitura): ${Object.entries(deps.roots).map(([k, p]) => `${k}=${p}`).join(', ')}
-- worktrees:
-${wts}
-
+- chame o app com o token:${auth || ' (sem token)'}
+`
+  const prep =
+    w.proposal && w.proposal.status !== 'accepted'
+      ? `
+### Antes do aceite, nada de worktree
+Este trabalho espera a sua **proposta** e o aceite da pessoa. O app recusa preparar
+worktree antes disso. Mande a proposta com \`POST ${deps.apiBase}/api/works/${w.id}/proposal\`.
+`
+      : `
 ### Preparar os worktrees (só nos repos que o trabalho toca)
 Decida quais repos o pedido toca (\`app\`, \`mastra\`, \`agents\`) e peça ao app:
 
@@ -69,6 +87,17 @@ O app cria os worktrees com a branch acima (layout do \`wtree\`), abre o plano k
 ainda não existir e reabre esta conversa dentro do worktree principal. Não crie
 worktree na mão nem edite as mains. Repo que o trabalho não toca fica sem worktree.
 `
+  return `
+## Este trabalho
+
+- id: ${w.id} — produto: ${w.product} — tipo: ${w.kind}
+- pedido original: ${w.ask}${w.about ? `\n- contexto: ${w.about}` : ''}
+- branch (a mesma em todos os repos que ele toca): \`${w.branch}\`
+- plano kb: \`${w.kbPlan.slug}\` no vault \`${w.kbPlan.vault}\`
+- mains (só leitura): ${Object.entries(deps.roots).map(([k, p]) => `${k}=${p}`).join(', ')}
+- worktrees:
+${wts}${att}
+${prep}`
 }
 
 export function systemPromptFor(w: WorkRecord, deps: Pick<OperatorDeps, 'apiBase' | 'token' | 'roots' | 'knowledge'>): string {

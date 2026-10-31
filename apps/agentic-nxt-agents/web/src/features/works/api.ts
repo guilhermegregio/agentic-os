@@ -16,8 +16,8 @@ export const getWork = (id: string) =>
 /** Aba "Regras" do trabalho `regras`: diferença entre o no ar (main) e o worktree, regra a regra. */
 export const getRulesDiff = (id: string) => request<RulesDiff>(`/api/works/${id}/rules-diff`, () => ({ workId: id, generators: [] }))
 
-export const sendToOperator = (id: string, text: string) =>
-  post<{ ok: true }>(`/api/works/${id}/session/messages`, { text }, () => ({ ok: true }))
+export const sendToOperator = (id: string, text: string, attachments?: string[]) =>
+  post<{ ok: true }>(`/api/works/${id}/session/messages`, { text, ...(attachments?.length ? { attachments } : {}) }, () => ({ ok: true }))
 
 export const interruptOperator = (id: string) => post<{ ok: boolean }>(`/api/works/${id}/session/interrupt`, {}, () => ({ ok: true }))
 
@@ -50,6 +50,20 @@ export const publishWork = (id: string) => act<WorkDetail>(`/api/works/${id}/pub
 
 export const prepareWork = (id: string, repos: RepoKey[]) =>
   act<{ worktrees: { repo: RepoKey; path: string }[] }>(`/api/works/${id}/prepare`, { repos }, () => ({ worktrees: [] }))
+
+/** Aceitar a proposta do operador (`regras:editar`): vira o change-set do trabalho `regras`. */
+export const acceptProposal = (id: string) =>
+  act<WorkDetail>(`/api/works/${id}/proposal/accept`, {}, () => {
+    const d = mockWork(id)
+    return { ...d, proposal: d.proposal && { ...d.proposal, status: 'accepted', acceptedAt: new Date().toISOString() }, rules: d.rules && d.proposal ? { ...d.rules, changes: d.proposal.items.map((i) => i.change) } : d.rules }
+  })
+
+/** "Pedir correções": o texto vai ao operador; a proposta espera a versão corrigida. */
+export const reviseProposal = (id: string, text: string) =>
+  act<WorkDetail>(`/api/works/${id}/proposal/revise`, { text }, () => {
+    const d = mockWork(id)
+    return { ...d, proposal: d.proposal && { ...d.proposal, status: 'revising', revisions: [...d.proposal.revisions, { text, at: new Date().toISOString() }] } }
+  })
 
 /** Encerrar: só remove com `confirm` igual ao id do trabalho. */
 export const closeWork = (id: string, confirm: string) =>

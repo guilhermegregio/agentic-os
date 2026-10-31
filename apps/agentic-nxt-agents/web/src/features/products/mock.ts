@@ -169,7 +169,7 @@ export function product(id: ProductId): Product {
     id,
     ...meta[id],
     health: questionsHealth(id),
-    works: details.filter((w) => w.product === id).map((w) => ({ id: w.id, title: w.title, step: w.step, status: w.status })),
+    works: details.filter((w) => w.product === id && w.kind !== 'novo-produto').map((w) => ({ id: w.id, title: w.title, step: w.step, status: w.status })),
     flow: flows[id],
     generators: generators[id],
     scenarios: scenarios[id],

@@ -9,6 +9,7 @@ import { useApi } from '~/lib/use-api'
 import { closeWork, getWork, publishWork, validateWork } from './api'
 import { kindMeta, placeLabel, statusMeta } from './meta'
 import { DeployBtn, PublishLink, useDeployStatus } from './deploy-guard'
+import { AttachmentsCard, NewProductCard, ProposalCard } from './ProposalCard'
 import { RulesWorkPanel } from './RulesWorkPanel'
 import { SessionPanel } from './SessionPanel'
 import { WORK_STEPS, type PlanTask, type WorkDetail } from './types'
@@ -42,6 +43,7 @@ export function WorkDetailPage() {
               </Badge>
             </Link>
             <Badge tone={kindMeta[w.kind].tone}>{kindMeta[w.kind].label}</Badge>
+            {w.newProduct && <Badge tone="warn">🆕 {w.newProduct.name} · em andamento</Badge>}
             <span className="inline-flex items-center gap-1.5">
               <Dot tone={statusMeta[w.status].tone} pulse={statusMeta[w.status].pulse} /> {statusMeta[w.status].label}
             </span>
@@ -68,7 +70,11 @@ export function WorkDetailPage() {
             <blockquote className="border-l-2 border-primary pl-3 text-[15px] italic text-foreground/90">{w.ask}</blockquote>
           </Card>
 
-          {w.rules && <RulesWorkPanel w={w} />}
+          <AttachmentsCard w={w} />
+          <ProposalCard w={w} onChange={(next) => (next ? setData(next) : reload())} />
+          <NewProductCard w={w} />
+
+          {w.rules && (!w.proposal || w.proposal.status === 'accepted') && <RulesWorkPanel w={w} />}
 
           {w.ship && <ShipPlan w={w} />}
 

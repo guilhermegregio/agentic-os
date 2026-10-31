@@ -36,6 +36,9 @@ const EXPECTED: Record<string, string> = {
   'POST /api/access/qr': 'acessos:gerenciar',
   'POST /api/access/qr/redeem': 'public',
   'GET /api/access/audit': 'acessos:gerenciar',
+  // anexos (upload para o staging; prender ao pedido é dos trabalhos)
+  'POST /api/attachments': 'anexos:enviar',
+  'DELETE /api/attachments/:id': 'anexos:enviar',
   // publicar (receita fixa; dry-run para admin e operador; executar e desfazer só com deploy)
   'GET /api/deploy/status': 'ver',
   'GET /api/works/:id/publish/plan': 'ver',
@@ -101,6 +104,16 @@ const EXPECTED: Record<string, string> = {
   'POST /api/works/:id/session/interrupt': 'trabalhos:operar',
   'POST /api/works/:id/session/permissions/:pid': 'trabalhos:operar',
   'GET /api/works/:id/session/events': 'ver',
+  'POST /api/works/:id/proposal': 'trabalhos:operar', // o operador manda a proposta
+  'POST /api/works/:id/proposal/accept': 'regras:editar',
+  'POST /api/works/:id/proposal/revise': 'trabalhos:operar',
+  // produto novo (rascunho → trabalho novo-produto); anexo no pedido exige anexos:enviar
+  'POST /api/products/drafts': 'produtos:criar',
+  'GET /api/products/drafts/:id': 'ver',
+  'POST /api/products/drafts/:id/recognized': 'trabalhos:operar',
+  'POST /api/products/drafts/:id/rules': 'trabalhos:operar',
+  'POST /api/products/drafts/:id/revise': 'produtos:criar',
+  'POST /api/products/drafts/:id/accept': 'produtos:criar',
   'POST /api/works/:id/validate': 'trabalhos:operar',
   'POST /api/works/:id/publish': 'deploy', // "marcar como no ar"
   'POST /api/works/:id/close': 'trabalhos:operar',
@@ -108,7 +121,7 @@ const EXPECTED: Record<string, string> = {
 
 test('toda rota registrada pelas features reais declara capacidade', async () => {
   const names = (await discoverFeatures(SERVER_DIR)).map((f) => f.name)
-  assert.deepEqual(names, ['access', 'deploy', 'lab', 'preview', 'products', 'quality', 'rules', 'sync', 'works'])
+  assert.deepEqual(names, ['access', 'attachments', 'deploy', 'lab', 'preview', 'products', 'quality', 'rules', 'sync', 'works'])
   const { app, features } = await createApp(realCtx(), { featuresDir: SERVER_DIR })
   assert.deepEqual(features, names)
   assert.deepEqual(routesWithoutCap(app), [])

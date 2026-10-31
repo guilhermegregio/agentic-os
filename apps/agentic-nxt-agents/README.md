@@ -1,13 +1,17 @@
 # agentic-nxt-agents
 
 App web para operar, por produto (Musculação, Força para Corredores, Corrida), os agents
-de geração de treino da NXT **sem nunca fazer deploy**: ver o que está no ar (main) e o
-que está sendo mexido (worktrees), pedir ajustes ao operador (Claude), conferir o
-pareamento das perguntas da anamnese, gerar treinos no Lab, ver o run com os cards reais
-do app, validar, dar feedback e acompanhar a qualidade.
+de geração de treino da NXT. Com ele você vê o que está no ar (main) e o que está sendo
+mexido (worktrees), pede ajustes ao operador (Claude), confere o pareamento das
+perguntas da anamnese, gera treinos no Lab, vê o run com os cards reais do app, valida,
+dá feedback e acompanha a qualidade. **O assistente nunca faz deploy.** Só um humano
+admin publica, pela tela, por receita fixa (ver [Publicar](#publicar)). Abre do celular
+pela tailnet, com token por pessoa (ver [Acessos e papéis](#acessos-e-papéis)).
 
-Plano, decisões e contrato vivem no vault (`kb`): plano `agentic-nxt-agents`, contrato
-`agentic-os/behaviors/agentic-nxt-agents.feature.md`.
+Plano, decisões e contrato vivem no vault (`kb`): planos `agentic-nxt-agents` e
+`agentic-nxt-acesso-remoto`, contratos `agentic-os/behaviors/agentic-nxt-agents.feature.md`
+e `agentic-os/behaviors/agentic-nxt-acesso-remoto.feature.md`, ADR "Deploy pelo
+agentic-nxt-agents só por humano admin, via receita fixa".
 
 | Projeto Nx | Caminho | O que é |
 | --- | --- | --- |
@@ -58,6 +62,62 @@ header do token: o `GET /api/preview/cards` devolve um cookie opaco `nxtag_previ
 (HttpOnly, `SameSite=Strict`, `Path=/preview/`) que aponta, só na memória do server, para
 o token; revogar o token corta o preview no pedido seguinte.
 
+## Acessos e papéis
+
+Cada pessoa (e cada aparelho) entra com um **token** `nxtag_<id>_<segredo>`. O servidor
+guarda só o hash (scrypt), em `NXTAG_DATA_DIR/access/tokens.json`. A auditoria fica em
+`access/audit.jsonl`. O token vai no header `x-nxtag-token`; só o SSE usa `?token=`, porque
+o `EventSource` não manda header. No navegador, o token fica no `localStorage` do aparelho
+até "trocar de acesso / sair" (rodapé do menu). **Quem decide é a API**: toda rota declara
+a capacidade (`need(...)`), e uma rota sem declaração derruba o boot. A tela só esconde ou
+trava o botão e mostra o motivo ("Seu acesso não permite …").
+
+| papel | capacidades |
+| --- | --- |
+| **admin** | todas, inclusive `deploy` (Publicar, "marcar como no ar") e `acessos:gerenciar` (tela Acessos) |
+| **operador** | todas menos `deploy` e `acessos:gerenciar`: criar trabalho, conversar com o assistente, validar, gerar pelo Mastra, promover, dry-run do Publicar |
+| **validador** | `ver`, `lab:script` (gerar pelo script) e `feedback` |
+| **leitura** | `ver` |
+| **avulso** | capacidades escolhidas uma a uma: sempre `ver` e pelo menos mais uma; **nunca** `deploy` nem `acessos:gerenciar` (nem pela API) |
+
+Capacidades: `ver`, `lab:script`, `lab:mastra`, `feedback`, `trabalhos:criar`,
+`trabalhos:operar`, `qualidade:promover`, `regras:editar`, `anexos:enviar`,
+`produtos:criar`, `deploy` e `acessos:gerenciar` (`server/access/caps.ts`).
+
+- **Loopback de verdade** é um pedido de 127.0.0.1/::1 **sem** cabeçalho de proxy
+  (`X-Forwarded-For`, `Forwarded`, `X-Real-IP`, `Tailscale-User-*`). Sem token, ele vale
+  como **operador** (`NXTAG_LOOPBACK_ROLE`, default `operador`; `none` exige token também
+  na máquina). Publicar e gerenciar acessos pedem token admin **mesmo local**. Pedido do
+  `tailscale serve` nunca conta como loopback.
+- **Sem token fora do loopback**, a API responde 401 e a tela vai para **Entrar**. O mesmo
+  vale para token inválido, revogado ("Acesso revogado por … em …") ou vencido. Um token
+  revogado durante o uso derruba a pessoa para Entrar na próxima ação.
+- `NXTAG_TOKEN` (legado) continua valendo como admin, identificado como acesso `env`.
+- O assistente do trabalho chama a API com um token que fica só em memória e vale como
+  **operador, nunca admin**, qualquer que seja o token de quem abriu a sessão.
+
+**Primeiro admin** (o token aparece uma única vez):
+
+```bash
+pnpm nx run agentic-nxt-agents:access -- create --role admin --name "Gregio · notebook" --days 90
+pnpm nx run agentic-nxt-agents:access -- list
+pnpm nx run agentic-nxt-agents:access -- revoke <id>
+```
+
+Depois disso, tudo pela tela **Acessos** (só admin):
+
+- **"+ novo acesso"**: nome, papel (ou avulso) e validade. O segredo aparece **uma vez**,
+  com "copiar token" e um QR. O QR é de **uso único e vence em 10 minutos**: o link leva
+  `#qr=<código>` no fragmento, que não vai ao servidor como URL, e nunca leva o token. O
+  token copiado vale pela validade escolhida.
+- **lista**: nome, papel, começo do token, quem criou, último uso, de onde (aparelho e IP)
+  e validade. Os revogados aparecem esmaecidos.
+- **revogar** pede confirmação, vale no pedido seguinte e não dá para desfazer.
+- **Auditoria**: quando, quem (com o papel), o que aconteceu e de onde, com os filtros
+  tudo, negados, publicações e acessos. Entram entrar, criar e revogar acesso, as escritas
+  nos trabalhos, gerar no Lab, cada passo de uma publicação e toda tentativa negada (401
+  com token e todo 403).
+
 ## Usar pelo celular (Tailscale)
 
 Só pela tailnet, com o HTTPS do Tailscale, e a API continua escutando em loopback. Nunca
@@ -107,7 +167,8 @@ Alternativa sem HTTPS: `NXTAG_HOST=tailscale` faz a API escutar direto no IP do
 Tailscale (`http://<ip-tailscale>:4748`, só com pelo menos um token cadastrado). Prefira o
 `tailscale serve`.
 
-Gates: `pnpm nx run-many -t typecheck,test,lint` e `pnpm nx build agentic-nxt-agents-web`.
+Gates: `pnpm nx run-many -t typecheck,test,lint`, `pnpm nx build agentic-nxt-agents-web` e
+`pnpm nx e2e agentic-nxt-agents` (ver [e2e](#e2e)).
 
 ### Envs `NXTAG_*`
 
@@ -117,7 +178,11 @@ está no shell vence o arquivo. Lista comentada em `.env.example` (seção agent
 
 | env | default | para quê |
 | --- | --- | --- |
-| `NXTAG_PORT` / `NXTAG_HOST` | `4748` / `127.0.0.1` | API; fora do loopback exige `NXTAG_TOKEN` (header `x-nxtag-token` ou `?token=`) |
+| `NXTAG_PORT` / `NXTAG_HOST` | `4748` / `127.0.0.1` | API; `tailscale` = IP do Tailscale; fora do loopback só sobe com pelo menos um token cadastrado (ou `NXTAG_TOKEN`) |
+| `NXTAG_TOKEN` | — | token legado: vale como admin (acesso `env`) |
+| `NXTAG_LOOPBACK_ROLE` | `operador` | papel do loopback de verdade sem token (`admin`, `operador`, `validador`, `leitura` ou `none`) |
+| `NXTAG_DEPLOY` | — | `1` liga o Publicar (ver [Publicar](#publicar)); qualquer outro valor = desligado |
+| `MASTRA_SSH_HOST` | `nxtapp-vps` | host SSH da VPS nas receitas do Mastra/Skills |
 | `NXTAG_DATA_DIR` | `~/.local/state/agentic-nxt-agents` | trabalhos, runs (`runs/<id>.json`), feedback, sessões, procs |
 | `NXTAG_APP_REPO` / `NXTAG_MASTRA_REPO` / `NXTAG_AGENTS_REPO` | `<NXTAG_CODE_DIR>/<repo>` | mains "no ar" |
 | `NXTAG_CODE_DIR` / `NXTAG_WORKTREES_DIR` | `~/code` / `~/code/worktrees` | base dos repos e dos worktrees |
@@ -162,6 +227,45 @@ O operador roda no `AgentSession` com `cwd` no worktree do trabalho e o guard
 Comandos de desenvolvimento (testes, `pnpm verify`, graders, Mastra local, `make seed-skills`)
 seguem liberados. Merge e deploy são sempre do humano: o app mostra o roteiro.
 
+## Publicar
+
+Um **admin** publica, pela tela, um trabalho em "Pronto p/ produção" (`/works/<id>/publicar`).
+Quem executa é o **servidor**, por **receita fixa** (`server/deploy/recipes.ts`): argv sem
+shell, a mesma lista sempre para aquele repo. O assistente nunca publica, porque o guard
+de deploy acima continua igual. Decisão registrada na ADR "Deploy pelo agentic-nxt-agents
+só por humano admin, via receita fixa".
+
+| receita | repo | passos de produção | rollback |
+| --- | --- | --- | --- |
+| Mastra | nxtapp-vps | `make deploy-mastra` | `make deploy-mastra-rollback TAG=<tag que estava no ar>` |
+| Skills | nxtapp-vps | `make sync-vps` → `make seed-skills-prod` | não tem (desfazer é manual) |
+| App | nxt-app-workout | `git push origin main` (o GitHub Actions publica no Fly.io) | não tem |
+| só merge | nxt-training-agents (e nxtapp-vps fora de Mastra/Skills) | — | — |
+
+Toda receita começa conferindo a main limpa e juntando a branch do trabalho com
+`git merge --ff-only`. As receitas rodam nesta ordem: Mastra e Skills antes do App. Ficam
+**fora** de qualquer receita `supabase db push`, `make sync-vps-env`, os alvos que só
+rodam dentro da VPS e o deploy de workflows do n8n.
+
+- **Desligado por padrão.** Sem `NXTAG_DEPLOY=1`, "publicar…" aparece travado com
+  "publicar está desligado neste servidor" e a API responde 403 com a mesma frase. O
+  roteiro de merge e deploy para executar por fora continua na tela.
+- **Dry-run** (admin e operador) mostra os comandos exatos, onde cada um roda e as
+  checagens: main limpa, merge possível, servidor alcançável e a tag do Mastra no ar.
+  Não altera repo, servidor nem banco. Validador e leitura só veem a receita.
+- **Confirmar**: "publicar <produto> agora" só habilita quando você digita exatamente o
+  nome do produto, e a API recusa um nome diferente. Receita sem rollback avisa antes que
+  desfazer será manual.
+- **Log ao vivo** (SSE) com o comando, a saída e um ✓ por passo. No fim aparece
+  "<produto> está no ar" e o trabalho vai para "No ar". Um passo que falha para tudo: o
+  trabalho fica em "Pronto p/ produção" e, se a receita tiver rollback, aparece
+  "desfazer (rollback)", que roda na ordem inversa dos repos.
+- **Uma publicação por vez** no servidor. Cada passo entra na auditoria com quem, de onde,
+  o trabalho, o resultado e o tempo total.
+- `MASTRA_SSH_HOST` (default `nxtapp-vps`) é o host do SSH das checagens e da tag do
+  Mastra. Push e deploy usam as credenciais da conta que roda o app.
+- "Marcar como no ar" à mão (depois de mergear por fora) também é só para admin.
+
 ## e2e
 
 ```bash
@@ -170,16 +274,36 @@ NX_TUI=false pnpm nx e2e agentic-nxt-agents --outputStyle=static
 
 Playwright com o Chromium do nixpkgs: o target exporta `PLAYWRIGHT_BROWSERS_PATH` de
 `nix build nixpkgs#playwright-driver.browsers` (se já não estiver no env) — a versão de
-`@playwright/test` fica fixada na do `playwright-driver` do nixpkgs. Sobe sozinho, nas
-portas 4767 (API) e 5187 (web):
+`@playwright/test` fica fixada na do `playwright-driver` do nixpkgs. Sobe sozinho **dois
+servidores** (`e2e/server.ts`) e roda **três projetos** (`e2e/playwright.config.ts`, portas
+e pastas em `e2e/env.ts`):
+
+| projeto | viewport | servidor | specs |
+| --- | --- | --- | --- |
+| `desktop` | 1600×1000 | API sem controle de acesso em 4767 + Vite do web em 5187 | `flow`, `cards` |
+| `acesso` | 1600×1000 | **origem única** em 4768: `vite build` do web + API servindo o `web/dist`, com tokens, auditoria e `NXTAG_DEPLOY=1` | `access` |
+| `mobile` | 390×844 (touch, 1×) | o mesmo da origem única | `mobile` |
+
+Nos projetos `acesso` e `mobile`, todo pedido do navegador leva os cabeçalhos do
+`tailscale serve` (`X-Forwarded-For`, `Tailscale-User-Login`). Por isso nunca é loopback
+e precisa de token, como um celular pela tailnet. As chamadas "da própria máquina" no spec
+usam o `fetch` do Node, porque os contextos do Playwright herdam esses cabeçalhos. Rodar
+um projeto só: `pnpm nx e2e agentic-nxt-agents -- --project=mobile`. Com
+`NXTAG_E2E_SKIP_BUILD=1` o `web/dist` que já existe é reaproveitado.
 
 - `e2e/server.ts`: o app real com todas as features, mas sobre um **sandbox**
-  (`~/code/.scratchpad/agentic-nxt-agents-e2e`, `NXTAG_E2E_DIR`): `app` = fixture do
-  `nxt-domain` (com a preferência desencontrada de Força para Corredores), `mastra` e
-  `agents` = `git clone --shared` das mains reais (sem remoto) com os `node_modules` do
-  Mastra linkados. Sessão do operador falsa (sem Claude) que tenta deploy e escrita na
-  main — o guard real nega —, kb falso em memória e `POST /api/__e2e/works/:id/operate`
-  fazendo o papel do operador (commit no worktree + plano com a task em review).
+  (`~/code/.scratchpad/agentic-nxt-agents-e2e`, `NXTAG_E2E_DIR`; o servidor com acesso
+  usa `…-e2e-acesso`). O `app` é a fixture do `nxt-domain` (com a preferência
+  desencontrada de Força para Corredores). O `mastra` e o `agents` são `git clone --shared`
+  das mains reais (sem remoto), com os `node_modules` do Mastra linkados. A sessão do
+  operador é falsa (sem Claude): ela tenta deploy e escrita na main, e o guard real nega.
+  O kb é falso, em memória, e `POST /api/__e2e/works/:id/operate` faz o papel do operador
+  (commit no worktree + plano com a task em review). Com `NXTAG_E2E_ACCESS=1`, o acesso
+  é instalado como no boot real (`createAccess`), e `NXTAG_E2E_WEB_DIST` serve o web na
+  mesma porta. **O Publicar usa sempre receitas falsas** (`fakeRecipes`): main limpa e
+  `git merge --ff-only` na "main" do sandbox, tag e "deploy" por `echo`/`node -e`. Qualquer
+  passo que não seja `git` local, `echo` ou `node -e` derruba o boot. Nenhuma receita real
+  roda no e2e.
 - `e2e/flow.spec.ts`: pedir ajuste → trabalho → guard → worktrees → no ar × trabalho
   (piorou + pedir correção) → cards → feedback → enviar ao agent → rerun do topo
   comparando → validar → "Pronto para produção" → pareamento das perguntas → checagens.
@@ -187,10 +311,23 @@ portas 4767 (API) e 5187 (web):
 - `e2e/cards.spec.ts`: o card de um `parsed_data` fixo
   (`web/src/features/run/fixtures/advanced-w1.json`) na tela Run × na rota de preview
   isolada (a do iframe de worktree) × a baseline `e2e/baseline/`, com `pixelmatch`
-  (tolerância `NXTAG_E2E_PIXEL_TOLERANCE`, default 0,2%). Mudou o card de propósito no
-  app? Regrave com `NXTAG_E2E_UPDATE_BASELINE=1`. A comparação com o white-label rodando
-  local não está na suíte: exige Supabase + login + uma linha de `microcycle` com o
-  mesmo `parsed_data`.
+  (tolerância `NXTAG_E2E_PIXEL_TOLERANCE`, default 0,2%; a medida sai no log). Mudou o
+  card de propósito no app? Regrave com `NXTAG_E2E_UPDATE_BASELINE=1`. A comparação com o
+  white-label rodando local não está na suíte: exige Supabase + login + uma linha de
+  `microcycle` com o mesmo `parsed_data`.
+- `e2e/access.spec.ts`: o spec começa com 401 sem token e a tela indo para Entrar. Depois:
+  primeiro admin pela CLI, entrar colando o token (e continuar dentro ao recarregar),
+  token inválido e vencido, Acessos (criar com papel pela tela, segredo uma vez, QR de uso
+  único, avulso travado também na API). Em seguida, os 4 papéis vendo e não vendo os
+  botões, o 403 da API auditado como negado e o Publicar com a receita falsa (dry-run sem
+  mudar nada → confirmação pelo nome → log → "No ar" → desfazer → auditoria). Fecha com
+  Publicar desligado no outro servidor, revogar (quem está usando cai para Entrar) e sair.
+- `e2e/mobile.spec.ts` (390×844, token admin pela tailnet): barra inferior e gaveta com o
+  selo, Produto e pareamento em cartões, Run (cards visíveis na largura do aparelho e
+  iguais ao preview isolado com 0 px de diferença, validação e feedback em abas), Trabalhos
+  e Trabalho (conversa em tela cheia, ao vivo, sem token na barra), Testar em uma coluna,
+  Qualidade, Sync, Acessos e Publicar. Todas as telas são checadas sem rolagem horizontal,
+  com alvos de toque de pelo menos 44 px e sem nenhum pedido fora da origem única.
 
-Resultados e traces em `~/code/.scratchpad/agentic-nxt-agents-e2e-results`
+Resultados, traces e os PNGs dos cards em `~/code/.scratchpad/agentic-nxt-agents-e2e-results`
 (`NXTAG_E2E_OUTPUT`).

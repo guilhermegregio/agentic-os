@@ -1,0 +1,872 @@
+[
+  {
+    "name": "Puxada Alta Pronada (carga max)",
+    "tier": "S",
+    "type": "FIXO",
+    "group": "Costas",
+    "factor": 15,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Remada Curvada Barra",
+    "tier": "S",
+    "type": "LIVRE",
+    "group": "Costas",
+    "factor": 30,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Remada Baixa Triângulo",
+    "tier": "A",
+    "type": "FIXO",
+    "group": "Costas",
+    "factor": 15,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Puxada Alta Supinada",
+    "tier": "A",
+    "type": "FIXO",
+    "group": "Costas",
+    "factor": 15,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Remada Articulada Máquina",
+    "tier": "A",
+    "type": "FIXO",
+    "group": "Costas",
+    "factor": 10,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Pull-Over no Cabo (barra reta)",
+    "tier": "A",
+    "type": "CABLE",
+    "group": "Costas",
+    "factor": 15,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Remada Curvada com Halteres",
+    "tier": "A",
+    "type": "LIVRE",
+    "group": "Costas",
+    "factor": 25,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Crucifixo Invertido no Cabo",
+    "tier": "B",
+    "type": "CABLE",
+    "group": "Costas",
+    "factor": 15,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Remada Alta no Cabo",
+    "tier": "B",
+    "type": "CABLE",
+    "group": "Costas",
+    "factor": 15,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Puxada com Corda (abertura)",
+    "tier": "B",
+    "type": "CABLE",
+    "group": "Costas",
+    "factor": 15,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Puxada Ilíaca Cabo",
+    "tier": "A",
+    "type": "CABLE",
+    "group": "Costas",
+    "factor": 15,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Supino Reto com Barra",
+    "tier": "S",
+    "type": "LIVRE",
+    "group": "Peitoral",
+    "factor": 30,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Supino no Smith Machine",
+    "tier": "S",
+    "type": "FIXO",
+    "group": "Peitoral",
+    "factor": 25,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Supino Inclinado Halteres",
+    "tier": "A",
+    "type": "LIVRE",
+    "group": "Peitoral",
+    "factor": 25,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Supino Vertical Máquina",
+    "tier": "A",
+    "type": "FIXO",
+    "group": "Peitoral",
+    "factor": 10,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Supino Inclinado Máquina",
+    "tier": "A",
+    "type": "FIXO",
+    "group": "Peitoral",
+    "factor": 10,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Peck Deck",
+    "tier": "B",
+    "type": "FIXO",
+    "group": "Peitoral",
+    "factor": 10,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Crucifixo Inclinado no Cabo",
+    "tier": "A",
+    "type": "CABLE",
+    "group": "Peitoral",
+    "factor": 20,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Crucifixo Crossover (polia média)",
+    "tier": "B",
+    "type": "CABLE",
+    "group": "Peitoral",
+    "factor": 15,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Dips no Banco BW",
+    "tier": "B",
+    "type": "BW",
+    "group": "Peitoral",
+    "factor": 5,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Desenvolvimento Halteres (carga max)",
+    "tier": "S",
+    "type": "LIVRE",
+    "group": "Ombros",
+    "factor": 25,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Desenvolvimento Barra",
+    "tier": "S",
+    "type": "LIVRE",
+    "group": "Ombros",
+    "factor": 30,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Desenvolvimento na Máquina",
+    "tier": "A",
+    "type": "FIXO",
+    "group": "Ombros",
+    "factor": 10,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Arnold Press com Halteres",
+    "tier": "A",
+    "type": "LIVRE",
+    "group": "Ombros",
+    "factor": 25,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Elevação Lateral na Polia Baixa",
+    "tier": "B",
+    "type": "CABLE",
+    "group": "Ombros",
+    "factor": 15,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Elevação Lateral com Halteres",
+    "tier": "B",
+    "type": "LIVRE",
+    "group": "Ombros",
+    "factor": 15,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Elevação Lateral na Máquina",
+    "tier": "B",
+    "type": "FIXO",
+    "group": "Ombros",
+    "factor": 10,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Crucifixo Invertido com Halteres",
+    "tier": "A",
+    "type": "LIVRE",
+    "group": "Ombros",
+    "factor": 20,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Crucifixo Invertido no Cabo",
+    "tier": "B",
+    "type": "CABLE",
+    "group": "Ombros",
+    "factor": 15,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Face Pull na Polia (corda)",
+    "tier": "B",
+    "type": "CABLE",
+    "group": "Ombros",
+    "factor": 15,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Rosca Direta com Barra EZ",
+    "tier": "A",
+    "type": "LIVRE",
+    "group": "Bíceps",
+    "factor": 20,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Rosca Inclinada 45° Halteres",
+    "tier": "A",
+    "type": "LIVRE",
+    "group": "Bíceps",
+    "factor": 25,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Rosca Spider com Halteres",
+    "tier": "A",
+    "type": "LIVRE",
+    "group": "Bíceps",
+    "factor": 20,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Rosca no Cabo em Pé",
+    "tier": "B",
+    "type": "CABLE",
+    "group": "Bíceps",
+    "factor": 15,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Rosca Scott na Máquina",
+    "tier": "B",
+    "type": "FIXO",
+    "group": "Bíceps",
+    "factor": 10,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Rosca Alternada com Supinação",
+    "tier": "A",
+    "type": "LIVRE",
+    "group": "Bíceps",
+    "factor": 15,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Rosca Inversa no Cabo",
+    "tier": "B",
+    "type": "CABLE",
+    "group": "Bíceps",
+    "factor": 15,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Rosca Direta Barra",
+    "tier": "A",
+    "type": "LIVRE",
+    "group": "Bíceps",
+    "factor": 20,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Rosca Martelo Halteres",
+    "tier": "A",
+    "type": "LIVRE",
+    "group": "Bíceps",
+    "factor": 15,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Tríceps Testa Barra EZ",
+    "tier": "A",
+    "type": "LIVRE",
+    "group": "Tríceps",
+    "factor": 20,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Tríceps Katana no Cabo",
+    "tier": "B",
+    "type": "CABLE",
+    "group": "Tríceps",
+    "factor": 15,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Tríceps Corda Polia",
+    "tier": "B",
+    "type": "CABLE",
+    "group": "Tríceps",
+    "factor": 15,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Overhead Triceps no Cabo",
+    "tier": "A",
+    "type": "CABLE",
+    "group": "Tríceps",
+    "factor": 15,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Tríceps Polia Unilateral",
+    "tier": "B",
+    "type": "CABLE",
+    "group": "Tríceps",
+    "factor": 15,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Dips no Banco BW",
+    "tier": "B",
+    "type": "BW",
+    "group": "Tríceps",
+    "factor": 5,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Supino Fechado com Halteres",
+    "tier": "A",
+    "type": "LIVRE",
+    "group": "Tríceps",
+    "factor": 20,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Tríceps Pulley Corda",
+    "tier": "B",
+    "type": "CABLE",
+    "group": "Tríceps",
+    "factor": 15,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Tríceps Pulley Barra Reta",
+    "tier": "B",
+    "type": "CABLE",
+    "group": "Tríceps",
+    "factor": 15,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Agachamento Smith (cadência)",
+    "tier": "S",
+    "type": "FIXO",
+    "group": "Quadríceps",
+    "factor": 25,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Leg Press 45° (carga max)",
+    "tier": "S",
+    "type": "FIXO",
+    "group": "Quadríceps",
+    "factor": 30,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Hack Squat na Máquina",
+    "tier": "A",
+    "type": "FIXO",
+    "group": "Quadríceps",
+    "factor": 30,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Cadeira Extensora (1.5 Reps)",
+    "tier": "A",
+    "type": "FIXO",
+    "group": "Quadríceps",
+    "factor": 10,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Agachamento Búlgaro Halteres",
+    "tier": "A",
+    "type": "LIVRE",
+    "group": "Quadríceps",
+    "factor": 25,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Leg Press Pés Altos (glúteo)",
+    "tier": "A",
+    "type": "FIXO",
+    "group": "Quadríceps",
+    "factor": 30,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Agachamento Sumô Haltere",
+    "tier": "A",
+    "type": "LIVRE",
+    "group": "Quadríceps",
+    "factor": 20,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Step-Up com Halteres",
+    "tier": "A",
+    "type": "LIVRE",
+    "group": "Quadríceps",
+    "factor": 25,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Cadeira Extensora",
+    "tier": "B",
+    "type": "FIXO",
+    "group": "Quadríceps",
+    "factor": 10,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Leg Press Horizontal",
+    "tier": "A",
+    "type": "FIXO",
+    "group": "Quadríceps",
+    "factor": 30,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "RDL com Barra",
+    "tier": "S",
+    "type": "LIVRE",
+    "group": "Isquio/Glúteo",
+    "factor": 30,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Hip Thrust com Barra",
+    "tier": "S",
+    "type": "LIVRE",
+    "group": "Isquio/Glúteo",
+    "factor": 30,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Levantamento Terra Convencional",
+    "tier": "S",
+    "type": "LIVRE",
+    "group": "Isquio/Glúteo",
+    "factor": 30,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Mesa Flexora Deitado (Iso 2s)",
+    "tier": "A",
+    "type": "FIXO",
+    "group": "Isquio/Glúteo",
+    "factor": 10,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Cadeira Flexora Sentada",
+    "tier": "A",
+    "type": "FIXO",
+    "group": "Isquio/Glúteo",
+    "factor": 10,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Stiff com Halteres (ROM max)",
+    "tier": "A",
+    "type": "LIVRE",
+    "group": "Isquio/Glúteo",
+    "factor": 25,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Elevação Pélvica na Máquina",
+    "tier": "B",
+    "type": "FIXO",
+    "group": "Isquio/Glúteo",
+    "factor": 10,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Extensão de Quadril Polia",
+    "tier": "B",
+    "type": "CABLE",
+    "group": "Isquio/Glúteo",
+    "factor": 15,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Abdução de Quadril Máquina",
+    "tier": "B",
+    "type": "FIXO",
+    "group": "Isquio/Glúteo",
+    "factor": 10,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Passada Reversa Halteres",
+    "tier": "A",
+    "type": "LIVRE",
+    "group": "Isquio/Glúteo",
+    "factor": 25,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "RDL com Halteres",
+    "tier": "A",
+    "type": "LIVRE",
+    "group": "Isquio/Glúteo",
+    "factor": 25,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Stiff DB",
+    "tier": "A",
+    "type": "LIVRE",
+    "group": "Isquio/Glúteo",
+    "factor": 25,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Mesa Flexora",
+    "tier": "A",
+    "type": "FIXO",
+    "group": "Isquio/Glúteo",
+    "factor": 10,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Cadeira Flexora",
+    "tier": "A",
+    "type": "FIXO",
+    "group": "Isquio/Glúteo",
+    "factor": 10,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Gêmeos em Pé Máquina (pausa)",
+    "tier": "A",
+    "type": "FIXO",
+    "group": "Panturrilha",
+    "factor": 10,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Gêmeos Sentado Máquina",
+    "tier": "B",
+    "type": "FIXO",
+    "group": "Panturrilha",
+    "factor": 10,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Gêmeos no Leg Press",
+    "tier": "B",
+    "type": "FIXO",
+    "group": "Panturrilha",
+    "factor": 10,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Push-up BW (variações)",
+    "tier": "B",
+    "type": "BW",
+    "group": "Bw Integrado (Posição L Do Bi-Set Fixo+Bw)",
+    "factor": 5,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Dips no Banco BW",
+    "tier": "B",
+    "type": "BW",
+    "group": "Bw Integrado (Posição L Do Bi-Set Fixo+Bw)",
+    "factor": 5,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Agachamento BW (Goblet leve)",
+    "tier": "B",
+    "type": "BW",
+    "group": "Bw Integrado (Posição L Do Bi-Set Fixo+Bw)",
+    "factor": 5,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Agachamento Búlgaro BW",
+    "tier": "A",
+    "type": "BW",
+    "group": "Bw Integrado (Posição L Do Bi-Set Fixo+Bw)",
+    "factor": 5,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Glute Bridge BW",
+    "tier": "B",
+    "type": "BW",
+    "group": "Bw Integrado (Posição L Do Bi-Set Fixo+Bw)",
+    "factor": 5,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Passada Reversa BW",
+    "tier": "B",
+    "type": "BW",
+    "group": "Bw Integrado (Posição L Do Bi-Set Fixo+Bw)",
+    "factor": 5,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Prancha Frontal BW",
+    "tier": "ISO",
+    "type": "ISO",
+    "group": "Core Iso (Nunca Em Bi-Set · Sempre Bloco Final)",
+    "factor": 5,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Dead Bug BW",
+    "tier": "ISO",
+    "type": "ISO",
+    "group": "Core Iso (Nunca Em Bi-Set · Sempre Bloco Final)",
+    "factor": 5,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Prancha Lateral BW",
+    "tier": "ISO",
+    "type": "ISO",
+    "group": "Core Iso (Nunca Em Bi-Set · Sempre Bloco Final)",
+    "factor": 5,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Ab Wheel (parcial → completo)",
+    "tier": "B",
+    "type": "BW",
+    "group": "Core Iso (Nunca Em Bi-Set · Sempre Bloco Final)",
+    "factor": 5,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Abdominal Crunch na Polia",
+    "tier": "B",
+    "type": "CABLE",
+    "group": "Core Iso (Nunca Em Bi-Set · Sempre Bloco Final)",
+    "factor": 15,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  },
+  {
+    "name": "Hollow Hold BW",
+    "tier": "ISO",
+    "type": "ISO",
+    "group": "Core Iso (Nunca Em Bi-Set · Sempre Bloco Final)",
+    "factor": 5,
+    "complexity": "Básica",
+    "pattern": "",
+    "obs": ""
+  }
+]

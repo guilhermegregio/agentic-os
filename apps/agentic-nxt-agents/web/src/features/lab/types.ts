@@ -1,7 +1,17 @@
 import type { AnamneseAnswers, ProductId, RunInput, RunSource, RunTarget } from '~/lib/types'
 import type { Scenario } from '~/features/products/types'
 
-export type TargetOption = RunTarget & { label: string; group: string; addons: boolean; product: ProductId; free?: boolean }
+export type TargetOption = RunTarget & {
+  label: string
+  group: string
+  addons: boolean
+  product: ProductId
+  free?: boolean
+  /** Semanas do ciclo do gerador; `race` = depende da data da prova; ausente = pelo nível da anamnese. */
+  weeks?: number | 'race'
+  /** Custo médio por semana gerada (Mastra chama LLM). */
+  costPerWeekUsd?: number
+}
 
 export type SourceOption = RunSource & { label: string; branch?: string; product?: ProductId }
 
@@ -10,10 +20,12 @@ export type GenerateRequest = {
   source: RunSource
   input: RunInput
   /** lote: vários cenários e/ou semanas; compare: roda também na main */
-  batch?: { scenarios: string[]; semanas: number[]; compareWithMain: boolean }
+  batch?: { scenarios: string[]; semanas: number[]; compareWithMain: boolean; cycle?: boolean }
+  /** Corrida: data da prova (as semanas contam para trás a partir dela). */
+  raceDate?: string
 }
 
-export type GenerateResponse = { runIds: string[]; compareId?: string }
+export type GenerateResponse = { runIds: string[]; compareId?: string; cycleId?: string }
 
 export type LabCatalog = { targets: TargetOption[]; sources: SourceOption[] }
 

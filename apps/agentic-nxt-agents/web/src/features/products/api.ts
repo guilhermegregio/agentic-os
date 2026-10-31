@@ -13,6 +13,6 @@ export const listProducts = () =>
 
 export const getProduct = (id: ProductId, workId?: string) => request<Product>(`/api/products/${id}${workId ? `?workId=${encodeURIComponent(workId)}` : ''}`, () => product(id))
 
-/** "Gerar todos": os cenários do produto no Lab, no ar × trabalho com `workId`. */
-export const runTests = (id: ProductId, workId?: string) =>
-  post<RunTestsResponse>(`/api/products/${id}/tests/run`, workId ? { workId } : {}, () => ({ runIds: [], scripts: [], skipped: [], ...(workId ? { workId } : {}) }))
+/** "Gerar todos": os cenários do produto no Lab, no ar × trabalho com `workId`, numa semana ou no ciclo inteiro. */
+export const runTests = (id: ProductId, workId?: string, weeks?: { semanas: number[]; cycle?: boolean }) =>
+  post<RunTestsResponse>(`/api/products/${id}/tests/run`, { ...(workId ? { workId } : {}), ...(weeks ?? {}) }, () => ({ runIds: [], scripts: [], skipped: [], ...(workId ? { workId } : {}) }))

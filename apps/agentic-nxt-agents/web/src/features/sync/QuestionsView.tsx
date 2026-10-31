@@ -1,6 +1,6 @@
 import { Fragment, useState, type ComponentProps } from 'react'
 import { AskBtn } from '~/components/Assistant'
-import { Badge, Loading, Tabs } from '~/components/ui'
+import { Badge, Loading, pairCls as stateCls, pairIcon as stateIcon, Tabs } from '~/components/ui'
 import { cx } from '~/lib/format'
 import type { ProductId, Version } from '~/lib/types'
 import { useApi } from '~/lib/use-api'
@@ -15,14 +15,6 @@ const surfaces: { id: Surface; label: string; hint: string }[] = [
   { id: 'gerador', label: 'Gerador', hint: 'muda o treino?' },
 ]
 
-const stateCls: Record<SurfaceState, string> = {
-  ok: 'border-ok/30 bg-ok/10 text-ok',
-  diff: 'border-bad/40 bg-bad/15 text-bad',
-  missing: 'border-warn/30 bg-warn/10 text-warn',
-  free: 'border-info/30 bg-info/10 text-info',
-  'n/a': 'border-border text-muted-foreground',
-}
-const stateIcon: Record<SurfaceState, string> = { ok: '✓', diff: '✕', missing: '!', free: '~', 'n/a': '—' }
 const changeLabel: Record<NonNullable<Question['change']>, string> = { added: 'nova', removed: 'removida', changed: 'alterada' }
 const stateLabel: Record<SurfaceState, string> = { ok: 'pareado', diff: 'desencontrado', missing: 'não aparece', free: 'aceita qualquer valor', 'n/a': 'não se aplica' }
 

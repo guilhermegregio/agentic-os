@@ -105,7 +105,9 @@ function MenuFooter() {
       {can('deploy') ? (
         <div className="rounded-md border border-accent/40 bg-accent/10 px-2 py-1.5 text-accent">🚀 publicar: só você, pela receita (o assistente nunca publica)</div>
       ) : (
-        <div className="rounded-md border border-bad/30 bg-bad/10 px-2 py-1.5 text-bad">⛔ publicar: só admin (o assistente nunca publica)</div>
+        <div className="rounded-md border border-bad/30 bg-bad/10 px-2 py-1.5 text-bad">⛔ deploy bloqueado — só <span className="font-mono">wtree</span>
+          <span className="block text-[12px] opacity-80">publicar: só admin (o assistente nunca publica)</span>
+        </div>
       )}
       <div className="rounded-md border border-border px-2 py-1.5">
         <span className="text-ok">●</span> <b className="text-foreground">no ar</b> = main · <span className="text-warn">🔧</span> <b className="text-foreground">em andamento</b> = worktree

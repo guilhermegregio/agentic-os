@@ -4,6 +4,7 @@ import { GuardBtn } from '~/components/access'
 import { AskBtn } from '~/components/Assistant'
 import { Badge, Btn, Card, Field, inputCls, type Tone } from '~/components/ui'
 import { savePreset } from '~/features/lab/api'
+import { getRules } from '~/features/rules/api'
 import { getQuestions } from '~/features/sync/api'
 import type { Question } from '~/features/sync/types'
 import { cx, pct } from '~/lib/format'
@@ -39,6 +40,11 @@ export function TestsView({ product: initial }: { product: Product }) {
   const [note, setNote] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
+  // semana dos testes: uma semana (S1…SN) ou o ciclo inteiro de cada gerador
+  const [weekPick, setWeekPick] = useState('1')
+  const { data: rules } = useApi(() => getRules(initial.id), [initial.id])
+  const maxWeeks = Math.max(1, ...(rules?.generators ?? []).map((g) => (g.weeks === 'race' ? 8 : g.weeks)))
+  const weekLabels = [...new Set((rules?.generators ?? []).map((g) => (g.weeks === 'race' ? 'até a prova' : g.weeks)))].join(' ou ')
 
   // atualiza enquanto houver run gerando ou run disparado que ainda não apareceu
   const seen = new Set(rows.flatMap((r) => [r.main?.runId, r.work?.runId]))
@@ -57,7 +63,7 @@ export function TestsView({ product: initial }: { product: Product }) {
     setError(null)
     setNote(null)
     try {
-      const r = await runTests(p.id, workId)
+      const r = await runTests(p.id, workId, weekPick === 'ciclo' ? { semanas: Array.from({ length: maxWeeks }, (_, i) => i + 1), cycle: true } : { semanas: [Number(weekPick)] })
       setWaitFor(r.runIds)
       setNote(
         `${r.runIds.length} treino(s) gerando · ${r.scripts.join(', ')}` +
@@ -102,6 +108,14 @@ export function TestsView({ product: initial }: { product: Product }) {
             <GuardBtn cap="lab:script" denied="hide" size="sm" onClick={() => setAdding(!adding)}>
               + cenário
             </GuardBtn>
+            <select aria-label="semana dos testes" value={weekPick} onChange={(e) => setWeekPick(e.target.value)} className={cx(inputCls, 'h-8 w-auto py-0 text-[13px]')}>
+              {Array.from({ length: maxWeeks }, (_, i) => (
+                <option key={i} value={String(i + 1)}>
+                  semana S{i + 1}
+                </option>
+              ))}
+              <option value="ciclo">ciclo completo ({weekLabels} semanas)</option>
+            </select>
             <GuardBtn cap="lab:script" size="sm" variant="primary" note="right" disabled={starting || waiting} onClick={() => void generateAll()}>
               {starting || waiting ? 'gerando…' : `gerar todos ${workId ? '(main + trabalho)' : ''}`}
             </GuardBtn>

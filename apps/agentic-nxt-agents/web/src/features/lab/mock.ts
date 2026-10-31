@@ -2,22 +2,22 @@
 import type { ProductId } from '~/lib/types'
 import type { CompareView, GenerateRequest, GenerateResponse, LabCatalog, MastraStatus, Preset, TargetOption } from './types'
 
-const wt = (id: string, label: string, kind: 'script' | 'mastra' = 'script', addons = true): TargetOption => ({ kind, id, label, group: kind === 'mastra' ? 'workflow completo (Mastra local)' : 'só o gerador (script)', addons, product: 'weight-training' })
+const wt = (id: string, label: string, kind: 'script' | 'mastra' = 'script', addons = true, weeks?: number): TargetOption => ({ kind, id, label, group: kind === 'mastra' ? 'workflow completo (Mastra local)' : 'só o gerador (script)', addons, product: 'weight-training', ...(weeks ? { weeks } : {}), ...(kind === 'mastra' ? { costPerWeekUsd: 0.41 } : {}) })
 
 export const catalog: LabCatalog = {
   targets: [
     wt('generate-microcycle-weight-training-free', 'Workflow completo da semana', 'mastra'),
     wt('treino-from-anamnese', 'treino-from-anamnese', 'mastra'),
-    wt('nxt-lift-beginer-script', 'Script iniciante'),
-    wt('nxt-lift-beginer-lesao-script', 'Script iniciante com lesão'),
-    wt('nxt-lift-intermediate-script', 'Script intermediário'),
-    wt('nxt-lift-intermediate-lesao-script', 'Script intermediário com lesão'),
-    wt('nxt-lift-advanced-script', 'Script avançado'),
-    wt('nxt-lift-advanced-lesao-script', 'Script avançado com lesão'),
-    { kind: 'mastra', id: 'generate-microcycle-strength-runners-free', label: 'Workflow completo da semana', group: 'workflow completo (Mastra local)', addons: false, product: 'strength-runners' },
-    { kind: 'script', id: 'nxt-strength-runners-script', label: 'Script de força para corredores', group: 'só o gerador (script)', addons: false, product: 'strength-runners' },
-    { kind: 'mastra', id: 'generate-microcycle-running-free', label: 'Workflow completo da semana', group: 'workflow completo (Mastra local)', addons: false, product: 'running' },
-    { kind: 'script', id: 'nxt-run-script', label: 'Script de corrida', group: 'só o gerador (script)', addons: false, product: 'running' },
+    wt('nxt-lift-beginer-script', 'Script iniciante', 'script', true, 6),
+    wt('nxt-lift-beginer-lesao-script', 'Script iniciante com lesão', 'script', true, 6),
+    wt('nxt-lift-intermediate-script', 'Script intermediário', 'script', true, 5),
+    wt('nxt-lift-intermediate-lesao-script', 'Script intermediário com lesão', 'script', true, 5),
+    wt('nxt-lift-advanced-script', 'Script avançado', 'script', true, 6),
+    wt('nxt-lift-advanced-lesao-script', 'Script avançado com lesão', 'script', true, 6),
+    { kind: 'mastra', id: 'generate-microcycle-strength-runners-free', label: 'Workflow completo da semana', group: 'workflow completo (Mastra local)', addons: false, product: 'strength-runners', weeks: 4, costPerWeekUsd: 0.38 },
+    { kind: 'script', id: 'nxt-strength-runners-script', label: 'Script de força para corredores', group: 'só o gerador (script)', addons: false, product: 'strength-runners', weeks: 4 },
+    { kind: 'mastra', id: 'generate-microcycle-running-free', label: 'Workflow completo da semana', group: 'workflow completo (Mastra local)', addons: false, product: 'running', weeks: 'race', costPerWeekUsd: 0.29 },
+    { kind: 'script', id: 'nxt-run-script', label: 'Script de corrida', group: 'só o gerador (script)', addons: false, product: 'running', weeks: 'race' },
   ],
   sources: [
     { kind: 'main', label: 'No ar (main)' },
@@ -35,7 +35,7 @@ export const mastraMock: MastraStatus = { root: '~/code/nxtapp-vps', ok: true, p
 export function generateMock(req: GenerateRequest): GenerateResponse {
   const n = req.batch ? Math.max(1, req.batch.scenarios.length) * req.batch.semanas.length * (req.batch.compareWithMain ? 2 : 1) : 1
   const id = req.target.kind === 'mastra' ? 'run-0142' : req.input.anamnese.skillLevel === 'intermediate' ? 'run-0137' : 'run-0139'
-  return { runIds: Array.from({ length: n }, () => id), ...(req.batch?.compareWithMain ? { compareId: 'cmp-mock' } : {}) }
+  return { runIds: Array.from({ length: n }, () => id), ...(req.batch?.compareWithMain ? { compareId: 'cmp-mock' } : {}), ...(req.batch?.cycle ? { cycleId: 'cyc-0007' } : {}) }
 }
 
 export function compareMock(id: string): CompareView {

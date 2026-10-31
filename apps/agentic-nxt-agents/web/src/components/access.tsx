@@ -41,7 +41,8 @@ export function AccessProvider({ children }: { children: ReactNode }) {
     sessionStorage.setItem(ROLE_KEY, r)
     setRoleState(r)
   }
-  const can = (cap: Capability) => !mock || me.caps.includes(cap)
+  // fora do mock ainda não há token: vale o loopback sem token = operador (D3), sem deploy nem acessos
+  const can = (cap: Capability) => (mock ? me.caps : ROLE_CAPS.operador).includes(cap)
   return <Ctx.Provider value={{ me, can, setRole, mock }}>{children}</Ctx.Provider>
 }
 

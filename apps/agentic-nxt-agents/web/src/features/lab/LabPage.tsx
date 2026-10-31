@@ -40,6 +40,8 @@ export function LabPage() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [compareId, setCompareId] = useState<string | null>(null)
+  const [cycle, setCycle] = useState(false)
+  const [raceDate, setRaceDate] = useState(() => new Date(Date.now() + 84 * 86_400_000).toISOString().slice(0, 10))
 
   // trocar de produto reseta alvo/origem e aplica o primeiro cenário
   useEffect(() => {
@@ -59,7 +61,18 @@ export function LabPage() {
   const target = targets.find((t) => t.id === targetId)
   const source = sources.find((s) => (s.workId ?? 'main') === sourceKey)
   const { data: mastra } = useApi(() => (target?.kind === 'mastra' ? getMastraStatus(source?.workId) : Promise.resolve(null)), [target?.kind, source?.workId])
-  const total = mode === 'single' ? 1 : picked.length * (mode === 'compare' ? 2 : 1)
+  // semanas do ciclo: pelo gerador; na corrida, contando até a data da prova
+  const weeksN =
+    target?.weeks === 'race'
+      ? Math.min(24, Math.max(4, Math.ceil((new Date(raceDate).getTime() - Date.now()) / (7 * 86_400_000))))
+      : (target?.weeks ?? (answers.skillLevel === 'intermediate' ? 5 : 6))
+  const allWeeks = Array.from({ length: weeksN }, (_, i) => i + 1)
+  const perWeek = mode === 'single' ? 1 : picked.length * (mode === 'compare' ? 2 : 1)
+  const total = perWeek * (cycle ? weeksN : 1)
+  const cost = target?.costPerWeekUsd ? total * target.costPerWeekUsd : null
+  useEffect(() => {
+    if (semana > weeksN) setSemana(1)
+  }, [weeksN])
 
   const request = useMemo(
     () =>
@@ -68,10 +81,13 @@ export function LabPage() {
             target: { kind: target.kind, id: target.id },
             source: source.kind === 'main' ? { kind: 'main' as const } : { kind: 'worktree' as const, workId: source.workId },
             input: { product: productId, anamnese: answers, semana, seed, includeWarmup: !!flags.includeWarmup, includeMobility: !!flags.includeMobility, mobilityMinutes: flags.mobilityMinutes ?? 10 },
-            ...(mode !== 'single' ? { batch: { scenarios: picked, semanas: [semana], compareWithMain: mode === 'compare' } } : {}),
+            ...(mode !== 'single' || cycle
+              ? { batch: { scenarios: mode === 'single' ? [scenarioId] : picked, semanas: cycle ? allWeeks : [semana], compareWithMain: mode === 'compare', ...(cycle ? { cycle: true } : {}) } }
+              : {}),
+            ...(target.weeks === 'race' ? { raceDate } : {}),
           }
         : null,
-    [target, source, productId, answers, semana, seed, flags, mode, picked],
+    [target, source, productId, answers, semana, seed, flags, mode, picked, cycle, weeksN, raceDate, scenarioId],
   )
 
   if (!cat || !qs || !prod) return <Loading />
@@ -94,10 +110,10 @@ export function LabPage() {
         ))}
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
         <div className="space-y-5">
           <Card title="O que rodar">
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid gap-4 sm:grid-cols-2">
               <Field label="gerador" hint={target?.kind === 'mastra' ? 'roda o fluxo inteiro, como o n8n chama (Mastra local, nunca banco de produção)' : 'só o script: mesma seed → mesmo treino'}>
                 <select value={targetId} onChange={(e) => setTargetId(e.target.value)} className={inputCls}>
                   {groups.map((g) => (
@@ -128,7 +144,7 @@ export function LabPage() {
               {sections.map((sec) => (
                 <div key={sec}>
                   <div className="mb-2 text-[13px] font-semibold uppercase tracking-wider text-muted-foreground">{sec}</div>
-                  <div className="grid gap-x-6 gap-y-3 md:grid-cols-2">
+                  <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
                     {qs.questions
                       .filter((q) => q.section === sec)
                       .map((q) => (
@@ -140,11 +156,32 @@ export function LabPage() {
             </div>
           </Card>
 
-          <Card title="Semana, seed e opcionais">
-            <div className="grid items-start gap-4 md:grid-cols-[auto_180px_minmax(0,1fr)] md:gap-6">
-              <Field label="semana do ciclo">
-                <Chips value={semana} options={[1, 2, 3, 4, 5, 6].map((n) => ({ value: n, label: `S${n}` }))} onToggle={setSemana} />
+          <Card title="Semana, seed e opcionais" actions={<Badge>{target?.weeks === 'race' ? `${weeksN} semanas até a prova` : `ciclo de ${weeksN} semanas`}</Badge>}>
+            <div className="mb-5 space-y-3 border-b border-border pb-4">
+              {target?.weeks === 'race' && (
+                <Field label="data da prova" hint={`as semanas contam para trás a partir da prova: hoje é a S1 de ${weeksN}`}>
+                  <input type="date" value={raceDate} onChange={(e) => setRaceDate(e.target.value)} className={cx(inputCls, 'w-48')} />
+                </Field>
+              )}
+              <Field label={cycle ? 'semanas do ciclo (todas serão geradas)' : 'semana do ciclo'}>
+                <div className={cx(cycle && 'pointer-events-none opacity-60')}>
+                  <Chips value={cycle ? allWeeks : semana} multi={cycle} options={allWeeks.map((n) => ({ value: n, label: `S${n}` }))} onToggle={setSemana} />
+                </div>
               </Field>
+              <label className="flex items-start gap-2 text-[15px]">
+                <input type="checkbox" checked={cycle} onChange={(e) => setCycle(e.target.checked)} className="mt-1 accent-[var(--primary)]" />
+                <span>
+                  <b>ciclo completo (S1…S{weeksN}, mesma seed)</b>
+                  <span className="block text-[13px] text-muted-foreground">gera todas as semanas do mesmo aluno e abre a tela Ciclo: progressão, deload e validações do ciclo</span>
+                </span>
+              </label>
+              {cycle && cost != null && (
+                <div className="rounded-md border border-accent/30 bg-accent/10 px-3 py-2 text-[13px]">
+                  💲 custo estimado no Mastra: <b>{usd(cost)}</b> ({total} semana(s) × {usd(target?.costPerWeekUsd)}) · ~{Math.round((total * 48) / 60)} min
+                </div>
+              )}
+            </div>
+            <div className="grid items-start gap-6 sm:grid-cols-[180px_minmax(0,1fr)]">
               <Field label="seed (sorteio)">
                 <div className="flex gap-1">
                   <input type="number" value={seed} onChange={(e) => setSeed(Number(e.target.value))} className={cx(inputCls, 'font-mono')} />
@@ -250,6 +287,7 @@ export function LabPage() {
                 setError(null)
                 try {
                   const res = await generate(request)
+                  if (res.cycleId && !res.compareId) return navigate(`/cycles/${res.cycleId}`)
                   if (mode === 'single') return navigate(`/runs/${res.runIds[0]}`)
                   if (res.compareId) setCompareId(res.compareId)
                   else navigate(`/products/${productId}?tab=testar`)
@@ -262,8 +300,9 @@ export function LabPage() {
                 }
               }}
             >
-              {busy ? 'gerando…' : total > 1 ? `gerar ${total} treinos` : 'gerar treino'}
+              {busy ? 'gerando…' : cycle && mode === 'single' ? `gerar ciclo (${weeksN} semanas)` : total > 1 ? `gerar ${total} treinos` : 'gerar treino'}
             </GuardBtn>
+            {cost != null && !cycle && <p className="mt-1 text-[13px] text-muted-foreground">custo estimado: {usd(cost)}</p>}
             {mode === 'compare' && sourceKey === 'main' && <p className="mt-1 text-[13px] text-warn">escolha a versão de um trabalho para comparar com o que está no ar</p>}
             {target?.kind === 'mastra' && mastra && !mastra.ok && (
               <div className="mt-2 rounded-md border border-bad/40 bg-bad/5 p-2 text-[13px] text-bad">
@@ -287,7 +326,7 @@ export function LabPage() {
           <Loading />
         ) : (
           <div className="overflow-x-auto">
-          <table className="w-full min-w-[860px] text-[15px]">
+          <table className="w-full min-w-[900px] text-[15px]">
             <thead className="text-left text-[13px] uppercase tracking-wider text-muted-foreground">
               <tr className="border-b border-border">
                 <th className="px-4 py-2 font-medium">run</th>

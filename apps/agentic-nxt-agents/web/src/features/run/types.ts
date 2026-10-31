@@ -22,3 +22,44 @@ export type CardsRoot = {
 
 /** Mensagem da tela Run para o iframe de preview (dia/seção a mostrar). */
 export type CardsMessage = { type: 'nxtag:cards'; day: number; section: 'warmup' | 'workouts' | 'mobility' }
+
+// --- Ciclo: S1…SN do mesmo aluno e da mesma seed -----------------------------------
+
+export type CycleWeek = {
+  semana: number
+  fase: string
+  deload: boolean
+  runId: string
+  status: 'ok' | 'failed' | 'running'
+  passRate: number | null
+  /** `json` do run daquela semana (vai direto para os cards do app). */
+  json: import('~/lib/types').RunJson
+}
+
+export type CycleCheck = { text: string; passed: boolean; evidence: string; weeks?: number[] }
+
+/** Uma célula da periodização que não bate (semana × exercício × campo). */
+export type CycleMismatch = { semana: number; exercise: string; field: 'sets' | 'reps' | 'rer'; got: string; want: string }
+
+export type CycleCompareRow = { semana: number; main: { runId: string; score: number | null }; work: { runId: string; score: number | null }; verdict: 'melhorou' | 'piorou' | 'igual'; changes: string[] }
+
+export type Cycle = {
+  id: string
+  title: string
+  product: import('~/lib/types').ProductId
+  generator: string
+  target: import('~/lib/types').RunTarget
+  source: import('~/lib/types').RunSource
+  seed: number
+  anamnese: import('~/lib/types').AnamneseAnswers
+  weeks: CycleWeek[]
+  checks: CycleCheck[]
+  mismatches: CycleMismatch[]
+  /** Tier de cada posição (`<sessionDay>-<índice>`), para a tabela de progressão. */
+  slotTiers: Record<string, string>
+  durationMs: number
+  costUsd?: number
+  createdAt: string
+  /** Mesmo ciclo gerado na cópia de um trabalho (no ar × trabalho). */
+  compare?: { workId: string; title: string; weeks: CycleWeek[]; rows: CycleCompareRow[] }
+}

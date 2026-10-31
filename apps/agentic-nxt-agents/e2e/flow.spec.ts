@@ -200,7 +200,7 @@ test('validar leva a "Pronto para produção" no Início, sem ação de merge ou
   // lista de Trabalhos: passo de 1 a 7 e filtro "pronto p/ produção"
   await page.goto('/works')
   await page.getByRole('button', { name: /^pronto p\/ produção \(1\)$/ }).click()
-  await expect(page.locator('tr', { hasText: workId }).getByText('6/7')).toBeVisible()
+  await expect(page.locator('tr', { hasText: workId }).getByText('6/7').filter({ visible: true })).toBeVisible()
   await expect(page.locator('tbody tr')).toHaveCount(1)
   await page.goto('/')
 

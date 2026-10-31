@@ -1,0 +1,1291 @@
+[
+  {
+    "id": "2x-v1",
+    "freq": 2,
+    "n": 1,
+    "name": "Full Body A/B Clássico Fixo+Livre",
+    "archetype": "classica",
+    "minutes": "60 min",
+    "days": [
+      {
+        "label": "DIA A — Terça",
+        "exercises": [
+          "Leg Press 45°",
+          "Supino Vertical Máquina",
+          "Remada Haltere Apoiado",
+          "Cadeira Flexora",
+          "RDL com Halteres",
+          "Tríceps Pulley Corda",
+          "Rosca Direta com Halteres"
+        ]
+      },
+      {
+        "label": "DIA B — Sexta",
+        "exercises": [
+          "Puxada Alta Pronada",
+          "Leg Press 45°",
+          "Agachamento Goblet",
+          "Desenvolvimento em Máquina",
+          "Elevação Lateral com Halteres",
+          "Gêmeos Sentado em Máquina",
+          "Prancha Frontal"
+        ]
+      }
+    ],
+    "unknown": [
+      "Agachamento Goblet",
+      "Desenvolvimento em Máquina",
+      "Elevação Lateral com Halteres",
+      "Gêmeos Sentado em Máquina",
+      "Prancha Frontal",
+      "Rosca Direta com Halteres"
+    ]
+  },
+  {
+    "id": "2x-v2",
+    "freq": 2,
+    "n": 2,
+    "name": "Upper Dom. A / Lower Dom. B",
+    "archetype": "prioridade",
+    "minutes": "60 min",
+    "days": [
+      {
+        "label": "DIA A — Upper Dominante",
+        "exercises": [
+          "Puxada Alta Pronada",
+          "Supino Vertical Máquina",
+          "Remada Haltere Apoiado",
+          "Desenvolvimento em Máquina",
+          "Elevação Lateral com Halteres",
+          "Leg Press 45°"
+        ]
+      },
+      {
+        "label": "DIA B — Lower Dominante",
+        "exercises": [
+          "Leg Press 45°",
+          "Cadeira Flexora",
+          "RDL com Halteres",
+          "Elevação Pélvica em Máquina",
+          "Passada Reversa com Halteres",
+          "Gêmeos Sentado em Máquina"
+        ]
+      }
+    ],
+    "unknown": [
+      "Desenvolvimento em Máquina",
+      "Elevação Lateral com Halteres",
+      "Elevação Pélvica em Máquina",
+      "Gêmeos Sentado em Máquina",
+      "Passada Reversa com Halteres"
+    ]
+  },
+  {
+    "id": "2x-v3",
+    "freq": 2,
+    "n": 3,
+    "name": "Push Focus A / Pull Focus B",
+    "archetype": "prioridade-push-pull",
+    "minutes": "60 min",
+    "days": [
+      {
+        "label": "DIA A — Push Focus",
+        "exercises": [
+          "Supino Vertical Máquina",
+          "Leg Press 45°",
+          "Agachamento Goblet",
+          "Desenvolvimento em Máquina",
+          "Elevação Lateral com Halteres",
+          "Cadeira Extensora",
+          "Agachamento PC"
+        ]
+      },
+      {
+        "label": "DIA B — Pull Focus",
+        "exercises": [
+          "Puxada Alta Pronada",
+          "Cadeira Flexora",
+          "RDL com Halteres",
+          "Remada Articulada em Máquina",
+          "Remada Haltere Apoiado",
+          "Tríceps Pulley Corda",
+          "Rosca Direta com Halteres"
+        ]
+      }
+    ],
+    "unknown": [
+      "Agachamento Goblet",
+      "Agachamento PC",
+      "Desenvolvimento em Máquina",
+      "Elevação Lateral com Halteres",
+      "Remada Articulada em Máquina",
+      "Rosca Direta com Halteres"
+    ]
+  },
+  {
+    "id": "2x-v4",
+    "freq": 2,
+    "n": 4,
+    "name": "Máquinas Prioritárias",
+    "archetype": "maquinas",
+    "minutes": "60 min",
+    "days": [
+      {
+        "label": "DIA A — Máquinas",
+        "exercises": [
+          "Leg Press 45°",
+          "Supino Vertical Máquina",
+          "Push-up (Flexão de Braço)",
+          "Remada Articulada em Máquina",
+          "Agachamento PC",
+          "Cadeira Flexora",
+          "Glute Bridge PC"
+        ]
+      },
+      {
+        "label": "DIA B — Máquinas",
+        "exercises": [
+          "Puxada Alta Triângulo",
+          "Cadeira Extensora",
+          "Agachamento PC",
+          "Desenvolvimento em Máquina",
+          "Elevação Lateral com Halteres",
+          "Gêmeos Sentado em Máquina"
+        ]
+      }
+    ],
+    "unknown": [
+      "Agachamento PC",
+      "Desenvolvimento em Máquina",
+      "Elevação Lateral com Halteres",
+      "Glute Bridge PC",
+      "Gêmeos Sentado em Máquina",
+      "Push-up (Flexão de Braço)",
+      "Remada Articulada em Máquina"
+    ]
+  },
+  {
+    "id": "2x-v5",
+    "freq": 2,
+    "n": 5,
+    "name": "30 min Tempo Reduzido",
+    "archetype": "tempo-reduzido",
+    "minutes": "30–40 min",
+    "days": [
+      {
+        "label": "DIA A — Compacto",
+        "exercises": [
+          "Leg Press 45°",
+          "RDL com Halteres",
+          "Puxada Alta Pronada",
+          "Remada Haltere Apoiado"
+        ]
+      },
+      {
+        "label": "DIA B — Compacto",
+        "exercises": [
+          "Supino Vertical Máquina",
+          "Agachamento Goblet",
+          "Desenvolvimento em Máquina",
+          "Cadeira Flexora",
+          "Glute Bridge PC"
+        ]
+      }
+    ],
+    "unknown": [
+      "Agachamento Goblet",
+      "Desenvolvimento em Máquina",
+      "Glute Bridge PC"
+    ]
+  },
+  {
+    "id": "3x-v1",
+    "freq": 3,
+    "n": 1,
+    "name": "Full Body A/B/C — Padrão-Ouro",
+    "archetype": "padrao-ouro",
+    "minutes": "60 min",
+    "days": [
+      {
+        "label": "DIA A — Segunda — Quad dominante",
+        "exercises": [
+          "Leg Press 45°",
+          "Supino Vertical Máquina",
+          "Remada Haltere Apoiado",
+          "Cadeira Flexora",
+          "RDL com Halteres",
+          "Elevação Lateral com Halteres"
+        ]
+      },
+      {
+        "label": "DIA B — Quarta — Isquio dominante",
+        "exercises": [
+          "Puxada Alta Pronada",
+          "Leg Press 45°",
+          "Agachamento Goblet",
+          "Desenvolvimento em Máquina",
+          "Elevação Lateral com Halteres",
+          "Tríceps Pulley Corda"
+        ]
+      },
+      {
+        "label": "DIA C — Sexta — Peito/Costas dominante",
+        "exercises": [
+          "Supino Vertical Máquina",
+          "Remada Haltere Apoiado",
+          "Cadeira Extensora",
+          "Agachamento PC",
+          "Rosca Direta com Halteres",
+          "Prancha Frontal"
+        ]
+      }
+    ],
+    "unknown": [
+      "Agachamento Goblet",
+      "Agachamento PC",
+      "Desenvolvimento em Máquina",
+      "Elevação Lateral com Halteres",
+      "Prancha Frontal",
+      "Rosca Direta com Halteres"
+    ]
+  },
+  {
+    "id": "3x-v2",
+    "freq": 3,
+    "n": 2,
+    "name": "Full Body A/B/C — Máquinas Prioritárias",
+    "archetype": "maquinas",
+    "minutes": "60 min",
+    "days": [
+      {
+        "label": "DIA A — Segunda",
+        "exercises": [
+          "Leg Press 45°",
+          "Supino Vertical Máquina",
+          "Push-up (Flexão de Braço)",
+          "Remada Articulada em Máquina",
+          "Agachamento PC",
+          "Gêmeos Sentado em Máquina"
+        ]
+      },
+      {
+        "label": "DIA B — Quarta",
+        "exercises": [
+          "Puxada Alta Triângulo",
+          "Cadeira Flexora",
+          "RDL com Halteres",
+          "Desenvolvimento em Máquina",
+          "Elevação Lateral com Halteres",
+          "Abdominal na Máquina"
+        ]
+      },
+      {
+        "label": "DIA C — Sexta",
+        "exercises": [
+          "Leg Press 45°",
+          "Agachamento PC",
+          "Puxada Alta Pronada",
+          "Remada Haltere Apoiado",
+          "Gêmeos Sentado em Máquina"
+        ]
+      }
+    ],
+    "unknown": [
+      "Abdominal na Máquina",
+      "Agachamento PC",
+      "Desenvolvimento em Máquina",
+      "Elevação Lateral com Halteres",
+      "Gêmeos Sentado em Máquina",
+      "Push-up (Flexão de Braço)",
+      "Remada Articulada em Máquina"
+    ]
+  },
+  {
+    "id": "3x-v3",
+    "freq": 3,
+    "n": 3,
+    "name": "Full Body A/B/C — Glúteo e Pernas Priorizados",
+    "archetype": "prioridade-gluteo",
+    "minutes": "60 min",
+    "days": [
+      {
+        "label": "DIA A — Segunda (Leg Focus)",
+        "exercises": [
+          "Leg Press 45°",
+          "Elevação Pélvica em Máquina",
+          "Passada Reversa com Halteres",
+          "Supino Vertical Máquina",
+          "Remada Haltere Apoiado"
+        ]
+      },
+      {
+        "label": "DIA B — Quarta (Upper Focus)",
+        "exercises": [
+          "Puxada Alta Pronada",
+          "Desenvolvimento em Máquina",
+          "Elevação Lateral com Halteres",
+          "Remada Articulada em Máquina",
+          "Crucifixo Invertido com Halteres"
+        ]
+      },
+      {
+        "label": "DIA C — Sexta (Glúteo Focus)",
+        "exercises": [
+          "Leg Press Pés Altos",
+          "Agachamento Goblet",
+          "Cadeira Extensora",
+          "Glute Bridge PC",
+          "Abdução de Quadril em Máquina",
+          "Gêmeos Sentado em Máquina"
+        ]
+      }
+    ],
+    "unknown": [
+      "Abdução de Quadril em Máquina",
+      "Agachamento Goblet",
+      "Crucifixo Invertido com Halteres",
+      "Desenvolvimento em Máquina",
+      "Elevação Lateral com Halteres",
+      "Elevação Pélvica em Máquina",
+      "Glute Bridge PC",
+      "Gêmeos Sentado em Máquina",
+      "Passada Reversa com Halteres",
+      "Remada Articulada em Máquina"
+    ]
+  },
+  {
+    "id": "3x-v4",
+    "freq": 3,
+    "n": 4,
+    "name": "Full Body A/B/C — Volume Alto (75 min)",
+    "archetype": "volume-alto",
+    "minutes": "75 min",
+    "days": [
+      {
+        "label": "DIA A — Segunda",
+        "exercises": [
+          "Leg Press 45°",
+          "Supino Vertical Máquina",
+          "Remada Haltere Apoiado",
+          "Cadeira Flexora",
+          "RDL com Halteres",
+          "Gêmeos Sentado em Máquina"
+        ]
+      },
+      {
+        "label": "DIA B — Quarta",
+        "exercises": [
+          "Puxada Alta Pronada",
+          "Desenvolvimento em Máquina",
+          "Elevação Lateral com Halteres",
+          "Leg Press 45°",
+          "Agachamento Goblet",
+          "Tríceps Pulley Corda",
+          "Rosca Direta com Halteres"
+        ]
+      },
+      {
+        "label": "DIA C — Sexta",
+        "exercises": [
+          "Supino Vertical Máquina",
+          "Push-up (Flexão de Braço)",
+          "Elevação Pélvica em Máquina",
+          "Passada Reversa com Halteres",
+          "Puxada Alta Pronada",
+          "Remada Haltere Apoiado",
+          "Prancha Lateral"
+        ]
+      }
+    ],
+    "unknown": [
+      "Agachamento Goblet",
+      "Desenvolvimento em Máquina",
+      "Elevação Lateral com Halteres",
+      "Elevação Pélvica em Máquina",
+      "Gêmeos Sentado em Máquina",
+      "Passada Reversa com Halteres",
+      "Prancha Lateral",
+      "Push-up (Flexão de Braço)",
+      "Rosca Direta com Halteres"
+    ]
+  },
+  {
+    "id": "3x-v5",
+    "freq": 3,
+    "n": 5,
+    "name": "Full Body A/B/C — 45 min Tempo Compacto",
+    "archetype": "tempo-compacto",
+    "minutes": "45 min",
+    "days": [
+      {
+        "label": "DIA A — Segunda",
+        "exercises": [
+          "Leg Press 45°",
+          "Agachamento Goblet",
+          "Puxada Alta Pronada",
+          "Remada Haltere Apoiado"
+        ]
+      },
+      {
+        "label": "DIA B — Quarta",
+        "exercises": [
+          "Supino Vertical Máquina",
+          "Elevação Lateral com Halteres",
+          "Desenvolvimento em Máquina",
+          "Cadeira Flexora",
+          "RDL com Halteres"
+        ]
+      },
+      {
+        "label": "DIA C — Sexta",
+        "exercises": [
+          "Leg Press 45°",
+          "Passada Reversa com Halteres",
+          "Supino Vertical Máquina",
+          "Push-up (Flexão de Braço)"
+        ]
+      }
+    ],
+    "unknown": [
+      "Agachamento Goblet",
+      "Desenvolvimento em Máquina",
+      "Elevação Lateral com Halteres",
+      "Passada Reversa com Halteres",
+      "Push-up (Flexão de Braço)"
+    ]
+  },
+  {
+    "id": "4x-v1",
+    "freq": 4,
+    "n": 1,
+    "name": "Upper/Lower Clássico — Fixo+Livre",
+    "archetype": "classica",
+    "minutes": "55–60 min",
+    "days": [
+      {
+        "label": "UPPER — Segunda e Quinta",
+        "exercises": [
+          "Puxada Alta Pronada",
+          "Supino Vertical Máquina",
+          "Remada Haltere Apoiado",
+          "Desenvolvimento em Máquina",
+          "Elevação Lateral com Halteres",
+          "Tríceps Pulley Corda",
+          "Rosca Direta com Halteres"
+        ]
+      },
+      {
+        "label": "LOWER — Terça e Sexta",
+        "exercises": [
+          "Leg Press 45°",
+          "Cadeira Extensora",
+          "Agachamento Goblet",
+          "Cadeira Flexora",
+          "RDL com Halteres",
+          "Gêmeos Sentado em Máquina"
+        ]
+      }
+    ],
+    "unknown": [
+      "Agachamento Goblet",
+      "Desenvolvimento em Máquina",
+      "Elevação Lateral com Halteres",
+      "Gêmeos Sentado em Máquina",
+      "Rosca Direta com Halteres"
+    ]
+  },
+  {
+    "id": "4x-v2",
+    "freq": 4,
+    "n": 2,
+    "name": "Upper/Lower — Glúteo e Estética Feminina",
+    "archetype": "prioridade-gluteo",
+    "minutes": "60 min",
+    "days": [
+      {
+        "label": "UPPER — Segunda e Quinta",
+        "exercises": [
+          "Puxada Alta Pronada",
+          "Supino Vertical Máquina",
+          "Remada Haltere Apoiado",
+          "Desenvolvimento em Máquina",
+          "Elevação Lateral com Halteres",
+          "Tríceps Pulley Corda",
+          "Rosca Direta com Halteres"
+        ]
+      },
+      {
+        "label": "LOWER — Terça e Sexta (Glúteo Focus)",
+        "exercises": [
+          "Leg Press Pés Altos",
+          "Elevação Pélvica em Máquina",
+          "Passada Reversa com Halteres",
+          "Cadeira Flexora",
+          "RDL com Halteres",
+          "Abdução de Quadril em Máquina",
+          "Gêmeos Sentado em Máquina"
+        ]
+      }
+    ],
+    "unknown": [
+      "Abdução de Quadril em Máquina",
+      "Desenvolvimento em Máquina",
+      "Elevação Lateral com Halteres",
+      "Elevação Pélvica em Máquina",
+      "Gêmeos Sentado em Máquina",
+      "Passada Reversa com Halteres",
+      "Rosca Direta com Halteres"
+    ]
+  },
+  {
+    "id": "4x-v3",
+    "freq": 4,
+    "n": 3,
+    "name": "Upper/Lower — Força A / Volume B",
+    "archetype": "forca-volume",
+    "minutes": "60 min",
+    "days": [
+      {
+        "label": "UPPER A — Força (Segunda)",
+        "exercises": [
+          "Puxada Alta Pronada",
+          "Supino Vertical Máquina",
+          "Desenvolvimento em Máquina"
+        ]
+      },
+      {
+        "label": "LOWER A — Força (Terça)",
+        "exercises": [
+          "Leg Press 45°",
+          "Cadeira Flexora",
+          "RDL com Halteres"
+        ]
+      },
+      {
+        "label": "UPPER B — Volume (Quinta)",
+        "exercises": [
+          "Supino Vertical Máquina",
+          "Remada Haltere Apoiado",
+          "Desenvolvimento em Máquina",
+          "Elevação Lateral com Halteres",
+          "Tríceps Pulley Corda",
+          "Rosca Direta com Halteres"
+        ]
+      },
+      {
+        "label": "LOWER B — Volume (Sexta)",
+        "exercises": [
+          "Elevação Pélvica em Máquina",
+          "Passada Reversa com Halteres",
+          "Cadeira Extensora",
+          "Agachamento PC",
+          "Abdução de Quadril em Máquina",
+          "Gêmeos Sentado em Máquina"
+        ]
+      }
+    ],
+    "unknown": [
+      "Abdução de Quadril em Máquina",
+      "Agachamento PC",
+      "Desenvolvimento em Máquina",
+      "Elevação Lateral com Halteres",
+      "Elevação Pélvica em Máquina",
+      "Gêmeos Sentado em Máquina",
+      "Passada Reversa com Halteres",
+      "Rosca Direta com Halteres"
+    ]
+  },
+  {
+    "id": "4x-v4",
+    "freq": 4,
+    "n": 4,
+    "name": "Upper/Lower — 45 min Compacto",
+    "archetype": "tempo-compacto",
+    "minutes": "45 min",
+    "days": [
+      {
+        "label": "UPPER — Segunda e Quinta",
+        "exercises": [
+          "Puxada Alta Pronada",
+          "Remada Haltere Apoiado",
+          "Desenvolvimento em Máquina",
+          "Elevação Lateral com Halteres"
+        ]
+      },
+      {
+        "label": "LOWER — Terça e Sexta",
+        "exercises": [
+          "Leg Press 45°",
+          "Cadeira Flexora",
+          "RDL com Halteres",
+          "Cadeira Extensora",
+          "Agachamento PC"
+        ]
+      }
+    ],
+    "unknown": [
+      "Agachamento PC",
+      "Desenvolvimento em Máquina",
+      "Elevação Lateral com Halteres"
+    ]
+  },
+  {
+    "id": "4x-v5",
+    "freq": 4,
+    "n": 5,
+    "name": "Upper/Lower — Máquinas (Academia Lotada)",
+    "archetype": "maquinas",
+    "minutes": "55 min",
+    "days": [
+      {
+        "label": "UPPER — Segunda e Quinta",
+        "exercises": [
+          "Puxada Alta Triângulo",
+          "Supino Vertical Máquina",
+          "Push-up (Flexão de Braço)",
+          "Desenvolvimento em Máquina",
+          "Elevação Lateral com Halteres",
+          "Remada Articulada em Máquina",
+          "Remada Haltere Apoiado"
+        ]
+      },
+      {
+        "label": "LOWER — Terça e Sexta",
+        "exercises": [
+          "Leg Press 45°",
+          "Cadeira Extensora",
+          "Agachamento PC",
+          "Cadeira Flexora",
+          "Glute Bridge PC",
+          "Gêmeos Sentado em Máquina"
+        ]
+      }
+    ],
+    "unknown": [
+      "Agachamento PC",
+      "Desenvolvimento em Máquina",
+      "Elevação Lateral com Halteres",
+      "Glute Bridge PC",
+      "Gêmeos Sentado em Máquina",
+      "Push-up (Flexão de Braço)",
+      "Remada Articulada em Máquina"
+    ]
+  },
+  {
+    "id": "5x-v1",
+    "freq": 5,
+    "n": 1,
+    "name": "UL-PPL Híbrido — Clássico",
+    "archetype": "classica",
+    "minutes": "45–50 min",
+    "days": [
+      {
+        "label": "DIA A — Segunda — UPPER BASE",
+        "exercises": [
+          "Puxada Alta Pronada",
+          "Supino Vertical Máquina",
+          "Remada Haltere Apoiado",
+          "Desenvolvimento em Máquina",
+          "Elevação Lateral com Halteres"
+        ]
+      },
+      {
+        "label": "DIA B — Terça — LOWER BASE",
+        "exercises": [
+          "Leg Press 45°",
+          "Cadeira Flexora",
+          "RDL com Halteres",
+          "Gêmeos Sentado em Máquina"
+        ]
+      },
+      {
+        "label": "DIA C — Quarta — CORE + GLÚTEO",
+        "exercises": [
+          "Elevação Pélvica em Máquina",
+          "Glute Bridge PC",
+          "Abdução de Quadril em Máquina",
+          "Prancha Frontal",
+          "Dead Bug"
+        ]
+      },
+      {
+        "label": "DIA D — Quinta — PUSH FOCADO",
+        "exercises": [
+          "Supino Vertical Máquina",
+          "Push-up (Flexão de Braço)",
+          "Desenvolvimento em Máquina",
+          "Elevação Lateral com Halteres"
+        ]
+      },
+      {
+        "label": "DIA E — Sexta — PULL FOCADO",
+        "exercises": [
+          "Remada Articulada em Máquina",
+          "Remada Haltere Apoiado",
+          "Puxada Alta Pronada",
+          "Crucifixo Invertido com Halteres"
+        ]
+      }
+    ],
+    "unknown": [
+      "Abdução de Quadril em Máquina",
+      "Crucifixo Invertido com Halteres",
+      "Dead Bug",
+      "Desenvolvimento em Máquina",
+      "Elevação Lateral com Halteres",
+      "Elevação Pélvica em Máquina",
+      "Glute Bridge PC",
+      "Gêmeos Sentado em Máquina",
+      "Prancha Frontal",
+      "Push-up (Flexão de Braço)",
+      "Remada Articulada em Máquina"
+    ]
+  },
+  {
+    "id": "5x-v2",
+    "freq": 5,
+    "n": 2,
+    "name": "UL-PPL — Legs no Sábado",
+    "archetype": "padrao-ouro",
+    "minutes": "45 min",
+    "days": [
+      {
+        "label": "DIA A — Segunda — UPPER",
+        "exercises": [
+          "Puxada Alta Pronada",
+          "Supino Vertical Máquina",
+          "Remada Haltere Apoiado",
+          "Desenvolvimento em Máquina",
+          "Elevação Lateral com Halteres"
+        ]
+      },
+      {
+        "label": "DIA B — Terça — LOWER",
+        "exercises": [
+          "Leg Press 45°",
+          "Elevação Pélvica em Máquina",
+          "Passada Reversa com Halteres"
+        ]
+      },
+      {
+        "label": "DIA C — Quinta — PUSH",
+        "exercises": [
+          "Supino Vertical Máquina",
+          "Push-up (Flexão de Braço)",
+          "Tríceps Pulley Corda",
+          "Rosca Direta com Halteres"
+        ]
+      },
+      {
+        "label": "DIA D — Sexta — PULL",
+        "exercises": [
+          "Puxada Alta Triângulo",
+          "Remada Haltere Apoiado",
+          "Remada Articulada em Máquina",
+          "Crucifixo Invertido com Halteres"
+        ]
+      },
+      {
+        "label": "DIA E — Sábado — LEGS FOCADO",
+        "exercises": [
+          "Leg Press 45°",
+          "Agachamento Goblet",
+          "Cadeira Extensora",
+          "Agachamento PC",
+          "Abdução de Quadril em Máquina",
+          "Gêmeos Sentado em Máquina"
+        ]
+      }
+    ],
+    "unknown": [
+      "Abdução de Quadril em Máquina",
+      "Agachamento Goblet",
+      "Agachamento PC",
+      "Crucifixo Invertido com Halteres",
+      "Desenvolvimento em Máquina",
+      "Elevação Lateral com Halteres",
+      "Elevação Pélvica em Máquina",
+      "Gêmeos Sentado em Máquina",
+      "Passada Reversa com Halteres",
+      "Push-up (Flexão de Braço)",
+      "Remada Articulada em Máquina",
+      "Rosca Direta com Halteres"
+    ]
+  },
+  {
+    "id": "5x-v3",
+    "freq": 5,
+    "n": 3,
+    "name": "Full Body 3× + Especialização 2×",
+    "archetype": "prioridade-gluteo",
+    "minutes": "50 min",
+    "days": [
+      {
+        "label": "DIA A — Segunda — FULL BODY A",
+        "exercises": [
+          "Leg Press 45°",
+          "Agachamento Goblet",
+          "Puxada Alta Pronada",
+          "Remada Haltere Apoiado"
+        ]
+      },
+      {
+        "label": "DIA B — Terça — ESPECIALIZAÇÃO (Glúteo/Perna)",
+        "exercises": [
+          "Elevação Pélvica em Máquina",
+          "Passada Reversa com Halteres",
+          "Abdução de Quadril em Máquina",
+          "Glute Bridge PC",
+          "Gêmeos Sentado em Máquina"
+        ]
+      },
+      {
+        "label": "DIA C — Quarta — FULL BODY B",
+        "exercises": [
+          "Supino Vertical Máquina",
+          "Push-up (Flexão de Braço)",
+          "Desenvolvimento em Máquina",
+          "Elevação Lateral com Halteres"
+        ]
+      },
+      {
+        "label": "DIA D — Quinta — ESPECIALIZAÇÃO (Braços/Ombros)",
+        "exercises": [
+          "Desenvolvimento em Máquina",
+          "Elevação Lateral com Halteres",
+          "Tríceps Pulley Corda",
+          "Rosca Direta com Halteres"
+        ]
+      },
+      {
+        "label": "DIA E — Sexta — FULL BODY C",
+        "exercises": [
+          "Cadeira Flexora",
+          "RDL com Halteres",
+          "Remada Articulada em Máquina",
+          "Remada Haltere Apoiado"
+        ]
+      }
+    ],
+    "unknown": [
+      "Abdução de Quadril em Máquina",
+      "Agachamento Goblet",
+      "Desenvolvimento em Máquina",
+      "Elevação Lateral com Halteres",
+      "Elevação Pélvica em Máquina",
+      "Glute Bridge PC",
+      "Gêmeos Sentado em Máquina",
+      "Passada Reversa com Halteres",
+      "Push-up (Flexão de Braço)",
+      "Remada Articulada em Máquina",
+      "Rosca Direta com Halteres"
+    ]
+  },
+  {
+    "id": "5x-v4",
+    "freq": 5,
+    "n": 4,
+    "name": "Upper/Lower ×2 + Core Day",
+    "archetype": "padrao-ouro",
+    "minutes": "45–50 min",
+    "days": [
+      {
+        "label": "DIA A — Segunda — UPPER A",
+        "exercises": [
+          "Puxada Alta Pronada",
+          "Supino Vertical Máquina",
+          "Remada Haltere Apoiado",
+          "Tríceps Pulley Corda",
+          "Rosca Direta com Halteres"
+        ]
+      },
+      {
+        "label": "DIA B — Terça — LOWER A",
+        "exercises": [
+          "Leg Press 45°",
+          "Cadeira Flexora",
+          "RDL com Halteres",
+          "Gêmeos Sentado em Máquina"
+        ]
+      },
+      {
+        "label": "DIA C — Quarta — CORE",
+        "exercises": [
+          "Prancha Frontal",
+          "Dead Bug",
+          "Prancha Lateral",
+          "Abdominal na Máquina"
+        ]
+      },
+      {
+        "label": "DIA D — Quinta — UPPER B",
+        "exercises": [
+          "Supino Vertical Máquina",
+          "Push-up (Flexão de Braço)",
+          "Remada Articulada em Máquina",
+          "Crucifixo Invertido com Halteres"
+        ]
+      },
+      {
+        "label": "DIA E — Sexta — LOWER B",
+        "exercises": [
+          "Leg Press Pés Altos",
+          "Agachamento Goblet",
+          "Elevação Pélvica em Máquina",
+          "Passada Reversa com Halteres"
+        ]
+      }
+    ],
+    "unknown": [
+      "Abdominal na Máquina",
+      "Agachamento Goblet",
+      "Crucifixo Invertido com Halteres",
+      "Dead Bug",
+      "Elevação Pélvica em Máquina",
+      "Gêmeos Sentado em Máquina",
+      "Passada Reversa com Halteres",
+      "Prancha Frontal",
+      "Prancha Lateral",
+      "Push-up (Flexão de Braço)",
+      "Remada Articulada em Máquina",
+      "Rosca Direta com Halteres"
+    ]
+  },
+  {
+    "id": "5x-v5",
+    "freq": 5,
+    "n": 5,
+    "name": "PPL + Upper/Lower — Híbrido",
+    "archetype": "padrao-ouro",
+    "minutes": "50 min",
+    "days": [
+      {
+        "label": "DIA A — Segunda — PUSH",
+        "exercises": [
+          "Supino Vertical Máquina",
+          "Desenvolvimento em Máquina",
+          "Elevação Lateral com Halteres",
+          "Tríceps Pulley Corda"
+        ]
+      },
+      {
+        "label": "DIA B — Terça — PULL",
+        "exercises": [
+          "Puxada Alta Pronada",
+          "Remada Articulada em Máquina",
+          "Remada Haltere Apoiado",
+          "Rosca Direta com Halteres"
+        ]
+      },
+      {
+        "label": "DIA C — Quarta — LEGS",
+        "exercises": [
+          "Leg Press 45°",
+          "Cadeira Flexora",
+          "RDL com Halteres",
+          "Gêmeos Sentado em Máquina"
+        ]
+      },
+      {
+        "label": "DIA D — Quinta — UPPER",
+        "exercises": [
+          "Puxada Alta Pronada",
+          "Remada Haltere Apoiado",
+          "Desenvolvimento em Máquina",
+          "Elevação Lateral com Halteres"
+        ]
+      },
+      {
+        "label": "DIA E — Sexta — LOWER",
+        "exercises": [
+          "Leg Press 45°",
+          "Agachamento Goblet",
+          "Elevação Pélvica em Máquina",
+          "Passada Reversa com Halteres"
+        ]
+      }
+    ],
+    "unknown": [
+      "Agachamento Goblet",
+      "Desenvolvimento em Máquina",
+      "Elevação Lateral com Halteres",
+      "Elevação Pélvica em Máquina",
+      "Gêmeos Sentado em Máquina",
+      "Passada Reversa com Halteres",
+      "Remada Articulada em Máquina",
+      "Rosca Direta com Halteres"
+    ]
+  },
+  {
+    "id": "6x-v1",
+    "freq": 6,
+    "n": 1,
+    "name": "PPL×2 Clássico — Fixo+Livre",
+    "archetype": "classica",
+    "minutes": "40–45 min",
+    "days": [
+      {
+        "label": "DIA A e DIA D — Segunda e Quinta — PUSH",
+        "exercises": [
+          "Supino Vertical Máquina",
+          "Desenvolvimento em Máquina",
+          "Elevação Lateral com Halteres",
+          "Tríceps Pulley Corda",
+          "Push-up (Flexão de Braço)"
+        ]
+      },
+      {
+        "label": "DIA B e DIA E — Terça e Sexta — PULL",
+        "exercises": [
+          "Puxada Alta Pronada",
+          "Remada Articulada em Máquina",
+          "Remada Haltere Apoiado",
+          "Tríceps Pulley Corda",
+          "Rosca Direta com Halteres"
+        ]
+      },
+      {
+        "label": "DIA C e DIA F — Quarta e Sábado — LEGS + CORE",
+        "exercises": [
+          "Leg Press 45°",
+          "Agachamento Goblet",
+          "Cadeira Flexora",
+          "RDL com Halteres",
+          "Gêmeos Sentado em Máquina",
+          "Prancha Frontal"
+        ]
+      }
+    ],
+    "unknown": [
+      "Agachamento Goblet",
+      "Desenvolvimento em Máquina",
+      "Elevação Lateral com Halteres",
+      "Gêmeos Sentado em Máquina",
+      "Prancha Frontal",
+      "Push-up (Flexão de Braço)",
+      "Remada Articulada em Máquina",
+      "Rosca Direta com Halteres"
+    ]
+  },
+  {
+    "id": "6x-v2",
+    "freq": 6,
+    "n": 2,
+    "name": "PPL×2 — Glúteo e Pernas Priorizados",
+    "archetype": "prioridade-gluteo",
+    "minutes": "40–45 min",
+    "days": [
+      {
+        "label": "DIA A e DIA D — Segunda e Quinta — PUSH Compacto",
+        "exercises": [
+          "Supino Vertical Máquina",
+          "Push-up (Flexão de Braço)",
+          "Tríceps Pulley Corda",
+          "Elevação Lateral com Halteres"
+        ]
+      },
+      {
+        "label": "DIA B e DIA E — Terça e Sexta — PULL Compacto",
+        "exercises": [
+          "Puxada Alta Pronada",
+          "Remada Articulada em Máquina",
+          "Remada Haltere Apoiado",
+          "Rosca Direta com Halteres"
+        ]
+      },
+      {
+        "label": "DIA C e DIA F — Quarta e Sábado — LEGS + GLÚTEO Volume",
+        "exercises": [
+          "Leg Press Pés Altos",
+          "Agachamento Goblet",
+          "Elevação Pélvica em Máquina",
+          "Passada Reversa com Halteres",
+          "Abdução de Quadril em Máquina",
+          "Glute Bridge PC",
+          "Gêmeos Sentado em Máquina"
+        ]
+      }
+    ],
+    "unknown": [
+      "Abdução de Quadril em Máquina",
+      "Agachamento Goblet",
+      "Elevação Lateral com Halteres",
+      "Elevação Pélvica em Máquina",
+      "Glute Bridge PC",
+      "Gêmeos Sentado em Máquina",
+      "Passada Reversa com Halteres",
+      "Push-up (Flexão de Braço)",
+      "Remada Articulada em Máquina",
+      "Rosca Direta com Halteres"
+    ]
+  },
+  {
+    "id": "6x-v3",
+    "freq": 6,
+    "n": 3,
+    "name": "PPL×2 — Força 1ª / Volume 2ª",
+    "archetype": "forca-volume",
+    "minutes": "40–50 min",
+    "days": [
+      {
+        "label": "DIA A — Segunda — PUSH Força",
+        "exercises": [
+          "Supino Vertical Máquina",
+          "Desenvolvimento em Máquina"
+        ]
+      },
+      {
+        "label": "DIA B — Terça — PULL Força",
+        "exercises": [
+          "Puxada Alta Pronada",
+          "Remada Articulada em Máquina"
+        ]
+      },
+      {
+        "label": "DIA C — Quarta — LEGS Força",
+        "exercises": [
+          "Leg Press 45°",
+          "Cadeira Flexora",
+          "RDL com Halteres"
+        ]
+      },
+      {
+        "label": "DIA D — Quinta — PUSH Volume",
+        "exercises": [
+          "Supino Vertical Máquina",
+          "Push-up (Flexão de Braço)",
+          "Desenvolvimento em Máquina",
+          "Elevação Lateral com Halteres"
+        ]
+      },
+      {
+        "label": "DIA E — Sexta — PULL Volume",
+        "exercises": [
+          "Remada Articulada em Máquina",
+          "Remada Haltere Apoiado",
+          "Puxada Alta Pronada",
+          "Crucifixo Invertido com Halteres"
+        ]
+      },
+      {
+        "label": "DIA F — Sábado — LEGS Volume",
+        "exercises": [
+          "Cadeira Extensora",
+          "Agachamento PC",
+          "Elevação Pélvica em Máquina",
+          "Passada Reversa com Halteres",
+          "Abdução de Quadril em Máquina",
+          "Gêmeos Sentado em Máquina"
+        ]
+      }
+    ],
+    "unknown": [
+      "Abdução de Quadril em Máquina",
+      "Agachamento PC",
+      "Crucifixo Invertido com Halteres",
+      "Desenvolvimento em Máquina",
+      "Elevação Lateral com Halteres",
+      "Elevação Pélvica em Máquina",
+      "Gêmeos Sentado em Máquina",
+      "Passada Reversa com Halteres",
+      "Push-up (Flexão de Braço)",
+      "Remada Articulada em Máquina"
+    ]
+  },
+  {
+    "id": "6x-v4",
+    "freq": 6,
+    "n": 4,
+    "name": "Arnold Split Simplificado — Fixo+Livre",
+    "archetype": "arnold-simplificado",
+    "minutes": "40–45 min",
+    "days": [
+      {
+        "label": "DIA A e DIA D — Segunda e Quinta — PEITO + COSTAS",
+        "exercises": [
+          "Supino Vertical Máquina",
+          "Remada Haltere Apoiado",
+          "Remada Articulada em Máquina",
+          "Push-up (Flexão de Braço)",
+          "Puxada Alta Pronada"
+        ]
+      },
+      {
+        "label": "DIA B e DIA E — Terça e Sexta — OMBROS + BRAÇOS",
+        "exercises": [
+          "Desenvolvimento em Máquina",
+          "Tríceps Pulley Corda",
+          "Rosca Direta com Halteres",
+          "Remada Articulada em Máquina",
+          "Elevação Lateral com Halteres"
+        ]
+      },
+      {
+        "label": "DIA C e DIA F — Quarta e Sábado — PERNAS",
+        "exercises": [
+          "Leg Press 45°",
+          "Agachamento Goblet",
+          "Cadeira Flexora",
+          "RDL com Halteres",
+          "Gêmeos Sentado em Máquina"
+        ]
+      }
+    ],
+    "unknown": [
+      "Agachamento Goblet",
+      "Desenvolvimento em Máquina",
+      "Elevação Lateral com Halteres",
+      "Gêmeos Sentado em Máquina",
+      "Push-up (Flexão de Braço)",
+      "Remada Articulada em Máquina",
+      "Rosca Direta com Halteres"
+    ]
+  },
+  {
+    "id": "6x-v5",
+    "freq": 6,
+    "n": 5,
+    "name": "PPL×2 Ultra Compacto — 35 min",
+    "archetype": "ultra-compacto",
+    "minutes": "35–40 min",
+    "days": [
+      {
+        "label": "DIA A e DIA D — Segunda e Quinta — PUSH 35 min",
+        "exercises": [
+          "Supino Vertical Máquina",
+          "Push-up (Flexão de Braço)",
+          "Tríceps Pulley Corda",
+          "Elevação Lateral com Halteres"
+        ]
+      },
+      {
+        "label": "DIA B e DIA E — Terça e Sexta — PULL 35 min",
+        "exercises": [
+          "Puxada Alta Pronada",
+          "Remada Haltere Apoiado",
+          "Remada Articulada em Máquina",
+          "Rosca Direta com Halteres"
+        ]
+      },
+      {
+        "label": "DIA C e DIA F — Quarta e Sábado — LEGS 35 min",
+        "exercises": [
+          "Leg Press 45°",
+          "Agachamento Goblet",
+          "Cadeira Flexora",
+          "Glute Bridge PC",
+          "Gêmeos Sentado em Máquina"
+        ]
+      }
+    ],
+    "unknown": [
+      "Agachamento Goblet",
+      "Elevação Lateral com Halteres",
+      "Glute Bridge PC",
+      "Gêmeos Sentado em Máquina",
+      "Push-up (Flexão de Braço)",
+      "Remada Articulada em Máquina",
+      "Rosca Direta com Halteres"
+    ]
+  }
+]

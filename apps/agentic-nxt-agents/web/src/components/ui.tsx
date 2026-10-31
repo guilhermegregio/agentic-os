@@ -1,6 +1,6 @@
 // Primitivos visuais deste app (o shell do operador). Os cards do treino NÃO vêm
 // daqui: vêm do @nxt/workouts-core real, só na tela Run.
-import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import { useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { cx } from '~/lib/format'
 
 export function Card({ title, actions, children, className, pad = true }: {
@@ -15,7 +15,7 @@ export function Card({ title, actions, children, className, pad = true }: {
       {(title || actions) && (
         <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-4 py-2.5">
           <h2 className="text-[15px] font-semibold tracking-wide text-foreground">{title}</h2>
-          {actions && <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div>}
+          {actions && <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">{actions}</div>}
         </header>
       )}
       <div className={pad ? 'p-4' : undefined}>{children}</div>
@@ -211,5 +211,101 @@ export function Stepper({ steps, current, compact }: { steps: readonly string[];
         )
       })}
     </ol>
+  )
+}
+
+// --- Vocabulário de pareamento -------------------------------------------------
+// O mesmo da tabela "Perguntas da anamnese": verde = bate, vermelho = diferente,
+// amarelo = falta. Usado também nos selos de onde uma regra está (Regras, Planilhas).
+
+export type PairState = 'ok' | 'diff' | 'missing' | 'free' | 'n/a'
+
+export const pairCls: Record<PairState, string> = {
+  ok: 'border-ok/30 bg-ok/10 text-ok',
+  diff: 'border-bad/40 bg-bad/15 text-bad',
+  missing: 'border-warn/30 bg-warn/10 text-warn',
+  free: 'border-info/30 bg-info/10 text-info',
+  'n/a': 'border-border text-muted-foreground',
+}
+export const pairIcon: Record<PairState, string> = { ok: '✓', diff: '✕', missing: '!', free: '~', 'n/a': '—' }
+
+/** Estados de um selo de regra: ✓ igual / ✕ diferente / — ausente (e "não se aplica"). */
+export type SealState = 'ok' | 'diff' | 'missing' | 'n/a'
+export const sealIcon: Record<SealState, string> = { ok: '✓', diff: '✕', missing: '—', 'n/a': '' }
+export const sealLabel: Record<SealState, string> = { ok: 'igual', diff: 'diferente', missing: 'ausente', 'n/a': 'não se aplica' }
+
+export type SealValue = { state: SealState; text?: string; ref?: string }
+
+/** Um selo: ícone na cor do pareamento; `label` curto (ex.: "planilha") quando fora de tabela. */
+export function Seal({ seal, label, title }: { seal?: SealValue; label?: string; title?: string }) {
+  const st = seal?.state ?? 'n/a'
+  const tip = [title ?? label, sealLabel[st], seal?.text, seal?.ref].filter(Boolean).join(' · ')
+  if (st === 'n/a')
+    return label ? <span title={tip} className="inline-flex h-6 items-center rounded border border-dashed border-border/60 px-1.5 text-xs text-muted-foreground/50">{label}</span> : <span className="text-muted-foreground/30">·</span>
+  return (
+    <span title={tip} className={cx('inline-flex h-6 min-w-6 items-center justify-center gap-1 rounded border px-1.5 font-mono text-[13px] font-bold leading-none', pairCls[st])}>
+      {sealIcon[st]}
+      {label && <span className="font-sans text-xs font-medium">{label}</span>}
+    </span>
+  )
+}
+
+/** Legenda dos selos (rodapé das tabelas). */
+export function SealLegend() {
+  return (
+    <div className="flex flex-wrap gap-4 text-[13px] text-muted-foreground">
+      {(['ok', 'diff', 'missing'] as const).map((s) => (
+        <span key={s} className="inline-flex items-center gap-1">
+          <span className={cx('rounded border px-1 font-mono', pairCls[s])}>{sealIcon[s]}</span> {sealLabel[s]}
+        </span>
+      ))}
+      <span className="inline-flex items-center gap-1">
+        <span className="text-muted-foreground/40">·</span> não se aplica a esta regra
+      </span>
+    </div>
+  )
+}
+
+/** Área de arrastar arquivo. `onFile` recebe o File; `sample` oferece um arquivo de exemplo (mock). */
+export function DropZone({ accept, hint, onFile, sample }: { accept: string; hint?: ReactNode; onFile: (f: { name: string; size: number }) => void; sample?: { name: string; size: number } }) {
+  const [over, setOver] = useState(false)
+  return (
+    <div
+      onDragOver={(e) => {
+        e.preventDefault()
+        setOver(true)
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        e.preventDefault()
+        setOver(false)
+        const f = e.dataTransfer.files[0]
+        if (f) onFile({ name: f.name, size: f.size })
+      }}
+      className={cx('flex flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed px-4 py-8 text-center', over ? 'border-primary bg-primary/10' : 'border-border')}
+    >
+      <div className="text-3xl">📄</div>
+      <div className="text-[15px] font-medium">Arraste a planilha aqui</div>
+      {hint && <div className="max-w-md text-[13px] text-muted-foreground">{hint}</div>}
+      <div className="mt-1 flex flex-wrap justify-center gap-2">
+        <label className="inline-flex h-9 cursor-pointer items-center rounded-md border border-border bg-secondary px-3.5 text-[15px] font-medium hover:bg-muted">
+          escolher arquivo
+          <input
+            type="file"
+            accept={accept}
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0]
+              if (f) onFile({ name: f.name, size: f.size })
+            }}
+          />
+        </label>
+        {sample && (
+          <Btn variant="ghost" onClick={() => onFile(sample)}>
+            usar exemplo ({sample.name})
+          </Btn>
+        )}
+      </div>
+    </div>
   )
 }

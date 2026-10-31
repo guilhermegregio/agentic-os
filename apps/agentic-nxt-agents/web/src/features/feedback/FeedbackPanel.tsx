@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
+import { Link, useNavigate } from 'react-router'
 import { Btn, Card, Stars, Tabs } from '~/components/ui'
-import { cx } from '~/lib/format'
+import { ago, cx } from '~/lib/format'
 import type { PlanExercise } from '~/lib/types'
-import { getFeedback, saveFeedback, sendFeedbackToAgent } from './api'
+import { feedbackExportUrl, getFeedback, rerunSameSeed, saveFeedback, sendFeedbackToAgent } from './api'
 import type { Rating, RunFeedback } from './types'
 
 type Scope = 'run' | 'day' | 'exercise'
@@ -16,15 +17,44 @@ export function FeedbackPanel({ runId, workId, sessionDay, dayLabel, exercises }
   dayLabel: string
   exercises: PlanExercise[]
 }) {
+  const navigate = useNavigate()
   const [fb, setFb] = useState<RunFeedback | null>(null)
   const [scope, setScope] = useState<Scope>('run')
-  const [sent, setSent] = useState<string | null>(null)
   const [dirty, setDirty] = useState(false)
+  const [busy, setBusy] = useState<'save' | 'send' | 'rerun' | null>(null)
+  const [msg, setMsg] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
 
   useEffect(() => {
-    void getFeedback(runId).then(setFb)
+    getFeedback(runId)
+      .then(setFb)
+      .catch((e: unknown) => setLoadError(e instanceof Error ? e.message : String(e)))
   }, [runId])
+  if (loadError && !fb)
+    return (
+      <Card title="Feedback">
+        <div className="text-xs text-muted-foreground">indisponível: {loadError}</div>
+      </Card>
+    )
   if (!fb) return <Card title="Feedback">…</Card>
+
+  const act = async (kind: 'save' | 'send' | 'rerun', fn: () => Promise<void>) => {
+    setBusy(kind)
+    setMsg(null)
+    try {
+      await fn()
+    } catch (e) {
+      setMsg({ tone: 'bad', text: e instanceof Error ? e.message : String(e) })
+    } finally {
+      setBusy(null)
+    }
+  }
+  const persist = async () => {
+    const saved = await saveFeedback(fb)
+    setFb(saved)
+    setDirty(false)
+    return saved
+  }
 
   const update = (fn: (f: RunFeedback) => RunFeedback) => {
     setFb(fn(fb))
@@ -32,11 +62,12 @@ export function FeedbackPanel({ runId, workId, sessionDay, dayLabel, exercises }
   }
   const setDay = (r: Rating) => update((f) => ({ ...f, days: { ...f.days, [sessionDay]: r } }))
   const setEx = (id: string, r: Rating) => update((f) => ({ ...f, exercises: { ...f.exercises, [id]: r } }))
-  const count = Object.values(fb.days).filter((r) => r.score).length + Object.values(fb.exercises).filter((r) => r.score).length + (fb.run.score ? 1 : 0)
+  const has = (r: Rating) => r.score > 0 || !!r.comment.trim()
+  const count = Object.values(fb.days).filter(has).length + Object.values(fb.exercises).filter(has).length + (has(fb.run) ? 1 : 0)
 
   return (
     <Card
-      title={`Feedback · ${count} nota(s)`}
+      title={`Feedback · ${count} item(ns)`}
       actions={
         <Tabs<Scope>
           value={scope}
@@ -80,33 +111,69 @@ export function FeedbackPanel({ runId, workId, sessionDay, dayLabel, exercises }
           })}
         </ul>
       )}
-      <div className="mt-3 flex items-center justify-between gap-2">
-        <span className="text-[11px] text-muted-foreground">{sent ? `enviado ao agent (${sent})` : dirty ? 'não salvo' : 'salvo'}</span>
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+        <span className="text-[11px] text-muted-foreground">
+          {fb.sentToAgentAt ? (
+            <>
+              enviado ao agent{' '}
+              <Link to={`/works/${fb.sentToWork}`} className="text-primary">
+                {fb.sentToWork}
+              </Link>{' '}
+              {ago(fb.sentToAgentAt)}
+              {dirty && ' · mudanças não salvas'}
+            </>
+          ) : dirty ? (
+            'não salvo'
+          ) : (
+            'salvo'
+          )}
+        </span>
         <div className="flex gap-2">
-          <Btn
-            size="sm"
-            disabled={!dirty}
-            onClick={async () => {
-              await saveFeedback(fb)
-              setDirty(false)
-            }}
-          >
-            salvar
+          <Btn size="sm" disabled={!dirty || !!busy} onClick={() => void act('save', async () => void (await persist()))}>
+            {busy === 'save' ? 'salvando…' : 'salvar'}
           </Btn>
           <Btn
             size="sm"
             variant="primary"
-            onClick={async () => {
-              await saveFeedback(fb)
-              setDirty(false)
-              const r = await sendFeedbackToAgent(runId, workId)
-              setSent(r.workId)
-            }}
+            disabled={!workId || count === 0 || !!busy}
+            title={!workId ? 'run da versão no ar: gere o run na versão de um trabalho para mandar ao operador' : count === 0 ? 'dê nota ou comentário primeiro' : undefined}
+            onClick={() =>
+              void act('send', async () => {
+                await persist()
+                const r = await sendFeedbackToAgent(runId, workId)
+                setFb((f) => (f ? { ...f, sentToAgentAt: r.sentAt, sentToWork: r.workId } : f))
+                setMsg({ tone: 'ok', text: `run, verificações e feedback enviados à conversa do ${r.workId}` })
+              })
+            }
           >
-            enviar ao agent →
+            {busy === 'send' ? 'enviando…' : 'enviar ao agent →'}
           </Btn>
         </div>
       </div>
+      {!workId && <div className="mt-2 text-[11px] text-muted-foreground">Run da versão no ar: o feedback fica salvo aqui, mas só um run de trabalho vai para o operador.</div>}
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+        <a href={feedbackExportUrl(runId)} download={`feedback-${runId}.json`} className="text-[11px] text-muted-foreground hover:text-foreground">
+          ⤓ feedback.json (eval-viewer)
+        </a>
+        <Btn
+          size="sm"
+          disabled={!!busy}
+          title="gera um novo run com a mesma entrada, seed, gerador e versão — depois compare com este"
+          onClick={() =>
+            void act('rerun', async () => {
+              const r = await rerunSameSeed(runId)
+              navigate(`/runs/${r.runId}`)
+            })
+          }
+        >
+          {busy === 'rerun' ? 'gerando…' : '↻ rerun (mesma seed)'}
+        </Btn>
+      </div>
+      {msg && (
+        <div role={msg.tone === 'bad' ? 'alert' : 'status'} className={cx('mt-2 text-[11px]', msg.tone === 'bad' ? 'text-bad' : 'text-ok')}>
+          {msg.text}
+        </div>
+      )}
     </Card>
   )
 }

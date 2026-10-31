@@ -4,9 +4,9 @@ import { store as sessionStore, type UiEvent } from '@agentic-os/agent-runtime'
 import { worktrees } from '@agentic-os/devtools'
 import type { AppContext } from '../boot/context.js'
 import { deltaOf, messagesFromEvent } from '../operator/session.js'
-import { WorkError, WorksService, type WorksDeps } from './service.js'
+import { WorkError, WorksService, type AskInput, type WorksDeps } from './service.js'
 import { WorkStore } from './store.js'
-import { need } from '../access/access.js'
+import { accessOf, need } from '../access/access.js'
 
 /**
  * Feature Trabalhos: lista/detalhe (passo derivado), "pedir ajuste", preparo dos
@@ -71,7 +71,11 @@ export function mount(app: Hono, svc: WorksService): void {
 
   app.post('/api/works', need('trabalhos:criar'), async (c) => {
     try {
-      return c.json(await svc.ask(await body(c)))
+      const input = await body<AskInput>(c)
+      // trabalho de regras também exige `regras:editar` (a feature Regras chama em processo, como interno)
+      const a = accessOf(c)
+      if (input.kind === 'regras' && a && !a.mw.principal(c)?.caps.includes('regras:editar')) return a.mw.forbidden(c, 'regras:editar')
+      return c.json(await svc.ask(input))
     } catch (e) {
       return fail(c, e)
     }

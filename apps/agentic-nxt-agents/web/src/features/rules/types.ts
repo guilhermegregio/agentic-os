@@ -150,17 +150,31 @@ export type RulesView = {
 /** Exercício do catálogo do app (`GET /api/catalog/exercises`). */
 export type CatalogExercise = { name: string; slug: string; group?: string; video: string | null }
 
-// --- Mudança nas regras (change-set; a T06 liga ao servidor) ----------------------
+// --- Mudança nas regras (change-set; espelha `server/rules/types.ts`) -----------------
 
+/** `from` é conferido/normalizado pelo servidor contra a main. */
 export type RuleChange =
-  | { kind: 'add'; exercise: string; tier: Tier; group: string; video: string | null }
+  | { kind: 'add'; exercise: string; tier: Tier; group?: string; video: string | null }
   | { kind: 'remove'; exercise: string }
   | { kind: 'tier'; exercise: string; from: Tier; to: Tier }
   | { kind: 'period'; week: number; field: 'rir' | 'reps' | 'sets'; tier: Tier; from: string; to: string }
 
 export type TouchedFile = { repo: RepoKey | 'vault'; path: string; what: string }
 
-export type ChangeSetPreview = { summary: string[]; files: TouchedFile[]; warnings: string[] }
+/** Repo de uma cópia (o validador mora no vault-nxt, fora dos worktrees). */
+export type CopyRepo = RepoKey | 'vault-nxt'
+
+export type ChangeSetPreview = {
+  /** Um item por mudança (mesma ordem), com antes → depois. */
+  summary: string[]
+  files: { repo: CopyRepo; path: string; what: string }[]
+  /** Ex.: "o ciclo do intermediário tem 5 semanas", "o nome não está na lista". */
+  rejected: { index: number; reason: string }[]
+  /** Ex.: "sem vídeo no card". */
+  warnings: string[]
+  /** Selo "ainda não está no ar". */
+  live: false
+}
 
 // --- Produto novo (protótipo; a T07 refaz com anexos) ------------------------------
 

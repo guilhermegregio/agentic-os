@@ -79,9 +79,14 @@ const EXPECTED: Record<string, string> = {
   'GET /api/quality/jobs/:id': 'ver',
   'GET /api/quality/review': 'ver',
   'POST /api/quality/:action': 'dinâmica', // promote/snapshot: qualidade:promover; eval/review/verify: lab:script
-  // rules (só leitura)
+  // rules (leitura; escrever = abrir trabalho `regras`)
   'GET /api/products/:id/rules': 'ver',
   'GET /api/catalog/exercises': 'ver',
+  'POST /api/products/:id/rules/preview': 'regras:editar', // só calcula, não grava
+  'POST /api/products/:id/rules/works': 'regras:editar+trabalhos:criar',
+  'POST /api/products/:id/rules/consolidate': 'regras:editar+trabalhos:criar',
+  'POST /api/products/:id/rules/align': 'regras:editar+trabalhos:criar',
+  'GET /api/works/:id/rules-diff': 'ver',
   // sync
   'GET /api/sync': 'ver',
   'POST /api/sync/refresh': 'ver', // só relê (limpa o cache), não muda nada

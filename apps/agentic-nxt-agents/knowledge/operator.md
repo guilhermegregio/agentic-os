@@ -85,6 +85,42 @@ trabalho ir para "Sua validação" com lugar desencontrado:
 - [ ] **mapper/script** — trata o valor novo (se muda o treino)
 - [ ] **skill** — regra + references + evals (se muda o treino)
 
+### Mudar uma regra (trabalho do tipo `regras`)
+A tela "mudar regras" do app já validou a mudança contra a main (nome do catálogo,
+tier existente, semana dentro do ciclo) e mandou o change-set em JSON e o checklist de
+cópias no pedido. O app nunca salva direto: quem edita é você, no worktree.
+
+**Mapa de cópias** (por gerador; o checklist do pedido já vem filtrado):
+
+| cópia | repo | onde |
+|---|---|---|
+| fonte única | `agents` | `skills/<gerador>/rules.json` (quando o gerador tem; validado pelo zod `ProductRulesSchema`) |
+| skill | `agents` | `skills/<gerador>/references/`: `tier-list.md`, `periodizacao.md`, `parametros.md`, `splits-Nx.md` |
+| script | `mastra` | `packages/<script>/src/data/`: `tier-list.ts` (`CATALOG`), `periodization.ts`, `params.ts`, `splits.ts` |
+| lesão | `agents` + `mastra` | o par com/sem lesão (skill e script) + `tier-list-substituicoes.md`, `regras-por-regiao.md`, `parametros-lesao.md`, `lesao.ts` (`BLOCKED`) |
+| vídeo | `mastra` | `specs/exercicios-unificados-com-videos.csv` → refazer `apps/nxt-agents/src/lib/exercise-catalog.ts` com `apps/nxt-agents/scripts/build-exercise-catalog.ts` |
+| n8n | `app` | `CURATED_EN` do nó `ValidateCuratedList` no parser `nxt-app-weight-training-free-06-ai-parser.json` |
+| validador | vault-nxt | Apêndices B/D do `validator-prompt.md` — **fora dos worktrees**: o guard não deixa escrever lá. Fica como "atualizar no vault depois do merge" (não bloqueia o rules-parity); avise a pessoa no fim |
+
+**Ordem segura:** fonte única (se o gerador tiver) → script → skill → lesão → vídeo → n8n.
+
+**Verificações, tudo no worktree:**
+- `pnpm verify` do script tocado (`packages/<script>`) e os evals da skill;
+- lista curada mudou: refazer o catálogo de vídeos e reempacotar o `dist/*.skill`;
+- o trabalho só vai para "Sua validação" com o **rules-parity verde** no worktree para os
+  geradores tocados — a tela do trabalho mostra a cópia que ainda falta.
+
+Nome de exercício só como está no catálogo do app: nunca troque por sinônimo. Nada de
+seed, deploy, push ou merge.
+
+### Consolidar regras (criar a fonte única)
+- O app gera o rascunho do `rules.json` a partir do script (`rulesFromScript`), já
+  validado pelo zod, e grava na pasta do trabalho (o caminho vem no pedido). Copie para
+  `skills/<gerador>/rules.json` no worktree de `agents`.
+- O pedido traz **cada divergência** entre as cópias na main. Liste uma a uma para a
+  pessoa e pergunte qual valor vale. **Não decida sozinho**: espere a resposta, ajuste a
+  fonte única e leve as cópias ao valor escolhido, na ordem segura acima.
+
 ## Ponteiros no vault-nxt (leia antes de mexer)
 
 - `10-projects/nxt-training-agents/specs/output-format.md` e `output-format-warmup.md` — formato canônico do markdown.

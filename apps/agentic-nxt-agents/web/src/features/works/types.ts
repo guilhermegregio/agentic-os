@@ -1,6 +1,7 @@
 import type { ProductId, RepoKey } from '~/lib/types'
+import type { CopyRepo, RuleChange } from '../rules/types'
 
-export type WorkKind = 'novo-agent' | 'atualizar-agent' | 'anamnese' | 'skill→script' | 'sync'
+export type WorkKind = 'novo-agent' | 'atualizar-agent' | 'anamnese' | 'skill→script' | 'sync' | 'regras'
 export type WorkStatus = 'working' | 'waiting-human' | 'idle' | 'stale' | 'ready-to-validate' | 'ready-to-ship' | 'published'
 
 /**
@@ -70,4 +71,38 @@ export type WorkDetail = Work & {
   runs: string[]
   /** Motivos que seguram o trabalho antes de "Sua validação". */
   blockers?: string[]
+  /** Trabalho `regras`: o change-set, o checklist de cópias e o rules-parity do worktree. */
+  rules?: WorkRules
+}
+
+// --- trabalho `regras` (espelha `server/works/types.ts`) -------------------------------
+
+export type RulesCopyState = {
+  copy: 'fonte-unica' | 'skill' | 'script' | 'lesao' | 'video' | 'validador' | 'n8n'
+  repo: CopyRepo
+  path: string
+  symbol?: string
+  what: string
+  afterMerge?: boolean
+  /** `after-merge`: validador no vault-nxt, atualizado depois do merge (não bloqueia o rules-parity). */
+  state: 'done' | 'todo' | 'after-merge'
+}
+
+export type RulesGate = { generator: string; ok: boolean; divergent: number; blockers: string[] }
+
+export type WorkRules = {
+  generator: string
+  changes: RuleChange[]
+  mode: 'mudar' | 'consolidar' | 'alinhar'
+  hasSource: boolean
+  rule?: { name: string; section: string; value: string; copies: string[] }
+  divergences?: string[]
+  checklist: RulesCopyState[]
+  parity: RulesGate[]
+}
+
+/** `GET /api/works/:id/rules-diff`: no ar × trabalho, regra a regra, por gerador tocado. */
+export type RulesDiff = {
+  workId: string
+  generators: { generator: string; label: string; origin: { main: 'fonte-unica' | 'script'; work: 'fonte-unica' | 'script' }; rows: { section: string; rule: string; main: string; work: string }[]; error?: string }[]
 }

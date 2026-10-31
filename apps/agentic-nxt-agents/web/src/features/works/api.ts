@@ -2,7 +2,7 @@ import { isMock, post, request, sseUrl } from '~/lib/http'
 import { PRODUCTS } from '~/lib/types'
 import { details, works } from './mock'
 import type { RepoKey } from '~/lib/types'
-import type { Work, WorkDetail } from './types'
+import type { RulesDiff, Work, WorkDetail } from './types'
 import { mockDryRun, mockPlan, type DeployStatus, type DryRunView, type PlanView, type RunView } from './publish'
 
 export const listWorks = () => request<Work[]>('/api/works', () => works)
@@ -12,6 +12,9 @@ export const getWork = (id: string) =>
     const d = details.find((w) => w.id === id) ?? details[0]
     return d
   })
+
+/** Aba "Regras" do trabalho `regras`: diferença entre o no ar (main) e o worktree, regra a regra. */
+export const getRulesDiff = (id: string) => request<RulesDiff>(`/api/works/${id}/rules-diff`, () => ({ workId: id, generators: [] }))
 
 export const sendToOperator = (id: string, text: string) =>
   post<{ ok: true }>(`/api/works/${id}/session/messages`, { text }, () => ({ ok: true }))

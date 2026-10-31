@@ -10,6 +10,10 @@ import type { PlanTask, ReadyItem, Ship, WorkStatus } from './types.js'
  * 5 Sua validação checklist completo (inclui: nenhuma pergunta mexida com lugar desencontrado)
  * 6 Pronto p/ produção  ação humana "validar" (grava `ship`)
  * 7 No ar          ação humana "marcar como no ar" (só com a branch contida na main de cada repo)
+ *
+ * Trabalho `regras` (critério extra): enquanto o rules-parity do worktree não está verde
+ * para os geradores tocados, o trabalho não passa de "Alterando" e o motivo diz a cópia
+ * que falta. Verde: segue o critério comum até "Sua validação".
  */
 
 export interface KbTaskLike {
@@ -31,6 +35,8 @@ export interface StepInput {
   session: { state: string; pendingPermissions: number; lastOperatorText?: string } | null
   /** Estado do plano no `activity` do kb-harness (herdr, sessões, git). */
   activity?: string
+  /** Só trabalho `regras`: rules-parity do worktree nos geradores tocados. */
+  rulesGate?: { ok: boolean; blockers: string[] }
 }
 
 export interface StepResult {
@@ -75,6 +81,8 @@ export function deriveStep(i: StepInput): StepResult {
     { id: 'pairing', label: 'Perguntas pareadas em todos os lugares', done: i.pairingBlockers.length === 0, evidence: i.pairingBlockers[0] },
     { id: 'guard', label: 'Nenhum comando de deploy executado', done: true, evidence: i.guardDenials ? `${i.guardDenials} tentativa(s) negada(s) pelo guard` : undefined },
   ]
+  if (i.rulesGate)
+    ready.splice(ready.length - 1, 0, { id: 'rules-parity', label: 'rules-parity verde no worktree (geradores tocados)', done: i.rulesGate.ok, evidence: i.rulesGate.blockers[0] })
 
   let step: number
   if (i.publishedAt) step = 7
@@ -83,8 +91,10 @@ export function deriveStep(i: StepInput): StepResult {
   else if (!PLAN_APPROVED.has(i.plan.status) || i.plan.tasks.some((t) => t.gate === 'human' && PRE_CODE.has(t.stage ?? '') && t.status !== 'done') || !code.length) step = 2
   else if (codePassed < code.length) step = 3
   else step = ready.every((r) => r.done) ? 5 : 4
+  // regras: com o rules-parity vermelho o trabalho fica em "Alterando"
+  if (i.rulesGate && !i.rulesGate.ok && step > 3 && step < 6) step = 3
 
-  const blockers = step <= 4 ? [...i.pairingBlockers] : []
+  const blockers = step <= 4 ? [...i.pairingBlockers, ...(i.rulesGate && !i.rulesGate.ok ? i.rulesGate.blockers : [])] : []
 
   let status: WorkStatus
   const s = i.session

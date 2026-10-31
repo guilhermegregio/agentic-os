@@ -1,6 +1,6 @@
 // Regras do gerador (`GET /api/products/:id/rules`, só leitura) e catálogo do app.
-// "Mudar regras" e "consolidar regras" sempre abrem trabalho; quem liga essas rotas ao
-// servidor é a T06 (até lá, só no mock).
+// "Mudar regras", "consolidar regras" e "abrir trabalho para alinhar" sempre abrem um
+// trabalho `regras` (o servidor valida contra a main e nunca grava nos repos).
 import { post, request } from '~/lib/http'
 import type { ProductId } from '~/lib/types'
 import { changeSetMock } from './changes.mock'
@@ -23,9 +23,17 @@ export const getExerciseCatalog = () => request<CatalogExercise[]>('/api/catalog
 export const previewChanges = (product: ProductId, generator: string, changes: RuleChange[]) =>
   post<ChangeSetPreview>(`/api/products/${product}/rules/preview`, { generator, changes }, () => changeSetMock(generator, changes))
 
-/** Abre um trabalho (worktrees + plano) com essa mudança. Nunca grava na main. */
+/** Abre um trabalho `regras` com essa mudança e o motivo. Recusa (400) se algum item foi recusado. Nunca grava na main. */
 export const openRulesWork = (product: ProductId, generator: string, changes: RuleChange[], note?: string) =>
-  post<{ workId: string }>(`/api/works`, { product, kind: 'regras', about: `regras:${generator}`, changes, text: note ?? '' }, () => ({ workId: 'w-017' }))
+  post<{ workId: string }>(`/api/products/${product}/rules/works`, { generator, changes, text: note ?? '' }, () => ({ workId: 'w-017' }))
+
+/** "Consolidar regras": trabalho para criar a fonte única a partir do script, com cada divergência para você decidir. */
+export const consolidateRules = (product: ProductId, generator: string) =>
+  post<{ workId: string }>(`/api/products/${product}/rules/consolidate`, { generator }, () => ({ workId: 'w-018' }))
+
+/** "Abrir trabalho para alinhar": a regra (texto da linha), o valor de referência e as cópias fora. */
+export const alignRule = (product: ProductId, generator: string, rule: string) =>
+  post<{ workId: string }>(`/api/products/${product}/rules/align`, { generator, rule }, () => ({ workId: 'w-019' }))
 
 // Produto novo: protótipo que a T07 refaz (anexos no lugar do fluxo de arquivo único).
 export const recognizeSheet = (file: { name: string }) => post<Recognition>('/api/products/recognize', { file: file.name }, () => recognizeMock(file.name))

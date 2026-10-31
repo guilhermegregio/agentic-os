@@ -15,12 +15,13 @@ export const useAsk = () => useContext(Ctx)
 
 /**
  * "Pedir ajuste" com trava: abrir trabalho exige `trabalhos:criar`; continuar um
- * trabalho (`workId`) exige `trabalhos:operar`. Sem a capacidade: desabilitado + motivo.
+ * trabalho (`workId`) exige `trabalhos:operar`. Sem a capacidade o botão **some**
+ * (validador e leitura não veem "pedir ajuste"); `denied="disable"` mostra o motivo.
  */
-export function AskBtn({ ctx, children, ...rest }: { ctx: AskContext } & Omit<ComponentProps<typeof GuardBtn>, 'cap'>) {
+export function AskBtn({ ctx, children, denied = 'hide', ...rest }: { ctx: AskContext } & Omit<ComponentProps<typeof GuardBtn>, 'cap'>) {
   const ask = useAsk()
   return (
-    <GuardBtn cap={ctx.workId ? 'trabalhos:operar' : 'trabalhos:criar'} onClick={() => ask(ctx)} {...rest}>
+    <GuardBtn cap={ctx.workId ? 'trabalhos:operar' : 'trabalhos:criar'} onClick={() => ask(ctx)} denied={denied} {...rest}>
       {children}
     </GuardBtn>
   )

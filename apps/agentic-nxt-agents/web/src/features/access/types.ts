@@ -1,3 +1,4 @@
+import type { Principal } from '~/components/access'
 import type { Capability, Role } from '~/lib/access'
 
 /** Token de acesso (o segredo nunca volta da API depois de criado). */
@@ -21,7 +22,8 @@ export type AccessToken = {
 
 export type NewToken = { name: string; role: Role | null; caps: Capability[]; expiresInDays: number | null }
 
-export type CreatedToken = { token: AccessToken; secret: string; url: string }
+/** Criado: o segredo volta só aqui; `url` é o link do QR (código de uso único no `#`, nunca o token). */
+export type CreatedToken = { token: AccessToken; secret: string; url: string; qrExpiresAt: string }
 
 export type AuditEntry = {
   id: string
@@ -30,9 +32,13 @@ export type AuditEntry = {
   role: Role | null
   /** O que aconteceu, em linguagem simples. */
   what: string
-  kind: 'entrar' | 'gerar' | 'trabalho' | 'publicar' | 'acessos' | 'negado'
+  kind: 'entrar' | 'gerar' | 'trabalho' | 'publicar' | 'acessos' | 'negado' | 'outro'
   from: { device: string; ip: string }
   target?: string
+  /** Faz parte de uma publicação (inclusive tentativa negada): entra no filtro "publicações". */
+  publish?: boolean
 }
 
-export type LoginResult = { ok: true; role: Role; name: string } | { ok: false; reason: 'invalido' | 'revogado' | 'expirado'; detail: string }
+export type LoginFail = 'invalido' | 'revogado' | 'expirado' | 'qr'
+
+export type LoginResult = { ok: true; token: string; principal: Principal } | { ok: false; reason: LoginFail; detail: string }

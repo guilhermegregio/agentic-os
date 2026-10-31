@@ -1,6 +1,6 @@
-// Acesso por token com capacidades (plano agentic-nxt-acesso-remoto). Protótipo: só o
-// mock decide o papel (seletor no menu, `?role=`); fora do mock tudo segue liberado,
-// como hoje — o caminho real ainda não tem token.
+// Acesso por token com capacidades (plano agentic-nxt-acesso-remoto). Lista fechada,
+// igual à do server (`server/access/caps.ts`). Quem decide de verdade é a API; aqui só
+// some/trava o botão e explica o motivo. No mock o papel vem do seletor do menu.
 
 export const CAPABILITIES = [
   'ver',
@@ -11,7 +11,7 @@ export const CAPABILITIES = [
   'trabalhos:operar',
   'qualidade:promover',
   'regras:editar',
-  'templates:enviar',
+  'anexos:enviar',
   'produtos:criar',
   'deploy',
   'acessos:gerenciar',
@@ -29,7 +29,7 @@ export const CAP_LABEL: Record<Capability, string> = {
   'trabalhos:operar': 'conversar com o assistente e validar trabalhos',
   'qualidade:promover': 'promover uma skill na qualidade',
   'regras:editar': 'editar as regras',
-  'templates:enviar': 'enviar planilhas e templates',
+  'anexos:enviar': 'enviar anexos',
   'produtos:criar': 'criar produtos',
   deploy: 'publicar em produção',
   'acessos:gerenciar': 'gerenciar os acessos',
@@ -54,5 +54,10 @@ export const ROLE_META: Record<Role, { label: string; tone: 'accent' | 'info' | 
 }
 
 export const isRole = (x: unknown): x is Role => typeof x === 'string' && (ROLES as string[]).includes(x)
+
+/** Capacidades que só o papel admin tem (avulso nunca recebe). */
+export const ADMIN_ONLY: Capability[] = ['deploy', 'acessos:gerenciar']
+
+export const isCapability = (x: unknown): x is Capability => typeof x === 'string' && (CAPABILITIES as readonly string[]).includes(x)
 
 export const denyText = (cap: Capability) => `Seu acesso não permite ${CAP_LABEL[cap]}.`

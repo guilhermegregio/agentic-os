@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { DenyNote, useCan } from '~/components/access'
 import { Badge, Btn, Dot } from '~/components/ui'
 import { cx } from '~/lib/format'
-import { isMock } from '~/lib/http'
+import { isMock, sseUrl } from '~/lib/http'
 import { interruptOperator, resolvePermission, sendToOperator } from './api'
 import { streamReply } from './mock'
 import type { SessionMessage, WorkDetail } from './types'
@@ -54,7 +54,9 @@ export function SessionPanel({ work, fill }: { work: WorkDetail; fill?: boolean 
   // SSE real: a sessão muda (rotação para o worktree) → reconecta pelo id do trabalho.
   useEffect(() => {
     if (isMock()) return
-    const es = new EventSource(`/api/works/${work.id}/session/events`)
+    // fora do loopback o token vai em `?token=` (o EventSource não manda header); essa URL
+    // nunca é a da barra de endereço
+    const es = new EventSource(sseUrl(`/api/works/${work.id}/session/events`))
     es.addEventListener('message', (e) => {
       const m = JSON.parse((e as MessageEvent).data) as SessionMessage
       if (m.role === 'operator') setStreaming(null)

@@ -85,23 +85,26 @@ function NavList({ nav }: { nav: NavItem[] }) {
   )
 }
 
-/** Rodapé do menu: selo do papel (quem está usando), regra de publicar e legenda. */
+/** Rodapé do menu: selo do papel (quem está usando), legenda e a regra de publicar. */
 function MenuFooter() {
   const mock = isMock()
-  const { me, can } = useAccess()
+  const { me, can, signOut } = useAccess()
   return (
     <div className="mt-auto space-y-3 border-t border-border p-4 text-[13px] text-muted-foreground">
       <div className="rounded-md border border-border bg-background/40 px-2.5 py-2" data-testid="role-seal">
         <div className="flex items-center justify-between gap-2">
           <span className="truncate font-medium text-foreground">{me.name}</span>
-          <RoleBadge role={me.role} />
+          <RoleBadge role={me.role} caps={me.caps.length} />
         </div>
         <div className="mt-0.5 truncate font-mono text-[12px]">{me.device}</div>
-        <Link to="/entrar" className="mt-1 inline-block text-[12px] text-primary hover:underline">
+        <button type="button" onClick={signOut} className="mt-1 inline-block text-[12px] text-primary hover:underline">
           trocar de acesso / sair
-        </Link>
+        </button>
       </div>
       <RoleSwitcher />
+      <div className="rounded-md border border-border px-2 py-1.5">
+        <span className="text-ok">●</span> <b className="text-foreground">no ar</b> = main · <span className="text-warn">🔧</span> <b className="text-foreground">em andamento</b> = worktree
+      </div>
       {can('deploy') ? (
         <div className="rounded-md border border-accent/40 bg-accent/10 px-2 py-1.5 text-accent">🚀 publicar: só você, pela receita (o assistente nunca publica)</div>
       ) : (
@@ -109,9 +112,6 @@ function MenuFooter() {
           <span className="block text-[12px] opacity-80">publicar: só admin (o assistente nunca publica)</span>
         </div>
       )}
-      <div className="rounded-md border border-border px-2 py-1.5">
-        <span className="text-ok">●</span> <b className="text-foreground">no ar</b> = main · <span className="text-warn">🔧</span> <b className="text-foreground">em andamento</b> = worktree
-      </div>
       <div className="space-y-1">
         {Object.entries(REPOS).map(([k, r]) => (
           <div key={k} className="flex items-center justify-between gap-2">
@@ -137,7 +137,7 @@ function MobileTopBar({ onMenu }: { onMenu: () => void }) {
       </Link>
       <button type="button" onClick={onMenu} className="flex items-center gap-2" aria-label="abrir menu">
         {isMock() && <Badge tone="warn">mock</Badge>}
-        <RoleBadge role={me.role} />
+        <RoleBadge role={me.role} caps={me.caps.length} />
       </button>
     </header>
   )

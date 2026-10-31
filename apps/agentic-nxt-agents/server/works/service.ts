@@ -373,6 +373,29 @@ export class WorksService {
     return this.detail(id)
   }
 
+  /** Registro gravado do trabalho (Publicar lê a branch, os repos e o `ship`). */
+  async get(id: string): Promise<WorkRecord> {
+    return this.record(id)
+  }
+
+  /**
+   * Publicar pela receita (feature `deploy`) terminou: o trabalho vai para "No ar". Quem
+   * chama já juntou a branch na main de cada repo da receita.
+   */
+  async markPublished(id: string): Promise<WorkDetail> {
+    const w = await this.record(id)
+    if (!w.ship) throw new WorkError(409, 'valide primeiro: o trabalho não está em "Pronto p/ produção"')
+    if (!w.publishedAt) await this.d.store.update(id, (r) => ({ ...r, publishedAt: now() }))
+    return this.detail(id)
+  }
+
+  /** Desfazer (rollback) depois de publicado: o trabalho volta para "Pronto p/ produção". */
+  async unpublish(id: string): Promise<WorkDetail> {
+    await this.record(id)
+    await this.d.store.update(id, ({ publishedAt: _p, ...r }) => r)
+    return this.detail(id)
+  }
+
   /**
    * Encerrar: remove os worktrees do trabalho — só com `confirm` igual ao id (confirmação
    * explícita). Branch só sai se já estiver mergeada (`git branch -d`); a main não muda.

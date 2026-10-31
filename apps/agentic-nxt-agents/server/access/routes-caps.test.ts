@@ -36,6 +36,13 @@ const EXPECTED: Record<string, string> = {
   'POST /api/access/qr': 'acessos:gerenciar',
   'POST /api/access/qr/redeem': 'public',
   'GET /api/access/audit': 'acessos:gerenciar',
+  // publicar (receita fixa; dry-run para admin e operador; executar e desfazer só com deploy)
+  'GET /api/deploy/status': 'ver',
+  'GET /api/works/:id/publish/plan': 'ver',
+  'POST /api/works/:id/publish/dry-run': 'trabalhos:operar',
+  'POST /api/works/:id/publish/run': 'deploy',
+  'POST /api/works/:id/publish/rollback': 'deploy',
+  'GET /api/works/:id/publish/events': 'ver',
   // lab
   'GET /api/lab/catalog': 'ver',
   'GET /api/lab/targets': 'ver',
@@ -96,7 +103,7 @@ const EXPECTED: Record<string, string> = {
 
 test('toda rota registrada pelas features reais declara capacidade', async () => {
   const names = (await discoverFeatures(SERVER_DIR)).map((f) => f.name)
-  assert.deepEqual(names, ['access', 'lab', 'preview', 'products', 'quality', 'rules', 'sync', 'works'])
+  assert.deepEqual(names, ['access', 'deploy', 'lab', 'preview', 'products', 'quality', 'rules', 'sync', 'works'])
   const { app, features } = await createApp(realCtx(), { featuresDir: SERVER_DIR })
   assert.deepEqual(features, names)
   assert.deepEqual(routesWithoutCap(app), [])

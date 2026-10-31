@@ -1,14 +1,14 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
-import { GuardBtn, GuardLink } from '~/components/access'
+import { GuardBtn } from '~/components/access'
 import { AskBtn } from '~/components/Assistant'
 import { Badge, Btn, Card, Dot, Loading, Mono, Stepper } from '~/components/ui'
 import { ago, cx } from '~/lib/format'
-import { isMock } from '~/lib/http'
 import { PRODUCTS, REPOS } from '~/lib/types'
 import { useApi } from '~/lib/use-api'
 import { closeWork, getWork, publishWork, validateWork } from './api'
 import { kindMeta, placeLabel, statusMeta } from './meta'
+import { DeployBtn, PublishLink, useDeployStatus } from './deploy-guard'
 import { SessionPanel } from './SessionPanel'
 import { WORK_STEPS, type PlanTask, type WorkDetail } from './types'
 
@@ -167,11 +167,12 @@ const stepHelp: Record<number, string> = {
   3: 'Alterando anamnese, preferências, Mastra, skills e scripts — numa cópia separada.',
   4: 'Gerando os cenários de teste e comparando com o que está no ar.',
   5: 'Tudo pronto do lado do assistente. Confira os testes e os treinos e valide.',
-  6: 'Validado. Falta só você mergear na main e publicar (o assistente não faz deploy).',
+  6: 'Validado. Falta publicar: um admin pela receita, ou o merge e o deploy por fora (o assistente não faz deploy).',
   7: 'Está na main — é o que os alunos recebem.',
 }
 
 function StepCard({ w, onChange }: { w: WorkDetail; onChange: (next?: WorkDetail) => void }) {
+  const deploy = useDeployStatus()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const run = async (fn: () => Promise<WorkDetail>) => {
@@ -210,15 +211,19 @@ function StepCard({ w, onChange }: { w: WorkDetail; onChange: (next?: WorkDetail
           )}
           {w.status === 'waiting-human' && <span className="text-[13px] text-warn">↘ responda no chat ao lado</span>}
           {w.status === 'ready-to-ship' && (
-            isMock() ? (
-              <GuardLink cap="deploy" size="sm" to={`/works/${w.id}/publicar`}>
-                🚀 publicar…
-              </GuardLink>
-            ) : (
-              <Btn size="sm" variant="primary" disabled={busy} onClick={() => void run(() => publishWork(w.id))}>
-                marcar como no ar (mergeado)
-              </Btn>
-            )
+            <>
+              <PublishLink id={w.id} enabled={deploy?.enabled ?? false} />
+              {deploy && (
+                <DeployBtn enforced={deploy.enforced} size="sm" variant="ghost" disabled={busy} onClick={() => void run(() => publishWork(w.id))}>
+                  marcar como no ar (mergeado)
+                </DeployBtn>
+              )}
+            </>
+          )}
+          {w.status === 'published' && (
+            <Link to={`/works/${w.id}/publicar`} className="text-[13px] text-primary hover:underline">
+              ver a publicação →
+            </Link>
           )}
         </div>
       </div>

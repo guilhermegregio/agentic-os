@@ -1,7 +1,9 @@
-import { isMock, post, request } from '~/lib/http'
+import { isMock, post, request, sseUrl } from '~/lib/http'
+import { PRODUCTS } from '~/lib/types'
 import { details, works } from './mock'
 import type { RepoKey } from '~/lib/types'
 import type { Work, WorkDetail } from './types'
+import { mockDryRun, mockPlan, type DeployStatus, type DryRunView, type PlanView, type RunView } from './publish'
 
 export const listWorks = () => request<Work[]>('/api/works', () => works)
 
@@ -49,3 +51,25 @@ export const prepareWork = (id: string, repos: RepoKey[]) =>
 /** Encerrar: só remove com `confirm` igual ao id do trabalho. */
 export const closeWork = (id: string, confirm: string) =>
   act<{ removed: string[]; kept: string[]; mainsUntouched: boolean }>(`/api/works/${id}/close`, { confirm }, () => ({ removed: [], kept: [], mainsUntouched: true }))
+
+// --- Publicar (receita fixa; executa o servidor) ----------------------------------------------
+
+/** Ligado (`NXTAG_DEPLOY=1`)? Publicação em andamento? O servidor confere capacidade (`enforced`)? */
+export const getDeployStatus = () => request<DeployStatus>('/api/deploy/status', () => ({ enabled: true, enforced: true, busy: null }))
+
+const mockWork = (id: string) => details.find((w) => w.id === id) ?? details[0]
+const names = Object.fromEntries(Object.entries(PRODUCTS).map(([k, v]) => [k, v.name]))
+
+export const getPublishPlan = (id: string) => request<PlanView>(`/api/works/${id}/publish/plan`, () => mockPlan(mockWork(id), names))
+
+/** Dry-run (admin e operador): os comandos exatos e as checagens, sem mudar nada. */
+export const publishDryRun = (id: string) => act<DryRunView>(`/api/works/${id}/publish/dry-run`, {}, () => mockDryRun(mockWork(id), mockPlan(mockWork(id), names)))
+
+/** Publicar (só admin): `confirm` = nome do produto. O log vem por `publishEventsUrl`. */
+export const runPublish = (id: string, confirm: string) => act<RunView>(`/api/works/${id}/publish/run`, { confirm }, () => ({}) as RunView)
+
+/** Desfazer (rollback), só admin. */
+export const rollbackPublish = (id: string) => act<RunView>(`/api/works/${id}/publish/rollback`, {}, () => ({}) as RunView)
+
+/** SSE do log ao vivo (token em `?token=`). */
+export const publishEventsUrl = (id: string) => sseUrl(`/api/works/${id}/publish/events`)

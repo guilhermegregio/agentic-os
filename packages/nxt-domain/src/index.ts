@@ -13,6 +13,43 @@ export { snapshot, type Snapshot } from './extract.js'
 export { compareQuestions, questions, questionsHealth } from './questions.js'
 export { flow, routingDrift, simulate, type Simulation } from './flows.js'
 export { catalog, type Catalog, type MatrixRow } from './catalog.js'
-export { DRIFT_CHECK_IDS, runDriftChecks } from './drift/index.js'
+export { DRIFT_CHECK_IDS, cycleWeeks, parityLines, runDriftChecks, type CycleWeeksInput } from './drift/index.js'
 export * from './attachments/index.js'
 export * from './rules/index.js'
+export {
+  NO_SOURCE_NOTICE,
+  N8N_PARSER,
+  VALIDATOR_PROMPT,
+  VIDEO_CATALOG,
+  VIDEO_CSV,
+  defaultVaultNxt,
+  originNotice,
+  parseSource,
+  readN8nCurated,
+  readValidatorList,
+  readVideoCatalog,
+  resolveRules,
+  rulesReader,
+  sourcePath,
+  validatorSection,
+  type ResolvedRules,
+  type RuleCopies,
+  type RulesReader,
+  type RulesReaderOptions,
+  type ValidatorEntry,
+  type VideoEntry,
+} from './rules/resolve.js'
+export {
+  COPY_IDS,
+  compareRules,
+  rulesParity,
+  type CellDiff,
+  type CopyCounts,
+  type CopyId,
+  type ParityExercise,
+  type ParityInjuryRule,
+  type ParityWeek,
+  type RulesParity,
+  type Seal,
+  type Seals,
+} from './rules/parity.js'

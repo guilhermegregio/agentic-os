@@ -15,7 +15,7 @@
     },
     "test": {
       "executor": "nx:run-commands",
-      "options": { "command": "tsx --test src/*.test.ts", "cwd": "{projectRoot}" }
+      "options": { "command": "tsx --test 'src/**/*.test.ts'", "cwd": "{projectRoot}" }
     }
   }
 }

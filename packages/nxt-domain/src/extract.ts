@@ -50,6 +50,21 @@ export type ExtractJob =
   | { kind: 'mastra'; root: string; schemas: { name: string; file: string; mode: 'import' | 'slice' }[] }
   /** Roda o `parseTreino` real do Mastra sobre um markdown de prova (checagem `output-schema`). */
   | { kind: 'parse'; root: string; parser: string; markdown: string }
+  /**
+   * Importa módulos de dados (caminhos relativos à raiz) e devolve os exports
+   * serializáveis de cada um; `calls` chama funções puras exportadas com args JSON
+   * (ex.: `chooseVariation(freq, tempo, semana)` dos scripts de musculação).
+   */
+  | { kind: 'modules'; root: string; files: string[]; calls?: ModuleCall[] }
+
+export type ModuleCall = { file: string; fn: string; args: unknown[] }
+
+export interface ModulesExtract {
+  /** arquivo → export → valor (só o que sobrevive a JSON). */
+  exports: Record<string, Record<string, unknown>>
+  calls: (ModuleCall & { result?: unknown; error?: string })[]
+  errors: string[]
+}
 
 export interface AppExtract {
   /** Exports serializáveis do domínio do anamnese-core (opções, `*Catalogs`, `RUNNING_TESTS`…). */

@@ -9,7 +9,7 @@ import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { constInit } from './source.js'
-import type { AppExtract, ExtractJob, MastraExtract, PrefItem, ZodDesc } from './extract.js'
+import type { AppExtract, ExtractJob, MastraExtract, ModulesExtract, PrefItem, ZodDesc } from './extract.js'
 
 const load = (root: string, rel: string) => import(pathToFileURL(join(root, rel)).href) as Promise<Record<string, unknown>>
 
@@ -173,6 +173,34 @@ async function mastra(job: Extract<ExtractJob, { kind: 'mastra' }>): Promise<Mas
   return { schemas, errors }
 }
 
+/** Exports serializáveis de módulos de dados + chamadas a funções puras (regras dos scripts). */
+async function modules(job: Extract<ExtractJob, { kind: 'modules' }>): Promise<ModulesExtract> {
+  const out: ModulesExtract = { exports: {}, calls: [], errors: [] }
+  const loaded: Record<string, Record<string, unknown>> = {}
+  for (const rel of new Set([...job.files, ...(job.calls ?? []).map((c) => c.file)])) {
+    try {
+      loaded[rel] = await load(job.root, rel)
+      if (job.files.includes(rel)) out.exports[rel] = jsonSafe(loaded[rel])
+    } catch (e) {
+      out.errors.push(`${rel}: ${e instanceof Error ? e.message : String(e)}`)
+    }
+  }
+  for (const c of job.calls ?? []) {
+    const fn = loaded[c.file]?.[c.fn]
+    if (typeof fn !== 'function') {
+      out.calls.push({ ...c, error: `${c.fn} não exportado por ${c.file}` })
+      continue
+    }
+    try {
+      const r = (fn as (...a: unknown[]) => unknown)(...c.args)
+      out.calls.push({ ...c, result: r === undefined ? undefined : JSON.parse(JSON.stringify(r)) })
+    } catch (e) {
+      out.calls.push({ ...c, error: e instanceof Error ? e.message : String(e) })
+    }
+  }
+  return out
+}
+
 let input = ''
 /** `parseTreino(markdown)` do próprio repo: o JSON que o markdown vira de verdade. */
 async function parse(job: Extract<ExtractJob, { kind: 'parse' }>): Promise<unknown> {
@@ -186,7 +214,8 @@ process.stdin.on('data', (c) => (input += c))
 process.stdin.on('end', async () => {
   try {
     const job = JSON.parse(input) as ExtractJob
-    const out = job.kind === 'app' ? await app(job) : job.kind === 'parse' ? await parse(job) : await mastra(job)
+    const out =
+      job.kind === 'app' ? await app(job) : job.kind === 'parse' ? await parse(job) : job.kind === 'modules' ? await modules(job) : await mastra(job)
     // sai explicitamente: um módulo importado pode deixar handle aberto no event loop
     process.stdout.write(JSON.stringify(out), () => process.exit(0))
   } catch (e) {

@@ -7,10 +7,16 @@
 //   GET    /api/lab/presets?product=        specs/anamnese.json + salvos
 //   POST   /api/lab/presets                 salvar respostas como preset
 //   DELETE /api/lab/presets/:id
-//   POST   /api/lab/runs[?wait=0|1]         um run, lote (cenários × semanas) ou no ar × trabalho
+//   POST   /api/lab/runs[?wait=0|1]         um run, lote (cenários × semanas), ciclo completo
+//                                           (`batch.cycle`) ou no ar × trabalho → { runIds, compareId?, cycleId? }
 //   GET    /api/lab/compares?product=&workId= / GET /api/lab/compares/:id
-//   GET    /api/runs?product=&pairId=&workId=&compareId=&status=
+//   GET    /api/cycles?product=&workId=     ciclos completos { id, title, createdAt, … }
+//   GET    /api/cycles/:id                  Cycle: semanas × fase do produto, validações, progressão
+//   GET    /api/runs?product=&pairId=&workId=&compareId=&cycleId=&status=
 //   GET    /api/runs/:id
+//
+// Alvos do catálogo trazem `generatorId`, `weeks` e `constraints` da regra do gerador e
+// `cost` (script: zero; Mastra: faixa por semana dos runs reais ou "sem histórico").
 import type { Context, Hono } from 'hono'
 import type { ProductId } from '@agentic-os/nxt-domain'
 import type { AppContext } from '../boot/context.js'
@@ -69,7 +75,7 @@ export async function register(app: Hono, ctx: AppContext) {
     try {
       const p = product(c)
       const [targets, sources] = await Promise.all([listTargets(ctx.roots), listSources(get)])
-      return c.json({ targets: targets.filter((t) => !p || t.product === p), sources: sources.filter((s) => !p || !s.product || s.product === p) })
+      return c.json({ targets: await lab.describeTargets(targets.filter((t) => !p || t.product === p), ctx.roots), sources: sources.filter((s) => !p || !s.product || s.product === p) })
     } catch (e) {
       return fail(c, e)
     }
@@ -78,7 +84,8 @@ export async function register(app: Hono, ctx: AppContext) {
   app.get('/api/lab/targets', need('ver'), async (c) => {
     try {
       const p = product(c)
-      return c.json((await listTargets(await rootsOf(c))).filter((t) => !p || t.product === p))
+      const roots = await rootsOf(c)
+      return c.json(await lab.describeTargets((await listTargets(roots)).filter((t) => !p || t.product === p), roots))
     } catch (e) {
       return fail(c, e)
     }
@@ -127,17 +134,18 @@ export async function register(app: Hono, ctx: AppContext) {
       return c.json({ error: 'corpo JSON inválido' }, 400)
     }
     try {
-      const { runIds, compareId, done } = await lab.generate(req)
+      const { runIds, compareId, cycleId, cycleIds, done } = await lab.generate(req)
+      const ids = { runIds, ...(compareId ? { compareId } : {}), ...(cycleId ? { cycleId, cycleIds } : {}) }
       // um run: espera o resultado (o front abre o run em seguida); lote: devolve já
       const wait = c.req.query('wait') ? c.req.query('wait') !== '0' : !req.batch
       if (!wait) {
         done.catch(() => {})
-        return c.json({ runIds, ...(compareId ? { compareId } : {}) }, 202)
+        return c.json(ids, 202)
       }
       const runs = await done
       const failed = runs.filter((r) => r.status === 'failed')
-      if (failed.length === runs.length) return c.json({ error: failed[0].error ?? 'geração falhou', runIds }, 422)
-      return c.json({ runIds, ...(compareId ? { compareId } : {}) })
+      if (failed.length === runs.length) return c.json({ error: failed[0].error ?? 'geração falhou', ...ids }, 422)
+      return c.json(ids)
     } catch (e) {
       return fail(c, e)
     }
@@ -160,6 +168,23 @@ export async function register(app: Hono, ctx: AppContext) {
     return c.json(await lab.compareView(cmp))
   })
 
+  app.get('/api/cycles', need('ver'), async (c) => {
+    const p = product(c)
+    const workId = c.req.query('workId')
+    const all = (await store.listCycles()).filter((x) => (!p || x.product === p) && (!workId || x.workId === workId))
+    return c.json(all.map((x) => ({ id: x.id, title: x.title, createdAt: x.createdAt, product: x.product, generator: x.generatorId, target: x.target, source: x.source, weeks: x.plan.length, ...(x.compareWith ? { compareWith: x.compareWith } : {}) })))
+  })
+
+  app.get('/api/cycles/:id', need('ver'), async (c) => {
+    try {
+      const cyc = await store.getCycle(c.req.param('id'))
+      if (!cyc) return c.json({ error: `ciclo ${c.req.param('id')} não encontrado` }, 404)
+      return c.json(await lab.cycleView(cyc))
+    } catch (e) {
+      return fail(c, e)
+    }
+  })
+
   app.get('/api/runs', need('ver'), async (c) => {
     const q = c.req.query()
     const keep = (r: RunRecord) =>
@@ -167,6 +192,7 @@ export async function register(app: Hono, ctx: AppContext) {
       (!q.pairId || r.pairId === q.pairId) &&
       (!q.workId || r.workId === q.workId) &&
       (!q.compareId || r.compareId === q.compareId) &&
+      (!q.cycleId || r.cycleId === q.cycleId) &&
       (!q.status || r.status === q.status)
     return c.json((await store.listRuns()).filter(keep).map(summarize))
   })

@@ -7,6 +7,11 @@ import { testApp, workTree } from '../sync/test-kit.js'
 import type { WorkRef } from '../sync/works.js'
 import type { Product, ProductSummary } from './build.js'
 import { register } from './routes.js'
+import { Lab } from '../lab/lab.js'
+import { LabStore, Queue } from '../lab/store.js'
+import { fakePlan, fakeRules, periodizedRunner } from '../lab/test-kit.js'
+import { LabError, type GenerateRequest, type TargetOption } from '../lab/types.js'
+
 
 const cleanups: (() => Promise<unknown>)[] = []
 after(() => Promise.all(cleanups.map((f) => f())))
@@ -168,6 +173,68 @@ test('"+ cenário" salvo no Lab entra na lista; "gerar todos" manda um lote por 
   assert.equal((await t.post('/api/products/weight-training/tests/run', {})).status, 202)
   assert.ok(batches.every((b) => !b.batch.compareWithMain && b.source.kind === 'main'))
   assert.equal((await t.post('/api/products/weight-training/tests/run', { workId: 'w-016' })).status, 400)
+})
+
+test('"gerar todos" com semana ou ciclo: Lab real (runner falso) recusa a S6 do intermediário e gera S1…SN de cada gerador', async () => {
+  const t = await setup()
+  const scripts = ['nxt-lift-beginer-script', 'nxt-lift-intermediate-script', 'nxt-lift-advanced-script', 'nxt-lift-advanced-lesao-script']
+  const targets: TargetOption[] = scripts.map((id) => ({ kind: 'script', id, label: id, group: 'g', addons: true, product: 'weight-training' }))
+  t.app.get('/api/lab/presets', (c) => c.json([]))
+  t.app.get('/api/lab/targets', (c) => c.json(targets))
+  const store = new LabStore(t.dataDir) // a aba lê os runs de DATA_DIR/runs
+  const lab = new Lab({
+    store,
+    queue: new Queue(4),
+    main: { app: '/a', mastra: '/m', agents: '/g' },
+    dataDir: t.dataDir,
+    get: async <T>(path: string) => (await t.json<T>(path)).body,
+    runners: { script: periodizedRunner(), mastra: periodizedRunner() },
+    listTargets: async () => targets,
+    rules: fakeRules,
+    plan: fakePlan,
+    today: () => '2026-10-31',
+  })
+  const pending: Promise<unknown>[] = []
+  t.app.post('/api/lab/runs', async (c) => {
+    try {
+      const { done, ...ids } = await lab.generate((await c.req.json()) as GenerateRequest)
+      pending.push(done)
+      return c.json(ids, 202)
+    } catch (e) {
+      return c.json({ error: (e as Error).message }, e instanceof LabError ? (e.status as 400) : 422)
+    }
+  })
+
+  // uma semana do ciclo: a S6 não existe no intermediário (recusada com o motivo), os outros geram
+  const s6 = await t.post<{ runIds: string[]; errors?: string[]; semanas?: number[] }>('/api/products/weight-training/tests/run', { semanas: [6] })
+  assert.equal(s6.status, 202)
+  assert.deepEqual(s6.body.semanas, [6])
+  assert.equal(s6.body.errors?.length, 1)
+  assert.match(s6.body.errors![0], /^nxt-lift-intermediate-script: o ciclo do intermediário tem 5 semanas \(pedido: S6\)/)
+  await Promise.all(pending)
+  assert.ok((await store.listRuns()).every((r) => r.input.semana === 6 && r.target.id !== 'nxt-lift-intermediate-script'))
+  // todos recusados → 400
+  const s7 = await t.post<{ error: string }>('/api/products/weight-training/tests/run', { semanas: [7] })
+  assert.equal(s7.status, 400)
+  assert.match(s7.body.error, /o ciclo do iniciante tem 6 semanas/)
+
+  // ciclo completo de cada gerador: um ciclo por cenário, S1…SN do gerador do cenário
+  const cyc = await t.post<{ runIds: string[]; cycleIds: string[]; errors?: string[] }>('/api/products/weight-training/tests/run', { cycle: true })
+  assert.equal(cyc.status, 202, JSON.stringify(cyc.body))
+  assert.equal(cyc.body.errors, undefined)
+  await Promise.all(pending)
+  const cycles = await Promise.all(cyc.body.cycleIds.map((id) => store.getCycle(id)))
+  const p = (await t.json<Product>('/api/products/weight-training')).body
+  assert.equal(cycles.length, p.scenarios.length)
+  const weeksOf = (scenario: string) => Object.keys(cycles.find((c) => c?.scenarioId === scenario)!.runs).length
+  assert.equal(weeksOf('wt-ini-3x'), 6)
+  assert.equal(weeksOf('wt-int-mob'), 5)
+  assert.equal(weeksOf('wt-adv-4x'), 6)
+  assert.equal(cyc.body.runIds.length, cycles.reduce((n, c) => n + Object.keys(c!.runs).length, 0))
+  // a aba mostra o resultado por cenário e semana (lote do ciclo)
+  const row = p.tests.find((r) => r.scenario.id === 'wt-int-mob')!
+  assert.deepEqual(row.weeks?.map((w) => w.semana), [1, 2, 3, 4, 5])
+  assert.equal(row.cycleId, cycles.find((c) => c?.scenarioId === 'wt-int-mob')!.id)
 })
 
 test('produto desconhecido → 404', async () => {

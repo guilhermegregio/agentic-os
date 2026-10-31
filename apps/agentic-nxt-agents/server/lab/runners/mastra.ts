@@ -11,7 +11,7 @@ import { parseEnv } from 'node:util'
 import { portUp, type procs as Procs } from '@agentic-os/devtools'
 import type { Roots } from '@agentic-os/nxt-domain'
 import { LabError, type RunInput, type Runner, type TargetOption } from '../types.js'
-import { coerceNumbers, weeksUntil } from './script-worker.js'
+import { coerceNumbers, weeksLeft } from './script-worker.js'
 
 const APP_DIR = 'apps/nxt-agents'
 /** Arquivos que o `mastra dev` carrega sozinho (dotenv não sobrescreve o que já vem no env). */
@@ -198,7 +198,7 @@ export async function callWorkflow(
   base: string,
   workflowId: string,
   inputData: Record<string, unknown>,
-  opts: { fetch?: typeof fetch; pollMs?: number; timeoutMs?: number } = {},
+  opts: { fetch?: typeof fetch; pollMs?: number; timeoutMs?: number; onRunId?: (runId: string) => void } = {},
 ): Promise<Record<string, unknown>> {
   const f = opts.fetch ?? fetch
   const json = async (r: Response, what: string) => {
@@ -209,6 +209,7 @@ export async function callWorkflow(
   const created = await json(await f(`${url}/create-run`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }), 'create-run')
   const runId = String(created.runId ?? '')
   if (!runId) throw new LabError('Mastra create-run não devolveu runId', 502)
+  opts.onRunId?.(runId)
   await json(
     await f(`${url}/start-async?runId=${encodeURIComponent(runId)}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ inputData }) }),
     'start-async',
@@ -227,10 +228,11 @@ export async function callWorkflow(
 }
 
 /** `inputData` do workflow: o mesmo shape que o n8n manda (schemas do Mastra descartam o que sobra). */
-export function workflowInput(input: RunInput, today = new Date().toISOString().slice(0, 10)): Record<string, unknown> {
+export function workflowInput(input: RunInput, today = input.today ?? new Date().toISOString().slice(0, 10)): Record<string, unknown> {
   const anamnese = coerceNumbers(input.anamnese)
   if (input.product === 'running' && anamnese.modo === 'prova' && typeof anamnese.dataProva === 'string') {
-    const w = weeksUntil(anamnese.dataProva, today)
+    // a S1 começa em `today`: na semana N do ciclo faltam N-1 semanas a menos
+    const w = weeksLeft(anamnese.dataProva, today, input.semana)
     if (w) anamnese.semanasAteProva = w
   }
   return {
@@ -244,11 +246,83 @@ export function workflowInput(input: RunInput, today = new Date().toISOString().
   }
 }
 
-/** Custo do run quando o Mastra informa; workflow `-free` roda só scripts (custo zero). */
-function costOf(result: Record<string, unknown>, target: TargetOption): number | undefined {
+// --- custo real ---------------------------------------------------------------------------
+//
+// O Mastra local registra cada chamada de LLM como um span `model_generation` no trace do
+// run (Observability + MastraStorageExporter → `mastra_ai_spans` no Postgres de dev),
+// exposto por `GET /api/observability/traces?runId=` e `/traces/:traceId`. O custo de uma
+// chamada é o que o provedor devolveu (OpenRouter: `providerMetadata.openrouter.usage.cost`)
+// ou o `estimatedCost` que o próprio Mastra gravou; sem nenhum dos dois, o run fica sem custo.
+
+type Span = { traceId?: string; spanType?: string; attributes?: Record<string, unknown> | null; metadata?: Record<string, unknown> | null; costContext?: { estimatedCost?: number } | null }
+
+const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && /^\d+(\.\d+)?$/.test(v) ? Number(v) : undefined)
+const at = (o: unknown, ...path: string[]): unknown => path.reduce<unknown>((x, k) => (x && typeof x === 'object' ? (x as Record<string, unknown>)[k] : undefined), o)
+
+/** Custo registrado de uma chamada de LLM (span `model_generation`); `undefined` se não houver. */
+export function spanCost(s: Span): number | undefined {
+  const a = s.attributes ?? {}
+  return [
+    at(a, 'providerMetadata', 'openrouter', 'usage', 'cost'),
+    at(a, 'usage', 'cost'),
+    at(a, 'usage', 'costUsd'),
+    at(a, 'cost'),
+    at(a, 'costUsd'),
+    at(a, 'costContext', 'estimatedCost'),
+    at(s.costContext, 'estimatedCost'),
+    at(s.metadata, 'cost'),
+    at(s.metadata, 'costUsd'),
+  ]
+    .map(num)
+    .find((v) => v !== undefined)
+}
+
+export const isModelSpan = (s: Span) => /model[_-]?generation/i.test(String(s.spanType ?? ''))
+
+/**
+ * Soma das chamadas de LLM do run no Mastra local. `null` = o trace do run não foi achado
+ * (sem storage/observabilidade); `costUsd` ausente = há chamada sem custo registrado.
+ */
+export async function traceCost(
+  base: string,
+  runId: string,
+  opts: { fetch?: typeof fetch; retries?: number; waitMs?: number } = {},
+): Promise<{ calls: number; costUsd?: number } | null> {
+  const f = opts.fetch ?? fetch
+  const get = async (path: string) => {
+    try {
+      const r = await f(`${base}/api${path}`, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(5000) })
+      return r.ok ? ((await r.json()) as Record<string, unknown>) : null
+    } catch {
+      return null
+    }
+  }
+  const spansOf = (b: Record<string, unknown> | null) => (Array.isArray(b?.spans) ? (b!.spans as Span[]) : Array.isArray(b?.traces) ? (b!.traces as Span[]) : [])
+  // o exportador grava em lote: o trace pode aparecer um pouco depois do fim do run
+  for (let i = 0; i <= (opts.retries ?? 3); i++) {
+    const roots = spansOf(await get(`/observability/traces?runId=${encodeURIComponent(runId)}&perPage=10`))
+    const ids = [...new Set(roots.map((s) => s.traceId).filter((x): x is string => !!x))]
+    if (ids.length) {
+      const spans = (await Promise.all(ids.map((id) => get(`/observability/traces/${encodeURIComponent(id)}`)))).flatMap(spansOf)
+      const calls = spans.filter(isModelSpan)
+      const costs = calls.map(spanCost)
+      if (costs.some((c) => c === undefined)) return { calls: calls.length }
+      return { calls: calls.length, costUsd: Math.round(costs.reduce<number>((n, c) => n + c!, 0) * 1e6) / 1e6 }
+    }
+    if (i < (opts.retries ?? 3)) await sleep(opts.waitMs ?? 1500)
+  }
+  return null
+}
+
+/**
+ * Custo real do run: o que o resultado informar, senão a soma das chamadas de LLM do
+ * trace. Workflow `-free` sem trace roda só scripts: zero. Senão, ausente (nunca estimado).
+ */
+export function costOf(result: Record<string, unknown>, target: TargetOption, trace: { costUsd?: number } | null): number | undefined {
   const usage = result.usage as { costUsd?: number; cost?: number } | undefined
-  const c = result.costUsd ?? usage?.costUsd ?? usage?.cost
-  if (typeof c === 'number') return c
+  const c = num(result.costUsd) ?? num(usage?.costUsd) ?? num(usage?.cost)
+  if (c !== undefined) return c
+  if (trace) return trace.costUsd
   return target.free ? 0 : undefined
 }
 
@@ -257,13 +331,17 @@ export function createMastraRunner(deps: MastraDeps): Runner {
     const pf = await preflight(roots, deps.mainRoots, { processEnv: deps.processEnv, dataDir: deps.dataDir, portUp: deps.portUp })
     if (!pf.ok) throw new LabError(pf.problems.join('; '), pf.status)
     const base = await ensureMastra(roots.mastra, pf.env, deps)
-    const result = await callWorkflow(base, target.id, workflowInput(input), { fetch: deps.fetch, pollMs: deps.pollMs, timeoutMs: deps.runTimeoutMs })
+    let runId = ''
+    const result = await callWorkflow(base, target.id, workflowInput(input), { fetch: deps.fetch, pollMs: deps.pollMs, timeoutMs: deps.runTimeoutMs, onRunId: (id) => (runId = id) })
     if (typeof result.markdown !== 'string' || !result.markdown) throw new LabError(`workflow ${target.id} terminou sem markdown`, 502)
+    const trace = runId ? await traceCost(base, runId, { fetch: deps.fetch, waitMs: deps.pollMs }) : null
+    const costUsd = costOf(result, target, trace)
     return {
       markdown: result.markdown,
       json: result.json ?? null,
       seed: typeof result.seed === 'number' ? result.seed : input.seed,
-      costUsd: costOf(result, target),
+      ...(costUsd !== undefined ? { costUsd } : {}),
+      ...(costUsd === undefined ? { warnings: [trace ? `custo não registrado em ${trace.calls} chamada(s) de LLM do trace` : 'custo não registrado: trace do run não encontrado no Mastra local'] } : {}),
     }
   }
 }

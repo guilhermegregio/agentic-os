@@ -7,7 +7,7 @@
 //   GET  /api/products
 //   GET  /api/products/:id[?workId=]        produto + cenários (prontos e salvos) + testes
 //   POST /api/products/:id/simulate         caminho de um cenário no fluxo
-//   POST /api/products/:id/tests/run        "gerar todos": { workId?, semana? } → Lab
+//   POST /api/products/:id/tests/run        "gerar todos": { workId?, semanas?, cycle? } → Lab
 import type { Hono } from 'hono'
 import { PRODUCT_IDS, simulate, type ProductId } from '@agentic-os/nxt-domain'
 import type { AppContext } from '../boot/context.js'
@@ -92,15 +92,19 @@ export function register(app: Hono, ctx: AppContext) {
   /**
    * "Gerar todos": cada cenário vai para o script que o fluxo escolhe para ele (o ramo da
    * simulação) e o Lab roda um lote por script — no ar × trabalho com `workId`, só a
-   * main sem. Devolve já (202); a aba acompanha pelos runs.
+   * main sem. `semanas` escolhe semana(s) do ciclo; `cycle: true` gera o ciclo completo
+   * (S1…SN) de cada gerador. Semana fora do ciclo de um gerador é recusada pelo Lab com o
+   * motivo (400 se todos recusarem). Devolve já (202); a aba acompanha pelos runs.
    */
   app.post('/api/products/:id/tests/run', need('lab:script'), async (c) => {
     const p = await base(c.req.param('id'))
     if (!p) return c.json({ error: `produto desconhecido: ${c.req.param('id')}` }, 404)
-    const body = (await c.req.json().catch(() => ({}))) as { workId?: string; semana?: number }
+    const body = (await c.req.json().catch(() => ({}))) as { workId?: string; semana?: number; semanas?: number[]; cycle?: boolean }
     const workId = body.workId || undefined
     if (workId && !(await works.list()).some((w) => w.id === workId && w.product === p.id && isOpen(w))) return c.json({ error: `trabalho ${workId} não está em andamento em ${p.name}` }, 400)
-    const semana = Number(body.semana ?? 1)
+    const cycle = body.cycle === true
+    const semanas = (Array.isArray(body.semanas) && body.semanas.length ? body.semanas : [body.semana ?? 1]).map(Number)
+    if (!cycle && semanas.some((s) => !Number.isInteger(s) || s < 1)) return c.json({ error: 'semanas deve ser uma lista de inteiros ≥ 1' }, 400)
 
     const { body: targets } = await json<Target[]>(`/api/lab/targets?product=${p.id}`)
     const scripts = new Set((targets ?? []).filter((t) => t.kind === 'script').map((t) => t.id))
@@ -116,19 +120,39 @@ export function register(app: Hono, ctx: AppContext) {
     if (!groups.size) return c.json({ error: `nenhum cenário de ${p.name} tem script para gerar`, skipped }, 422)
 
     const runIds: string[] = []
+    const cycleIds: string[] = []
+    const compareIds: string[] = []
     const errors: string[] = []
+    const statuses: number[] = []
     for (const [script, ids] of groups) {
       const req = {
         target: { kind: 'script', id: script },
         source: workId ? { kind: 'worktree', workId } : { kind: 'main' },
-        input: { product: p.id, anamnese: {}, semana },
-        batch: { scenarios: ids, semanas: [semana], compareWithMain: !!workId },
+        input: { product: p.id, anamnese: {}, semana: semanas[0] },
+        batch: { scenarios: ids, semanas: cycle ? [] : semanas, compareWithMain: !!workId, ...(cycle ? { cycle: true } : {}) },
       }
-      const r = await json<{ runIds?: string[]; error?: string }>('/api/lab/runs?wait=0', { method: 'POST', body: JSON.stringify(req) })
-      if (r.body?.runIds?.length && r.status < 300) runIds.push(...r.body.runIds)
-      else errors.push(`${script}: ${r.body?.error ?? `Lab respondeu ${r.status}`}`)
+      const r = await json<{ runIds?: string[]; cycleIds?: string[]; compareId?: string; error?: string }>('/api/lab/runs?wait=0', { method: 'POST', body: JSON.stringify(req) })
+      if (r.body?.runIds?.length && r.status < 300) {
+        runIds.push(...r.body.runIds)
+        cycleIds.push(...(r.body.cycleIds ?? []))
+        if (r.body.compareId) compareIds.push(r.body.compareId)
+      } else {
+        errors.push(`${script}: ${r.body?.error ?? `Lab respondeu ${r.status}`}`)
+        statuses.push(r.status)
+      }
     }
-    if (!runIds.length) return c.json({ error: errors.join('; '), skipped }, 422)
-    return c.json({ runIds, ...(workId ? { workId } : {}), scripts: [...groups.keys()], skipped, ...(errors.length ? { errors } : {}) }, 202)
+    if (!runIds.length) return c.json({ error: errors.join('; '), skipped }, statuses.every((s) => s === 400) ? 400 : 422)
+    return c.json(
+      {
+        runIds,
+        ...(workId ? { workId } : {}),
+        scripts: [...groups.keys()],
+        ...(cycle ? { cycleIds } : { semanas }),
+        ...(compareIds.length ? { compareIds } : {}),
+        skipped,
+        ...(errors.length ? { errors } : {}),
+      },
+      202,
+    )
   })
 }

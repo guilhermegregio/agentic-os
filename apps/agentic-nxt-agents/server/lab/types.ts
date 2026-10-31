@@ -18,6 +18,8 @@ export type RunInput = {
   includeWarmup: boolean
   includeMobility: boolean
   mobilityMinutes: 5 | 10 | 15
+  /** Início da S1 (AAAA-MM-DD) quando o ciclo é medido pela data da prova: o mesmo em todas as semanas. */
+  today?: string
 }
 
 export type Shas = Partial<Record<RepoKey, string>>
@@ -32,7 +34,7 @@ export type RunResult = {
 }
 
 /** Interface comum dos runners (`runners/script.ts`, `runners/mastra.ts`). */
-export type Runner = (input: RunInput, target: TargetOption, roots: Roots) => Promise<RunResult>
+export type Runner = (input: RunInput, target: TargetOption, roots: Roots, limits?: { weeks?: number; durations?: number[] }) => Promise<RunResult>
 
 export type RunStatus = 'running' | 'ok' | 'failed'
 
@@ -61,6 +63,8 @@ export type RunRecord = {
   pairId?: string
   /** Só no run do trabalho, quando o par terminou e dá para comparar. */
   verdict?: 'melhorou' | 'piorou' | 'igual'
+  /** Ciclo completo (S1…SN, mesma seed) a que o run pertence; runs antigos não têm. */
+  cycleId?: string
   error?: string
   warnings?: string[]
   createdAt: string
@@ -79,7 +83,17 @@ export type TargetOption = RunTarget & {
   workflowKey?: string | null
   /** Workflow que roda só scripts (sem LLM, custo zero). */
   free?: boolean
+  /** Gerador das regras (`GENERATORS` do nxt-domain). Script: fixo; Mastra de musculação: ausente (sai da anamnese). */
+  generatorId?: string
+  /** Semanas do ciclo pela regra do gerador: fixo, pela data da prova ou faixa (padrão sem prova). */
+  weeks?: number | 'race' | { min: number; max: number; default: number }
+  /** O que a regra do gerador aceita; ausente = a regra não declara. */
+  constraints?: { daysPerWeek?: number[]; durations?: number[] }
+  /** Custo por semana: zero no script; faixa dos runs reais no Mastra; `none` sem histórico. */
+  cost?: TargetCost
 }
+
+export type TargetCost = { kind: 'zero' } | { kind: 'history'; min: number; median: number; max: number; runs: number } | { kind: 'none' }
 
 export type SourceOption = RunSource & { label: string; branch?: string; product?: ProductId }
 
@@ -96,11 +110,13 @@ export type GenerateRequest = {
   target: RunTarget
   source: RunSource
   input: Partial<RunInput> & { product: ProductId; anamnese: AnamneseAnswers }
-  /** Lote: vários cenários e/ou semanas; `compareWithMain` roda também na main. */
-  batch?: { scenarios: string[]; semanas: number[]; compareWithMain: boolean }
+  /** Lote: vários cenários e/ou semanas; `compareWithMain` roda também na main. `cycle`: S1…SN do gerador. */
+  batch?: { scenarios: string[]; semanas: number[]; compareWithMain: boolean; cycle?: boolean }
+  /** Data da prova (AAAA-MM-DD): Corrida no modo prova e Força p/ Corredores medem o ciclo por ela. */
+  raceDate?: string
 }
 
-export type GenerateResponse = { runIds: string[]; compareId?: string }
+export type GenerateResponse = { runIds: string[]; compareId?: string; cycleId?: string; cycleIds?: string[] }
 
 /** Par no ar × trabalho de um cenário, gravado para a comparação. */
 export type ComparePair = { pairId: string; scenarioId: string; label: string; semana: number; main: string; work: string }
@@ -139,4 +155,74 @@ export class LabError extends Error {
   ) {
     super(message)
   }
+}
+
+// --- Ciclo completo -----------------------------------------------------------------
+
+/** Semana do ciclo como o produto a define (fase das `phases` do gerador). */
+export type CycleWeekPlan = { semana: number; phaseId: string; fase: string; deload: boolean }
+
+/** O que o gerador calcula para as respostas: nº de semanas e a fase de cada uma. */
+export type CyclePlan = {
+  generatorId: string
+  n: number
+  weeks: CycleWeekPlan[]
+  /** De onde saiu o N (para a mensagem). */
+  basis: string
+}
+
+/** `DATA_DIR/cycles/<id>.json`. */
+export type CycleRecord = {
+  id: string
+  target: RunTarget
+  source: RunSource
+  input: RunInput
+  seed: number
+  /** semana → runId. */
+  runs: Record<string, string>
+  workId?: string
+  /** Ciclo pareado (no ar × trabalho): o do trabalho no ciclo da main e vice-versa. */
+  compareWith?: string
+  /** Lado do par: o `compare` da tela sai do ciclo da main. */
+  side?: 'main' | 'work'
+  product: ProductId
+  generatorId: string
+  plan: CycleWeekPlan[]
+  scenarioId?: string
+  title: string
+  createdAt: string
+}
+
+export type CycleCheck = { text: string; passed: boolean; evidence: string; weeks?: number[] }
+
+export type CycleMismatch = { semana: number; exercise: string; field: 'sets' | 'reps' | 'rir'; got: string; want: string }
+
+export type CycleWeek = CycleWeekPlan & { runId: string; status: RunStatus; passRate: number | null; json: unknown }
+
+export type CycleCompareRow = {
+  semana: number
+  main: { runId: string; score: number | null }
+  work: { runId: string; score: number | null }
+  verdict: Verdict
+  changes: string[]
+}
+
+/** `GET /api/cycles/:id` (mesmo shape de `web/src/features/run/types.ts`). */
+export type CycleView = {
+  id: string
+  title: string
+  product: ProductId
+  generator: string
+  target: RunTarget
+  source: RunSource
+  seed: number
+  anamnese: AnamneseAnswers
+  weeks: CycleWeek[]
+  checks: CycleCheck[]
+  mismatches: CycleMismatch[]
+  slotTiers: Record<string, string>
+  durationMs: number
+  costUsd?: number
+  createdAt: string
+  compare?: { workId: string; title: string; weeks: CycleWeek[]; rows: CycleCompareRow[] }
 }

@@ -1,11 +1,12 @@
 // Store do Lab em disco, fora dos repos: `DATA_DIR/runs/<id>.json` (um arquivo por
-// run), `DATA_DIR/lab/compares/<id>.json` (pares no ar × trabalho) e
+// run), `DATA_DIR/lab/compares/<id>.json` (pares no ar × trabalho),
+// `DATA_DIR/cycles/<id>.json` (ciclo completo: semana → run, mesma seed) e
 // `DATA_DIR/lab/presets.json` (respostas salvas). Escrita atômica (tmp + rename).
 import { randomBytes } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { readdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { CompareRecord, RunRecord, RunSummary } from './types.js'
+import type { CompareRecord, CycleRecord, RunRecord, RunSummary } from './types.js'
 
 const ID_RE = /^[\w-]{1,80}$/
 
@@ -43,13 +44,31 @@ export class LabStore {
   readonly runsDir: string
   readonly comparesDir: string
   readonly presetsFile: string
+  readonly cyclesDir: string
 
   constructor(dataDir: string) {
     this.runsDir = join(dataDir, 'runs')
     this.comparesDir = join(dataDir, 'lab', 'compares')
     this.presetsFile = join(dataDir, 'lab', 'presets.json')
+    this.cyclesDir = join(dataDir, 'cycles')
     mkdirSync(this.runsDir, { recursive: true })
     mkdirSync(this.comparesDir, { recursive: true })
+    mkdirSync(this.cyclesDir, { recursive: true })
+  }
+
+  saveCycle(c: CycleRecord) {
+    return writeJson(join(this.cyclesDir, `${c.id}.json`), c)
+  }
+
+  getCycle(id: string): Promise<CycleRecord | null> {
+    return ID_RE.test(id) ? readJson<CycleRecord>(join(this.cyclesDir, `${id}.json`)) : Promise.resolve(null)
+  }
+
+  /** Ciclos do mais novo para o mais antigo. */
+  async listCycles(): Promise<CycleRecord[]> {
+    const files = (await readdir(this.cyclesDir).catch(() => [] as string[])).filter((f) => f.endsWith('.json'))
+    const all = await Promise.all(files.map((f) => readJson<CycleRecord>(join(this.cyclesDir, f))))
+    return all.filter((c): c is CycleRecord => !!c?.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))
   }
 
   saveRun(r: RunRecord) {

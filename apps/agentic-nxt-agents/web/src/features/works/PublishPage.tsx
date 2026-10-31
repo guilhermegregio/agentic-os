@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import { DenyNote, GuardBtn, RoleBadge, useAccess } from '~/components/access'
 import { Badge, Btn, Card, Loading, Stepper } from '~/components/ui'
 import { ago, cx } from '~/lib/format'
@@ -8,7 +8,7 @@ import { PRODUCTS } from '~/lib/types'
 import { useApi } from '~/lib/use-api'
 import { getPublishPlan, getWork, publishDryRun, publishEventsUrl, rollbackPublish, runPublish } from './api'
 import { DeployBtn, Why } from './deploy-guard'
-import { DISABLED, mockLog, printable, type DryRunView, type LogEvent, type PlanView, type RecipeView, type RunView } from './publish'
+import { DISABLED, mockLog, openAgentsSyncWork, printable, type DryRunView, type LogEvent, type PlanView, type RecipeView, type RunView } from './publish'
 import type { WorkDetail } from './types'
 
 type Phase = 'receita' | 'dry' | 'publicando' | 'no-ar' | 'falhou' | 'desfazendo' | 'desfeito'
@@ -228,7 +228,7 @@ export function PublishPage() {
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_520px]">
         <div className="space-y-4">
           <p className="text-[15px] text-muted-foreground">
-            A receita é fixa por repo: sempre os mesmos comandos, na mesma ordem{plan.recipes.length > 1 ? ' (Mastra e skills antes do app, para o Mastra já aceitar o que o app vai oferecer)' : ''}. Quem roda é o servidor, sem shell. Se um passo falhar, a publicação para ali.
+            A receita é fixa por repo: sempre os mesmos comandos, na mesma ordem{plan.recipes.length > 1 ? ' (Agents primeiro, depois Mastra e skills, e o app por último, para o Mastra já aceitar o que o app vai oferecer)' : ''}. Quem roda é o servidor, sem shell. Se um passo falhar, a publicação para ali.
           </p>
           {plan.recipes.map((r, i) => (
             <RecipeCard key={r.id} n={i + 1} recipe={r} ok={okSteps} failed={failedSteps} running={current} />
@@ -306,6 +306,7 @@ export function PublishPage() {
                   {plan.recipes.some((r) => r.id === 'app') && <div className="mt-1 text-[13px] text-muted-foreground">O app publica pelo GitHub Actions (Fly.io): o push foi feito, o deploy segue lá.</div>}
                 </div>
               )}
+              {phase === 'no-ar' && plan.syncNotice && <SyncNotice plan={plan} />}
               {phase === 'falhou' && run.kind === 'publish' && (
                 <div className="rounded-md border border-bad/40 bg-bad/10 px-3 py-2.5 text-[15px]">
                   <b className="text-bad">✗ Parou em “{failed?.label ?? run.failedStep}”.</b> Os passos seguintes não rodaram e {w.id} continua em “Pronto p/ produção”.
@@ -373,6 +374,39 @@ export function PublishPage() {
         </div>
       </div>
     </>
+  )
+}
+
+/** Depois de publicar nxt-training-agents: as skills ainda não estão em produção. */
+function SyncNotice({ plan }: { plan: PlanView }) {
+  const navigate = useNavigate()
+  const [opening, setOpening] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  return (
+    <div role="note" aria-label="aviso de sincronização" className="mt-3 rounded-md border border-warn/40 bg-warn/10 px-3 py-2.5 text-[15px]">
+      <b className="text-warn">⚠ Falta sincronizar.</b> {plan.syncNotice}
+      {error && <div className="mt-1 text-[13px] text-bad">não deu para abrir o trabalho: {error}</div>}
+      <GuardBtn
+        cap="trabalhos:criar"
+        variant="outline"
+        className="mt-2 w-full"
+        disabled={opening}
+        onClick={async () => {
+          setOpening(true)
+          setError(null)
+          try {
+            const r = await openAgentsSyncWork(plan)
+            navigate(`/works/${r.workId ?? r.id}`)
+          } catch (e) {
+            setError(e instanceof Error ? e.message : String(e))
+          } finally {
+            setOpening(false)
+          }
+        }}
+      >
+        {opening ? 'abrindo…' : 'abrir trabalho de sincronização'}
+      </GuardBtn>
+    </div>
   )
 }
 

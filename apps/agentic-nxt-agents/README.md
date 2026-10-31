@@ -356,11 +356,17 @@ só por humano admin, via receita fixa".
 | --- | --- | --- | --- |
 | Mastra | nxtapp-vps | `make deploy-mastra` | `make deploy-mastra-rollback TAG=<tag que estava no ar>` |
 | Skills | nxtapp-vps | `make sync-vps` → `make seed-skills-prod` | não tem (desfazer é manual) |
+| Agents | nxt-training-agents | `git push origin main` (GitHub `guilhermegregio/nxt-training-agents`) | não tem |
 | App | nxt-app-workout | `git push origin main` (o GitHub Actions publica no Fly.io) | não tem |
-| só merge | nxt-training-agents (e nxtapp-vps fora de Mastra/Skills) | — | — |
+| só merge | nxtapp-vps fora de Mastra/Skills | — | — |
 
 Toda receita começa conferindo a main limpa e juntando a branch do trabalho com
-`git merge --ff-only`. As receitas rodam nesta ordem: Mastra e Skills antes do App. Ficam
+`git merge --ff-only`; Agents e App conferem antes que a main local está igual à de
+origem. As receitas rodam nesta ordem: Agents, depois Mastra e Skills, e o App por último.
+Trabalho com `agents` nos repos ganha a receita Agents. Depois de publicar, a tela avisa
+que as skills só valem em produção depois de empacotar (`scripts/package-skills.sh` →
+`dist/`), copiar para `nxtapp-vps/specs/` e publicar a receita Skills, e oferece "abrir
+trabalho de sincronização" (um trabalho `sync` no nxtapp-vps com esse contexto). Ficam
 **fora** de qualquer receita `supabase db push`, `make sync-vps-env`, os alvos que só
 rodam dentro da VPS e o deploy de workflows do n8n.
 

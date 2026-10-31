@@ -12,6 +12,7 @@ import type { RepoKey } from '@agentic-os/nxt-domain'
  * |---------|-----------------|----------------------------------------|--------------------------------------------|
  * | Mastra  | nxtapp-vps      | `make deploy-mastra`                   | `make deploy-mastra-rollback TAG=<tag>`    |
  * | Skills  | nxtapp-vps      | `make sync-vps` → `make seed-skills-prod` | não tem                                 |
+ * | Agents  | nxt-training-agents | `git push origin main` (GitHub)    | não tem                                    |
  * | App     | nxt-app-workout | `git push origin main` (Actions → Fly) | não tem                                    |
  *
  * Toda receita começa conferindo a main limpa e juntando a branch com `git merge --ff-only`
@@ -68,8 +69,19 @@ export type RecipeSource = (input: RecipeInput) => Promise<Recipe[]>
 
 export const REPO_LABEL: Record<RepoKey, string> = { app: 'nxt-app-workout', mastra: 'nxtapp-vps', agents: 'nxt-training-agents' }
 
-/** Ordem: Mastra/Skills antes do App (o Mastra aceita o valor novo antes do app oferecer). */
-export const REPO_ORDER: RepoKey[] = ['mastra', 'agents', 'app']
+/**
+ * Ordem: Agents primeiro (só GitHub; produção depende da sincronização no nxtapp-vps),
+ * depois Mastra/Skills e o App por último (o Mastra aceita o valor novo antes do app oferecer).
+ */
+export const REPO_ORDER: RepoKey[] = ['agents', 'mastra', 'app']
+
+/**
+ * Aviso fixo depois de publicar um trabalho que toca nxt-training-agents: o push só chega ao
+ * GitHub; as skills valem em produção depois de empacotar, copiar para o nxtapp-vps e
+ * publicar a receita Skills (por um trabalho `sync`).
+ */
+export const AGENTS_SYNC_NOTICE =
+  'As skills só valem em produção depois de empacotar (scripts/package-skills.sh → dist/), copiar para nxtapp-vps/specs/ e publicar a receita Skills.'
 
 const MIN = 60_000
 
@@ -179,7 +191,20 @@ export function appRecipe(): Recipe {
   }
 }
 
-/** Repo sem receita de produção (ex.: nxt-training-agents): só o merge na main local. */
+/** nxt-training-agents: mesmo padrão do App — main limpa, igual à origin, ff-only e push para o GitHub. */
+export function agentsRecipe(): Recipe {
+  return {
+    id: 'agents',
+    label: 'Agents',
+    repo: 'agents',
+    target: 'GitHub guilhermegregio/nxt-training-agents',
+    steps: [cleanMain('agents'), sameAsOrigin('agents'), ffMerge('agents'), { id: 'agents-push', label: 'Enviar a main para o GitHub', argv: ['git', 'push', 'origin', 'main'], cwd: 'main', prod: true, timeoutMs: 5 * MIN }],
+    dryRunChecks: [cleanMain('agents'), sameAsOrigin('agents'), ffPossible('agents')],
+    note: `O push só chega ao GitHub. ${AGENTS_SYNC_NOTICE}`,
+  }
+}
+
+/** Repo sem receita de produção (nxtapp-vps fora de Mastra/Skills): só o merge na main local. */
 export function mergeOnlyRecipe(repo: RepoKey): Recipe {
   return {
     id: `${repo}-merge-only`,
@@ -199,7 +224,8 @@ export const touchesMastra = (f: string) =>
 export const touchesSkills = (f: string) => /^specs\/[^/]+\.skill$/.test(f)
 
 /**
- * Receitas reais do trabalho, na ordem em que rodam. No nxtapp-vps a receita sai do diff da
+ * Receitas reais do trabalho, na ordem em que rodam (Agents → Mastra/Skills → App). Trabalho
+ * com `agents` no `repos` ganha a receita Agents. No nxtapp-vps a receita sai do diff da
  * branch: Mastra, Skills ou as duas (Mastra e depois Skills, com o merge uma vez só); diff
  * fora dos dois = só o merge.
  */
@@ -208,7 +234,7 @@ export function realRecipes(o: RealRecipesOptions): RecipeSource {
     const out: Recipe[] = []
     for (const repo of REPO_ORDER.filter((r) => repos.includes(r))) {
       if (repo === 'app') out.push(appRecipe())
-      else if (repo === 'agents') out.push(mergeOnlyRecipe('agents'))
+      else if (repo === 'agents') out.push(agentsRecipe())
       else {
         const files = await changedFiles('mastra')
         const m = files.some(touchesMastra)

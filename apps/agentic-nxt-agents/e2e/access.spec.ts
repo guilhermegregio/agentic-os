@@ -343,10 +343,11 @@ test('Publicar (receita falsa do e2e): dry-run sem mudar nada → confirmar pelo
   const before = { mastra: sandboxHead('mastra'), agents: sandboxHead('agents') }
   await as(page, tokens.admin, `/works/${workId}/publicar`)
   await expect(page.getByRole('heading', { name: /🚀 Publicar · / })).toBeVisible()
-  // uma receita por repo, Mastra antes; a sem rollback avisa
+  // uma receita por repo, nxt-training-agents antes do Mastra; a sem rollback avisa
   const text = await page.locator('main').innerText()
   expect(text.indexOf('Mastra (falsa, e2e)')).toBeGreaterThan(-1)
-  expect(text.indexOf('Mastra (falsa, e2e)')).toBeLessThan(text.indexOf('nxt-training-agents (só merge)'))
+  expect(text.indexOf('nxt-training-agents (só merge)')).toBeGreaterThan(-1)
+  expect(text.indexOf('nxt-training-agents (só merge)')).toBeLessThan(text.indexOf('Mastra (falsa, e2e)'))
   await expect(page.getByText('sem rollback: se der errado, desfazer será manual').first()).toBeVisible()
 
   await page.getByRole('button', { name: 'rodar dry-run' }).click()
@@ -390,6 +391,57 @@ test('Publicar (receita falsa do e2e): dry-run sem mudar nada → confirmar pelo
   await expect(page.getByText(/publicou|publicação/).first()).toBeVisible()
   const pubs = (await ok('GET', '/api/access/audit?filter=publish', { token: tokens.admin })) as { action: string; name: string; detail?: Record<string, unknown> }[]
   expect(pubs.some((e) => e.name === 'Admin · e2e' && /publish/.test(e.action))).toBeTruthy()
+})
+
+test('Publicar trabalho só em nxt-training-agents (receita falsa): dry-run → confirmação → log → aviso de sincronização → trabalho sync', async ({ page }) => {
+  // trabalho em "Pronto p/ produção" que só toca nxt-training-agents
+  const w = (await ok('POST', '/api/works', { loopback: true, data: { text: 'skill do avançado com lesão: nota sobre ombro' } })) as { id: string }
+  await ok('POST', `/api/works/${w.id}/prepare`, { loopback: true, data: { repos: ['agents'] } })
+  await ok('POST', `/api/__e2e/works/${w.id}/operate`, { loopback: true })
+  expect(((await ok('POST', `/api/works/${w.id}/validate`, { loopback: true })) as { step: number }).step).toBe(6)
+  const plan = (await ok('GET', `/api/works/${w.id}/publish/plan`, { token: tokens.admin })) as { recipes: { repo: string }[]; syncNotice?: string; productName: string }
+  expect(plan.recipes.map((r) => r.repo)).toEqual(['agents'])
+  expect(plan.syncNotice).toMatch(/scripts\/package-skills\.sh → dist\/.*nxtapp-vps\/specs\/.*receita Skills/)
+
+  const before = { mastra: sandboxHead('mastra'), agents: sandboxHead('agents') }
+  await as(page, tokens.admin, `/works/${w.id}/publicar`)
+  await expect(page.getByRole('heading', { name: /🚀 Publicar · / })).toBeVisible()
+  // tem receita (não pergunta o que fazer) e avisa que não tem rollback
+  await expect(page.getByText('Sem receita')).toHaveCount(0)
+  await expect(page.locator('main')).toContainText('nxt-training-agents (só merge)')
+  await expect(page.getByText('sem rollback: se der errado, desfazer será manual').first()).toBeVisible()
+  // o aviso de sincronização é do pós-publicação
+  await expect(page.getByRole('note', { name: 'aviso de sincronização' })).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'rodar dry-run' }).click()
+  await expect(page.getByText('Dry-run: tudo certo para publicar')).toBeVisible()
+  await expect(page.getByText(/Conferir que a main de nxt-training-agents está limpa/).first()).toBeVisible()
+  await expect(page.locator('main')).toContainText(/⚠ Sem rollback: .*Se der errado, desfazer será manual/)
+  expect({ mastra: sandboxHead('mastra'), agents: sandboxHead('agents') }).toEqual(before)
+
+  const name = plan.productName
+  const go = page.getByRole('button', { name: `🚀 publicar ${name} agora` }).last()
+  await page.getByLabel('nome do produto para confirmar').fill(name)
+  await expect(go).toBeEnabled()
+  await go.click()
+
+  await expect(page.getByText(`✓ ${name} está no ar.`)).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByText(/git merge --ff-only/).first()).toBeVisible()
+  expect(sandboxHead('agents')).not.toBe(before.agents)
+  expect(sandboxHead('mastra')).toBe(before.mastra)
+  expect(((await ok('GET', `/api/works/${w.id}`, { token: tokens.admin })) as { step: number }).step).toBe(7)
+
+  // aviso fixo de sincronização + abrir o trabalho sync pelo serviço de trabalhos
+  const notice = page.getByRole('note', { name: 'aviso de sincronização' })
+  await expect(notice).toContainText('As skills só valem em produção depois de empacotar (scripts/package-skills.sh → dist/), copiar para nxtapp-vps/specs/ e publicar a receita Skills.')
+  await notice.getByRole('button', { name: 'abrir trabalho de sincronização' }).click()
+  await expect(page).toHaveURL(/\/works\/w-\d+$/)
+  const syncId = page.url().split('/').at(-1)!
+  expect(syncId).not.toBe(w.id)
+  const sync = (await ok('GET', `/api/works/${syncId}`, { token: tokens.admin })) as { kind: string; about?: string; ask: string }
+  expect(sync.kind).toBe('sync')
+  expect(sync.about).toBe(`publicar:sync-agents:${w.id}`)
+  expect(sync.ask).toContain(w.id)
 })
 
 test('Publicar desligado sem NXTAG_DEPLOY=1 (o servidor do desktop): 403 com a explicação', async () => {

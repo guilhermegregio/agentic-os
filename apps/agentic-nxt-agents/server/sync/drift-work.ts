@@ -16,6 +16,8 @@ const CHECK_REPOS: Record<DriftCheckId, RepoKey[]> = {
   'skill-vs-script': ['agents', 'mastra'],
   'output-schema': ['mastra', 'app'],
   'verify-paths': ['mastra'],
+  'rules-parity': ['agents', 'mastra', 'app'],
+  'cycle-weeks': ['mastra', 'app'],
 }
 
 export function affectedRepos(check: Pick<DriftCheck, 'id' | 'summary' | 'details'>): RepoKey[] {

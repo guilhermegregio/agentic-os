@@ -2,7 +2,7 @@
 // "abrir trabalho de sync" a partir de uma checagem vermelha e o pareamento das
 // perguntas da anamnese por produto e versão. Só lê os repos.
 import type { Hono } from 'hono'
-import { catalog, PRODUCT_IDS, runDriftChecks, type DriftCheck, type DriftCheckId, type MatrixRow, type ProductId, type Roots } from '@agentic-os/nxt-domain'
+import { catalog, defaultVaultNxt, PRODUCT_IDS, runDriftChecks, type DriftCheck, type DriftCheckId, type MatrixRow, type ProductId, type Roots } from '@agentic-os/nxt-domain'
 import type { AppContext } from '../boot/context.js'
 import { ttlCache } from './cache.js'
 import { linkStore, openWorkFor, syncWorkDraft } from './drift-work.js'
@@ -27,6 +27,8 @@ export function register(app: Hono, ctx: AppContext) {
   const cache = ttlCache(CACHE_MS)
   const works = worksClient(app, ctx, cache)
   const links = linkStore(ctx.dataDir)
+  // validador do rules-parity: o vault-nxt ao lado das mains (não muda por trabalho)
+  const vaultNxt = defaultVaultNxt(ctx.roots)
 
   /** Raízes de `?root=`: main ou os worktrees de um trabalho (null = trabalho não existe). */
   const rootsOf = async (root: string, client: WorksClient): Promise<Roots | null> => {
@@ -37,7 +39,7 @@ export function register(app: Hono, ctx: AppContext) {
 
   const scan = (root: string, roots: Roots) =>
     cache.get(`sync:${root}`, async () => {
-      const [checks, cat] = await Promise.all([runDriftChecks(roots), catalog(roots)])
+      const [checks, cat] = await Promise.all([runDriftChecks(roots, { vaultNxt }), catalog(roots)])
       return { root, generatedAt: new Date().toISOString(), checks, matrix: cat.matrix }
     })
 

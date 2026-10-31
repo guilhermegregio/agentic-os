@@ -22,13 +22,13 @@ const fixSrPrefs: [string, string, string][] = [
 const cleanups: (() => Promise<unknown>)[] = []
 after(() => Promise.all(cleanups.map((f) => f())))
 
-test('checagens: as 6 com o shape do front, matriz do catálogo e os problemas conhecidos em vermelho', async () => {
+test('checagens: as 8 com o shape do front, matriz do catálogo e os problemas conhecidos em vermelho', async () => {
   const t = await testApp(register)
   cleanups.push(t.cleanup)
   const { status, body } = await t.json<SyncReport>('/api/sync')
   assert.equal(status, 200)
   assert.equal(body.root, 'main')
-  assert.deepEqual(body.checks.map((c) => c.id), ['anamnese-vocab', 'preferences-vocab', 'skill-bundle', 'skill-vs-script', 'output-schema', 'verify-paths'])
+  assert.deepEqual(body.checks.map((c) => c.id), ['anamnese-vocab', 'preferences-vocab', 'skill-bundle', 'skill-vs-script', 'output-schema', 'verify-paths', 'rules-parity', 'cycle-weeks'])
   const red = body.checks.filter((c) => !c.ok).map((c) => c.id)
   for (const id of ['skill-bundle', 'verify-paths', 'preferences-vocab']) assert.ok(red.includes(id as never), `${id} deveria estar vermelho`)
   const get = (id: string) => body.checks.find((c) => c.id === id)!

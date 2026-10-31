@@ -69,6 +69,9 @@ const EXPECTED: Record<string, string> = {
   'GET /api/quality/jobs/:id': 'ver',
   'GET /api/quality/review': 'ver',
   'POST /api/quality/:action': 'dinâmica', // promote/snapshot: qualidade:promover; eval/review/verify: lab:script
+  // rules (só leitura)
+  'GET /api/products/:id/rules': 'ver',
+  'GET /api/catalog/exercises': 'ver',
   // sync
   'GET /api/sync': 'ver',
   'POST /api/sync/refresh': 'ver', // só relê (limpa o cache), não muda nada
@@ -90,7 +93,7 @@ const EXPECTED: Record<string, string> = {
 
 test('toda rota registrada pelas features reais declara capacidade', async () => {
   const names = (await discoverFeatures(SERVER_DIR)).map((f) => f.name)
-  assert.deepEqual(names, ['access', 'lab', 'preview', 'products', 'quality', 'sync', 'works'])
+  assert.deepEqual(names, ['access', 'lab', 'preview', 'products', 'quality', 'rules', 'sync', 'works'])
   const { app, features } = await createApp(realCtx(), { featuresDir: SERVER_DIR })
   assert.deepEqual(features, names)
   assert.deepEqual(routesWithoutCap(app), [])

@@ -215,7 +215,7 @@ function RunView({ id }: { id: string }) {
       </div>
 
       {comparing ? (
-        <div className="grid items-start gap-5 xl:grid-cols-[390px_390px_minmax(0,1fr)]">
+        <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[390px_390px_minmax(0,1fr)]">
           <div>
             <div className="mb-1 truncate text-center font-mono text-[13px] text-bad">− {run.id}</div>
             <RunCards run={run} plan={plan} section={sec} day={current} />
@@ -247,7 +247,7 @@ function RunView({ id }: { id: string }) {
             { value: 'markdown', label: 'Markdown' },
           ]}
         />
-        <div className={cx('grid items-start gap-5', showMd ? 'xl:grid-cols-[390px_minmax(0,1fr)_360px]' : 'xl:grid-cols-[390px_minmax(0,1fr)]')}>
+        <div className={cx('grid grid-cols-1 items-start gap-5', showMd ? 'xl:grid-cols-[390px_minmax(0,1fr)_360px]' : 'xl:grid-cols-[390px_minmax(0,1fr)]')}>
           <div className={cx('max-md:-mx-4', pane !== 'treino' && 'max-xl:hidden')}>
             <RunCards run={run} plan={plan} section={sec} day={current} />
           </div>

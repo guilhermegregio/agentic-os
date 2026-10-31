@@ -27,7 +27,7 @@ export function Shell({ nav: all }: { nav: NavItem[] }) {
   if (bare) return <Outlet />
   const nav = all.filter((n) => !n.cap || can(n.cap))
   return (
-    <div className="min-h-screen md:flex">
+    <div className="app-shell min-h-screen md:flex">
       <aside className="sticky top-0 hidden h-screen w-56 shrink-0 flex-col overflow-y-auto border-r border-border bg-[var(--brand-bg-alt)] md:flex">
         <Brand />
         <NavList nav={nav} />

@@ -50,7 +50,7 @@ export function FlowView({ flow, scenarios }: { flow: Flow; scenarios: Scenario[
       >
         <div className="flex flex-wrap items-center gap-3">
           <span className="text-[13px] text-muted-foreground">Simular com o cenário</span>
-          <select value={sid} onChange={(e) => setSid(e.target.value)} className="h-8 rounded-md border border-input bg-secondary px-2 text-[15px]">
+          <select value={sid} onChange={(e) => setSid(e.target.value)} className="h-8 min-w-0 max-w-full rounded-md border border-input bg-secondary px-2 text-[15px]">
             {scenarios.map((x) => (
               <option key={x.id} value={x.id}>
                 {x.label}
@@ -101,10 +101,10 @@ export function FlowView({ flow, scenarios }: { flow: Flow; scenarios: Scenario[
                 {n.description && <p className="mt-0.5 text-[13px] text-muted-foreground">{n.description}</p>}
                 <details className="mt-1 text-xs text-muted-foreground">
                   <summary className="cursor-pointer select-none">referência técnica</summary>
-                  <span className="font-mono">{n.tech}</span>
+                  <span className="break-all font-mono">{n.tech}</span>
                 </details>
                 {n.branches && (
-                  <div className="mt-2 grid grid-cols-3 gap-1.5">
+                  <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-3">
                     {n.branches.map((b) => {
                       const on = b === chosen
                       return (
@@ -117,8 +117,8 @@ export function FlowView({ flow, scenarios }: { flow: Flow; scenarios: Scenario[
                               </Badge>
                             ))}
                           </div>
-                          <div className="font-mono text-xs text-muted-foreground">{b.target}</div>
-                          <div className="font-mono text-xs text-muted-foreground/70">
+                          <div className="break-all font-mono text-xs text-muted-foreground">{b.target}</div>
+                          <div className="break-words font-mono text-xs text-muted-foreground/70">
                             {Object.entries(b.when)
                               .map(([k, v]) => `${k} ∈ ${v.join('|')}`)
                               .join(' e ')}

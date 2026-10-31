@@ -68,10 +68,15 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
     <Ctx.Provider value={open}>
       {children}
       {ctx && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/50" onClick={() => setCtx(null)}>
+        <div className="app-shell fixed inset-0 z-50 flex justify-end bg-black/50" onClick={() => setCtx(null)}>
           <aside className="flex h-full w-full flex-col border-l border-border bg-card md:w-[460px]" onClick={(e) => e.stopPropagation()}>
             <header className="border-b border-border px-5 py-4">
-              <div className="font-display text-xl font-bold">Pedir ajuste ao assistente</div>
+              <div className="flex items-start justify-between gap-3">
+                <div className="font-display text-xl font-bold">Pedir ajuste ao assistente</div>
+                <button type="button" onClick={() => setCtx(null)} className="-mt-1 -mr-2 px-2 text-xl text-muted-foreground hover:text-foreground" aria-label="fechar">
+                  ×
+                </button>
+              </div>
               <div className="mt-1 text-[13px] text-muted-foreground">
                 Escreva como falaria com alguém do time. Ele prepara tudo numa cópia separada (worktree) — nada vai para o ar sem você validar.
               </div>

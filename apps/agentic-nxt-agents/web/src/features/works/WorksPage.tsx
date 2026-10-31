@@ -53,7 +53,7 @@ export function WorksPage() {
           {loading ? (
             <Loading />
           ) : (
-            <table className="w-full text-[15px]">
+            <table className="w-full text-[15px] max-md:table-fixed">
               <thead className="text-left text-[13px] uppercase tracking-wider text-muted-foreground">
                 <tr className="border-b border-border">
                   <th className="px-4 py-2 font-medium">trabalho</th>
@@ -76,7 +76,7 @@ export function WorksPage() {
                         {w.repos.map((r) => (
                           <Badge key={r}>{r}</Badge>
                         ))}
-                        <span className="font-mono">{w.branch}</span>
+                        <span className="min-w-0 break-all font-mono">{w.branch}</span>
                       </div>
                       {w.lastMessage && <div className="mt-1 truncate text-[13px] text-muted-foreground">↳ {w.lastMessage}</div>}
                       <div className="mt-2 flex items-center justify-between gap-3 md:hidden">

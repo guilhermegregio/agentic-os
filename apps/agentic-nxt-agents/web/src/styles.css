@@ -104,3 +104,33 @@ body {
 .phone-frame {
   transform: translateZ(0);
 }
+
+/* Celular (< 768 px): alvo de toque de pelo menos 44 px em todo controle do chrome.
+ * Escopo `.app-shell` (Shell e Entrar; o preview dos cards fica de fora) e nunca dentro de
+ * `.phone-frame`: os cards do app NXT não mudam (o e2e compara pixels).
+ * Link no meio do texto (filho de p/span/dd/td) não cresce — quebraria a linha —: ganha a
+ * área de toque por um `::after` de 44 px centrado nele. */
+@media (max-width: 767.98px) {
+  .app-shell :is(button, select, summary, [role="tab"], input:not([type="checkbox"], [type="radio"], [type="hidden"], [type="range"], [type="file"]), label:has(> input[type="checkbox"], > input[type="radio"])):not(.phone-frame *),
+  .app-shell a[href]:not(:is(p, span, dd, td) > a, .phone-frame *) {
+    min-height: 44px;
+  }
+  .app-shell :is(button, a[href]:not(:is(p, span, dd, td) > a)):not(.phone-frame *):not([class*="flex"], [class*="grid"], [class*="block"], [class*="hidden"]) {
+    display: inline-flex;
+    align-items: center;
+  }
+  .app-shell :is(summary, label:has(> input[type="checkbox"], > input[type="radio"])):not(.phone-frame *) {
+    display: flex;
+    align-items: center;
+  }
+  .app-shell :is(p, span, dd, td) > a[href]:not(.phone-frame *) {
+    position: relative;
+  }
+  .app-shell :is(p, span, dd, td) > a[href]:not(.phone-frame *)::after {
+    content: "";
+    position: absolute;
+    inset: 50% 0 auto;
+    min-height: 44px;
+    transform: translateY(-50%);
+  }
+}

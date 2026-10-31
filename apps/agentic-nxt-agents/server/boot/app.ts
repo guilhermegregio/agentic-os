@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url'
 import { createAccess, need, routesWithoutCap, type AppAccess } from '../access/access.js'
 import type { Role } from '../access/caps.js'
 import type { AppContext, RegisterFeature } from './context.js'
+import { hasWebDist, registerWeb } from './web.js'
 
 /**
  * Features de `server/`: cada pasta (fora `boot`, `_*` e `.*`) com `routes.ts`, em
@@ -27,12 +28,15 @@ export interface CreateAppOptions {
   token?: string
   /** Papel do loopback de verdade sem token (default `operador`; `null` = precisa de token). Usado só se `ctx.access` não vier pronto. */
   loopbackRole?: Role | null
+  /** `web/dist` para servir o web na mesma porta (origem única); sem o `index.html` lá, só a API. */
+  webDist?: string | null
 }
 
 /**
  * Monta o Hono: acesso por token com capacidades em `/api/*`, `/api/health` e o
  * `register(app, ctx)` de cada feature. Toda rota declara a capacidade (`need`) ou que
- * é aberta (`open`); uma rota sem declaração derruba o boot.
+ * é aberta (`open`); uma rota sem declaração derruba o boot. Com `webDist` buildado, o
+ * web vem por último (estáticos + fallback de SPA).
  */
 export async function createApp(base: AppContext, opts: CreateAppOptions): Promise<{ app: Hono; features: string[]; access: AppAccess }> {
   const app = new Hono()
@@ -49,6 +53,7 @@ export async function createApp(base: AppContext, opts: CreateAppOptions): Promi
     await mod.register(app, ctx)
     features.push(f.name)
   }
+  if (hasWebDist(opts.webDist)) registerWeb(app, opts.webDist)
   const missing = routesWithoutCap(app)
   if (missing.length) throw new Error(`rotas sem capacidade declarada (use need(cap) ou open(...)): ${missing.join(', ')}`)
   return { app, features, access }

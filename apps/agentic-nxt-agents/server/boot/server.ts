@@ -7,6 +7,7 @@ import { configureLibs } from './boot.js'
 import { activeTokens, createAccess } from '../access/access.js'
 import { assertSafeHost, loadConfig, loadEnvFile, resolveHost, SERVER_DIR } from './config.js'
 import type { AppContext } from './context.js'
+import { hasWebDist } from './web.js'
 
 async function main() {
   const envFile = loadEnvFile()
@@ -41,12 +42,13 @@ async function main() {
     dataDir: cfg.dataDir,
     access,
   }
-  const { app, features } = await createApp(ctx, { featuresDir: SERVER_DIR })
+  const { app, features } = await createApp(ctx, { featuresDir: SERVER_DIR, webDist: cfg.webDist })
+  const web = hasWebDist(cfg.webDist) ? cfg.webDist : 'sem build (rode o target start, ou use o dev)'
 
   serve({ fetch: app.fetch, port: cfg.port, hostname: cfg.host }, (info) => {
     const url = `http://${info.address.includes(':') ? `[${info.address}]` : info.address}:${info.port}`
     console.log(
-      `agentic-nxt-agents em ${url}  (env: ${envFile ?? 'nenhum arquivo'}; tokens: ${activeTokens(access.store)}${cfg.token ? ' + NXTAG_TOKEN' : ''}; loopback sem token: ${cfg.loopbackRole ?? 'nenhum'}; features: ${features.join(', ') || 'nenhuma'}; dados: ${cfg.dataDir})`,
+      `agentic-nxt-agents em ${url}  (env: ${envFile ?? 'nenhum arquivo'}; tokens: ${activeTokens(access.store)}${cfg.token ? ' + NXTAG_TOKEN' : ''}; loopback sem token: ${cfg.loopbackRole ?? 'nenhum'}; features: ${features.join(', ') || 'nenhuma'}; web: ${web}; dados: ${cfg.dataDir})`,
     )
   })
   const bye = () => {

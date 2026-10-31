@@ -1,6 +1,8 @@
 // Cards de um run na raiz certa: run "no ar" → os componentes da main, renderizados aqui;
 // run de trabalho com worktree do app → iframe do Vite de preview daquela raiz (proc da
 // API, `server/preview`), que renderiza `CardsPreview` com os componentes do worktree.
+// O preview vem pela mesma origem (`/preview/<id>/`, proxy da API): nada de 127.0.0.1
+// no navegador, e o acesso do iframe é o cookie que o `GET /api/preview/cards` devolve.
 import { useEffect, useRef, useState } from 'react'
 import type { Run } from '~/lib/types'
 import { FormatError, PhoneFrame, WorkoutCards } from './AppCards'
@@ -49,8 +51,8 @@ function useCardsRoot(runId: string) {
 function PreviewFrame({ root, run, section, day }: { root: CardsRoot & { url: string }; run: Run; section: Section; day: number }) {
   const ref = useRef<HTMLIFrameElement>(null)
   // a primeira carga usa a query; trocas de dia/seção vão por postMessage (sem recarregar o Vite)
-  const [src] = useState(() => `${root.url}/preview/runs/${encodeURIComponent(run.id)}?day=${day}&section=${section}`)
-  const origin = new URL(root.url).origin
+  const [src] = useState(() => `${root.url.replace(/\/+$/, '')}/preview/runs/${encodeURIComponent(run.id)}?day=${day}&section=${section}`)
+  const origin = new URL(root.url, window.location.href).origin
   const current = useRef<CardsMessage>({ type: 'nxtag:cards', day, section })
   current.current = { type: 'nxtag:cards', day, section }
   useEffect(() => {

@@ -42,6 +42,8 @@ export interface AppConfig {
   maxProcs: number
   nxTimeoutMs: number
   activityStaleHours: number
+  /** `NXTAG_WEB_DIST` (default `web/dist`): o web buildado que a API serve na mesma porta. */
+  webDist: string
 }
 
 /**
@@ -83,6 +85,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     maxProcs: Number(env.NXTAG_MAX_PROCS ?? 8),
     nxTimeoutMs: Number(env.NXTAG_NX_TIMEOUT_MS ?? 30_000),
     activityStaleHours: Number(env.NXTAG_ACTIVITY_STALE_HOURS ?? 6),
+    webDist: env.NXTAG_WEB_DIST ? resolve(REPO_ROOT, env.NXTAG_WEB_DIST) : resolve(SERVER_DIR, '../web/dist'),
   }
 }
 

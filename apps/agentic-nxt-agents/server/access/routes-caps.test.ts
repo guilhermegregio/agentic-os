@@ -54,6 +54,7 @@ const EXPECTED: Record<string, string> = {
   'GET /api/preview/cards': 'ver',
   'GET /api/preview/procs': 'ver',
   'DELETE /api/preview/procs/:id': 'lab:script',
+  'GET /preview/:id{wt-[0-9a-f]{10}}/*': 'ver',
   // produtos
   'GET /api/products': 'ver',
   'GET /api/products/:id': 'ver',

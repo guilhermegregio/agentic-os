@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { DenyNote, useCan } from '~/components/access'
 import { Badge, Btn, Dot } from '~/components/ui'
 import { cx } from '~/lib/format'
 import { isMock } from '~/lib/http'
@@ -20,7 +21,8 @@ type LiveState = WorkDetail['session']['state']
  * (`/api/works/:id/session/events`) com mensagens, texto parcial e permissões.
  * No mock: resposta "streaming" simulada.
  */
-export function SessionPanel({ work }: { work: WorkDetail }) {
+export function SessionPanel({ work, fill }: { work: WorkDetail; fill?: boolean }) {
+  const operate = useCan()('trabalhos:operar')
   const [msgs, setMsgs] = useState(work.session.messages)
   const [streaming, setStreaming] = useState<string | null>(null)
   const [state, setState] = useState<LiveState>(work.session.state)
@@ -95,15 +97,15 @@ export function SessionPanel({ work }: { work: WorkDetail }) {
   const live = streaming !== null
   const shown: LiveState = live ? 'streaming' : state
   return (
-    <section className="flex h-[calc(100vh-7.5rem)] flex-col rounded-lg border border-border bg-card">
-      <header className="flex items-center justify-between border-b border-border px-4 py-2.5">
-        <div>
+    <section className={cx('flex flex-col bg-card', fill ? 'min-h-0 flex-1' : 'h-[calc(100vh-7.5rem)] rounded-lg border border-border')}>
+      <header className="flex items-center justify-between gap-3 border-b border-border px-4 py-2.5">
+        <div className="min-w-0">
           <h2 className="text-[15px] font-semibold">Conversa com o assistente</h2>
-          <div className="mt-0.5 font-mono text-[13px] text-muted-foreground">
+          <div className="mt-0.5 truncate font-mono text-[13px] text-muted-foreground">
             {work.session.id} · {work.session.model} · cwd {work.worktrees[0]?.path ?? '—'}
           </div>
         </div>
-        <span className="inline-flex items-center gap-2 text-[13px] text-muted-foreground">
+        <span className="inline-flex shrink-0 items-center gap-2 text-[13px] text-muted-foreground">
           <Dot tone={shown === 'streaming' ? 'info' : shown === 'waiting' ? 'warn' : 'muted'} pulse={shown === 'streaming'} />
           {shown}
         </span>
@@ -117,7 +119,7 @@ export function SessionPanel({ work }: { work: WorkDetail }) {
               <span className="ml-auto normal-case">{new Date(m.at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span>
             </div>
             <div className="whitespace-pre-wrap">{m.text}</div>
-            {m.permission?.pending && (
+            {m.permission?.pending && operate && (
               <div className="mt-2 flex gap-2 font-sans">
                 <Btn size="sm" variant="primary" onClick={() => void decide(m.permission!.id, 'allow')}>
                   liberar
@@ -137,6 +139,12 @@ export function SessionPanel({ work }: { work: WorkDetail }) {
           </div>
         )}
       </div>
+      {!operate ? (
+        <footer className="border-t border-border p-3 text-center">
+          <DenyNote cap="trabalhos:operar" />
+          <div className="mt-0.5 text-[12px] text-muted-foreground">Você acompanha a conversa, mas não escreve nela.</div>
+        </footer>
+      ) : (
       <footer className="border-t border-border p-3">
         <textarea
           value={draft}
@@ -152,8 +160,8 @@ export function SessionPanel({ work }: { work: WorkDetail }) {
           className="w-full resize-none rounded-md border border-input bg-background px-3 py-2 text-[15px] outline-none focus:border-ring"
         />
         <div className="mt-2 flex items-center justify-between">
-          <span className="text-[13px] text-muted-foreground">guard ativo: deny-list de deploy + escrita só em worktree</span>
-          <div className="flex gap-2">
+          <span className="text-[13px] text-muted-foreground max-md:hidden">guard ativo: deny-list de deploy + escrita só em worktree</span>
+          <div className="ml-auto flex gap-2">
             <Btn size="sm" variant="ghost" onClick={() => void interruptOperator(work.id)}>
               interromper
             </Btn>
@@ -163,6 +171,7 @@ export function SessionPanel({ work }: { work: WorkDetail }) {
           </div>
         </div>
       </footer>
+      )}
     </section>
   )
 }

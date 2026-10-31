@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { Btn, Card, Stars, Tabs } from '~/components/ui'
+import { DenyNote, GuardBtn, useCan } from '~/components/access'
+import { Card, Stars, Tabs } from '~/components/ui'
 import { ago, cx } from '~/lib/format'
 import type { PlanExercise } from '~/lib/types'
 import { feedbackExportUrl, getFeedback, rerunSameSeed, saveFeedback, sendFeedbackToAgent } from './api'
@@ -22,6 +23,7 @@ export function FeedbackPanel({ runId, workId, sessionDay, dayLabel, exercises }
   const [scope, setScope] = useState<Scope>('run')
   const [dirty, setDirty] = useState(false)
   const [busy, setBusy] = useState<'save' | 'send' | 'rerun' | null>(null)
+  const canFeedback = useCan()('feedback')
   const [msg, setMsg] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
 
@@ -129,10 +131,12 @@ export function FeedbackPanel({ runId, workId, sessionDay, dayLabel, exercises }
           )}
         </span>
         <div className="flex gap-2">
-          <Btn size="sm" disabled={!dirty || !!busy} onClick={() => void act('save', async () => void (await persist()))}>
+          <GuardBtn cap="feedback" note="none" size="sm" disabled={!dirty || !!busy} onClick={() => void act('save', async () => void (await persist()))}>
             {busy === 'save' ? 'salvando…' : 'salvar'}
-          </Btn>
-          <Btn
+          </GuardBtn>
+          <GuardBtn
+            cap="feedback"
+            note="none"
             size="sm"
             variant="primary"
             disabled={!workId || count === 0 || !!busy}
@@ -147,15 +151,18 @@ export function FeedbackPanel({ runId, workId, sessionDay, dayLabel, exercises }
             }
           >
             {busy === 'send' ? 'enviando…' : 'enviar ao agent →'}
-          </Btn>
+          </GuardBtn>
         </div>
       </div>
+      {!canFeedback && <DenyNote cap="feedback" className="mt-2 block" />}
       {!workId && <div className="mt-2 text-[13px] text-muted-foreground">Run da versão no ar: o feedback fica salvo aqui, mas só um run de trabalho vai para o operador.</div>}
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
         <a href={feedbackExportUrl(runId)} download={`feedback-${runId}.json`} className="text-[13px] text-muted-foreground hover:text-foreground">
           ⤓ feedback.json (eval-viewer)
         </a>
-        <Btn
+        <GuardBtn
+          cap="lab:script"
+          note="none"
           size="sm"
           disabled={!!busy}
           title="gera um novo run com a mesma entrada, seed, gerador e versão — depois compare com este"
@@ -167,7 +174,7 @@ export function FeedbackPanel({ runId, workId, sessionDay, dayLabel, exercises }
           }
         >
           {busy === 'rerun' ? 'gerando…' : '↻ rerun (mesma seed)'}
-        </Btn>
+        </GuardBtn>
       </div>
       {msg && (
         <div role={msg.tone === 'bad' ? 'alert' : 'status'} className={cx('mt-2 text-[13px]', msg.tone === 'bad' ? 'text-bad' : 'text-ok')}>

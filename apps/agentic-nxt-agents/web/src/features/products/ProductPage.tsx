@@ -1,6 +1,6 @@
 import { Link, useParams, useSearchParams } from 'react-router'
-import { useAsk } from '~/components/Assistant'
-import { Badge, Btn, Card, Loading, Tabs } from '~/components/ui'
+import { AskBtn } from '~/components/Assistant'
+import { Badge, Card, Loading, Tabs } from '~/components/ui'
 import { QuestionsView } from '~/features/sync/QuestionsView'
 import { WorkStepChip } from '~/features/works/WorkStepChip'
 import { ago, cx, pct } from '~/lib/format'
@@ -19,7 +19,6 @@ export function ProductPage() {
   const [params, setParams] = useSearchParams()
   const tab = (params.get('tab') as Tab) ?? 'perguntas'
   const { data: p } = useApi(() => getProduct(id as ProductId), [id])
-  const ask = useAsk()
   if (!p) return <Loading />
   const active = p.works.filter((w) => w.step < 7)
 
@@ -29,22 +28,22 @@ export function ProductPage() {
         <div className="flex items-start gap-3">
           <span className="flex size-12 items-center justify-center rounded-xl bg-muted text-[28px]">{p.icon}</span>
           <div>
-            <h1 className="font-display text-[28px] font-bold">{p.name}</h1>
+            <h1 className="font-display text-[24px] font-bold md:text-[28px]">{p.name}</h1>
             <p className="text-[15px] text-muted-foreground">{p.description}</p>
             <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[13px]">
               <Badge tone="ok">● no ar (main){p.publishedAt && ` · atualizado ${ago(p.publishedAt)}`}</Badge>
               {active.length > 0 && <Badge tone="warn">{active.length} trabalho(s) em andamento</Badge>}
               {p.appPaths.map((a) => (
-                <span key={a} className="font-mono text-muted-foreground">
+                <span key={a} className="break-all font-mono text-muted-foreground">
                   {a}
                 </span>
               ))}
             </div>
           </div>
         </div>
-        <Btn variant="primary" onClick={() => ask({ product: p.id })}>
+        <AskBtn variant="primary" ctx={{ product: p.id }}>
           💬 pedir ajuste
-        </Btn>
+        </AskBtn>
       </div>
 
       <Tabs<Tab>
@@ -71,8 +70,8 @@ export function ProductPage() {
 
 function Generators({ p }: { p: Product }) {
   return (
-    <Card pad={false} title="Skills, scripts e workflow deste produto">
-      <table className="w-full text-[15px]">
+    <Card pad={false} title="Skills, scripts e workflow deste produto" className="overflow-x-auto">
+      <table className="w-full min-w-[640px] text-[15px]">
         <thead className="text-left text-[13px] uppercase tracking-wider text-muted-foreground">
           <tr className="border-b border-border">
             <th className="px-4 py-2 font-medium">o quê</th>

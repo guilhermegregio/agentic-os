@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
-import { useAsk } from '~/components/Assistant'
+import { GuardBtn } from '~/components/access'
+import { AskBtn } from '~/components/Assistant'
 import { Badge, Btn, Card, Chips, Field, inputCls, Loading, PageHeader, Tabs, type Tone } from '~/components/ui'
 import { getProduct } from '~/features/products/api'
 import type { Scenario } from '~/features/products/types'
@@ -80,23 +81,23 @@ export function LabPage() {
   return (
     <>
       <PageHeader title="Testar" subtitle="Gerar treinos a partir de respostas da anamnese — no ar (main) ou na cópia de um trabalho — e comparar." />
-      <div className="mb-4 flex gap-2">
+      <div className="mb-4 flex gap-2 overflow-x-auto">
         {(Object.keys(PRODUCTS) as ProductId[]).map((id) => (
           <button
             key={id}
             type="button"
             onClick={() => setParams({ product: id })}
-            className={cx('rounded-lg border px-4 py-2 text-[15px]', id === productId ? 'border-primary bg-primary/15 text-primary' : 'border-border text-muted-foreground hover:text-foreground')}
+            className={cx('shrink-0 whitespace-nowrap rounded-lg border px-4 py-2 text-[15px]', id === productId ? 'border-primary bg-primary/15 text-primary' : 'border-border text-muted-foreground hover:text-foreground')}
           >
             {PRODUCTS[id].icon} {PRODUCTS[id].name}
           </button>
         ))}
       </div>
 
-      <div className="grid grid-cols-[minmax(0,1fr)_380px] gap-5">
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
         <div className="space-y-5">
           <Card title="O que rodar">
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid gap-4 md:grid-cols-2">
               <Field label="gerador" hint={target?.kind === 'mastra' ? 'roda o fluxo inteiro, como o n8n chama (Mastra local, nunca banco de produção)' : 'só o script: mesma seed → mesmo treino'}>
                 <select value={targetId} onChange={(e) => setTargetId(e.target.value)} className={inputCls}>
                   {groups.map((g) => (
@@ -127,7 +128,7 @@ export function LabPage() {
               {sections.map((sec) => (
                 <div key={sec}>
                   <div className="mb-2 text-[13px] font-semibold uppercase tracking-wider text-muted-foreground">{sec}</div>
-                  <div className="grid grid-cols-2 gap-x-6 gap-y-3">
+                  <div className="grid gap-x-6 gap-y-3 md:grid-cols-2">
                     {qs.questions
                       .filter((q) => q.section === sec)
                       .map((q) => (
@@ -140,7 +141,7 @@ export function LabPage() {
           </Card>
 
           <Card title="Semana, seed e opcionais">
-            <div className="grid grid-cols-[auto_180px_minmax(0,1fr)] items-start gap-6">
+            <div className="grid items-start gap-4 md:grid-cols-[auto_180px_minmax(0,1fr)] md:gap-6">
               <Field label="semana do ciclo">
                 <Chips value={semana} options={[1, 2, 3, 4, 5, 6].map((n) => ({ value: n, label: `S${n}` }))} onToggle={setSemana} />
               </Field>
@@ -238,7 +239,8 @@ export function LabPage() {
               <summary className="cursor-pointer text-muted-foreground">ver pedido técnico</summary>
               <pre className="mt-1 max-h-48 overflow-auto rounded-md bg-background p-2 font-mono leading-snug text-muted-foreground">{JSON.stringify(request, null, 1)}</pre>
             </details>
-            <Btn
+            <GuardBtn
+              cap={target?.kind === 'mastra' ? 'lab:mastra' : 'lab:script'}
               variant="primary"
               className="mt-3 w-full"
               disabled={!request || busy || total === 0 || (mode === 'compare' && sourceKey === 'main')}
@@ -261,7 +263,7 @@ export function LabPage() {
               }}
             >
               {busy ? 'gerando…' : total > 1 ? `gerar ${total} treinos` : 'gerar treino'}
-            </Btn>
+            </GuardBtn>
             {mode === 'compare' && sourceKey === 'main' && <p className="mt-1 text-[13px] text-warn">escolha a versão de um trabalho para comparar com o que está no ar</p>}
             {target?.kind === 'mastra' && mastra && !mastra.ok && (
               <div className="mt-2 rounded-md border border-bad/40 bg-bad/5 p-2 text-[13px] text-bad">
@@ -284,7 +286,8 @@ export function LabPage() {
         {!hist ? (
           <Loading />
         ) : (
-          <table className="w-full text-[15px]">
+          <div className="overflow-x-auto">
+          <table className="w-full min-w-[860px] text-[15px]">
             <thead className="text-left text-[13px] uppercase tracking-wider text-muted-foreground">
               <tr className="border-b border-border">
                 <th className="px-4 py-2 font-medium">run</th>
@@ -331,6 +334,7 @@ export function LabPage() {
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </Card>
     </>
@@ -362,7 +366,6 @@ const VERDICT: Record<Verdict, { tone: Tone; label: string }> = {
 
 /** Resultado do no ar × trabalho por cenário; atualiza enquanto houver run gerando. */
 function CompareCard({ id, product, onDone }: { id: string; product: ProductId; onDone: () => void }) {
-  const ask = useAsk()
   const [view, setView] = useState<CompareView | null>(null)
   useEffect(() => {
     let stop = false
@@ -398,7 +401,8 @@ function CompareCard({ id, product, onDone }: { id: string; product: ProductId; 
         </span>
       }
     >
-      <table className="w-full text-[15px]">
+      <div className="overflow-x-auto">
+      <table className="w-full min-w-[640px] text-[15px]">
         <thead className="text-left text-[13px] uppercase tracking-wider text-muted-foreground">
           <tr className="border-b border-border">
             <th className="px-4 py-2 font-medium">cenário</th>
@@ -429,15 +433,16 @@ function CompareCard({ id, product, onDone }: { id: string; product: ProductId; 
               </td>
               <td className="px-4 py-2.5 text-right">
                 {(r.verdict === 'piorou' || r.verdict === 'falhou') && (
-                  <Btn size="sm" variant="danger" onClick={() => ask({ product, workId: view.workId, about: r.scenario.label, draft: `O cenário “${r.scenario.label}” (S${r.semana}) ${r.verdict} no ${view.workId}: no ar ${r.main.runId}, trabalho ${r.work.runId}. Investigar e corrigir.` })}>
+                  <AskBtn size="sm" variant="danger" denied="hide" ctx={{ product, workId: view.workId, about: r.scenario.label, draft: `O cenário “${r.scenario.label}” (S${r.semana}) ${r.verdict} no ${view.workId}: no ar ${r.main.runId}, trabalho ${r.work.runId}. Investigar e corrigir.` }}>
                     pedir correção
-                  </Btn>
+                  </AskBtn>
                 )}
               </td>
             </tr>
           ))}
         </tbody>
       </table>
+      </div>
     </Card>
   )
 }

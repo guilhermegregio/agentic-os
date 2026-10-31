@@ -30,12 +30,12 @@ export default defineConfig({
   projects: [
     {
       name: 'desktop',
-      testMatch: ['flow.spec.ts', 'cards.spec.ts'],
+      testMatch: ['flow.spec.ts', 'cards.spec.ts', 'rules.spec.ts'],
       use: { ...devices['Desktop Chrome'], ...common, baseURL: `http://127.0.0.1:${WEB_PORT}`, viewport: { width: 1600, height: 1000 } },
     },
     {
       name: 'acesso',
-      testMatch: 'access.spec.ts',
+      testMatch: ['access.spec.ts', 'rules-access.spec.ts'],
       use: { ...devices['Desktop Chrome'], ...common, baseURL: ACCESS_ORIGIN, viewport: { width: 1600, height: 1000 }, extraHTTPHeaders: TAILNET_HEADERS },
     },
     {

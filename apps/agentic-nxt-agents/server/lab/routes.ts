@@ -22,6 +22,8 @@ import { listSources, resolveSource, type FeatureGet } from './sources.js'
 import { LabStore, Queue, summarize } from './store.js'
 import { listTargets } from './targets.js'
 import { LabError, type GenerateRequest, type RunRecord } from './types.js'
+import { need } from '../access/access.js'
+import type { Cap } from '../access/caps.js'
 
 /** Gerações simultâneas (cada script é um subprocesso; o Mastra local enfileira sozinho). */
 export const LAB_CONCURRENCY = 3
@@ -33,6 +35,12 @@ export const LAB_CONCURRENCY = 3
 function fail(c: Context, e: unknown) {
   if (e instanceof LabError) return c.json({ error: e.message }, e.status >= 500 ? 422 : e.status)
   return c.json({ error: e instanceof Error ? e.message : String(e) }, 422)
+}
+
+/** Gerar pelo Mastra pede `lab:mastra`; pelo script (ou pedido sem alvo legível), `lab:script`. */
+export const runCap = async (c: Context): Promise<Cap> => {
+  const req = (await c.req.json().catch(() => null)) as Partial<GenerateRequest> | null
+  return req?.target?.kind === 'mastra' ? 'lab:mastra' : 'lab:script'
 }
 
 export async function register(app: Hono, ctx: AppContext) {
@@ -57,7 +65,7 @@ export async function register(app: Hono, ctx: AppContext) {
   const product = (c: Context) => (c.req.query('product') as ProductId | undefined) || undefined
   const rootsOf = async (c: Context) => (await resolveSource(c.req.query('workId') ? { kind: 'worktree', workId: c.req.query('workId') } : { kind: 'main' }, ctx.roots, get)).roots
 
-  app.get('/api/lab/catalog', async (c) => {
+  app.get('/api/lab/catalog', need('ver'), async (c) => {
     try {
       const p = product(c)
       const [targets, sources] = await Promise.all([listTargets(ctx.roots), listSources(get)])
@@ -67,7 +75,7 @@ export async function register(app: Hono, ctx: AppContext) {
     }
   })
 
-  app.get('/api/lab/targets', async (c) => {
+  app.get('/api/lab/targets', need('ver'), async (c) => {
     try {
       const p = product(c)
       return c.json((await listTargets(await rootsOf(c))).filter((t) => !p || t.product === p))
@@ -76,7 +84,7 @@ export async function register(app: Hono, ctx: AppContext) {
     }
   })
 
-  app.get('/api/lab/mastra', async (c) => {
+  app.get('/api/lab/mastra', need('ver'), async (c) => {
     try {
       const roots = await rootsOf(c)
       const pf = await preflight(roots, ctx.roots, { dataDir: ctx.dataDir })
@@ -86,7 +94,7 @@ export async function register(app: Hono, ctx: AppContext) {
     }
   })
 
-  app.get('/api/lab/presets', async (c) => {
+  app.get('/api/lab/presets', need('ver'), async (c) => {
     try {
       return c.json(await listPresets(store, await rootsOf(c), product(c)))
     } catch (e) {
@@ -94,7 +102,7 @@ export async function register(app: Hono, ctx: AppContext) {
     }
   })
 
-  app.post('/api/lab/presets', async (c) => {
+  app.post('/api/lab/presets', need('lab:script'), async (c) => {
     try {
       return c.json(await savePreset(store, await c.req.json()), 201)
     } catch (e) {
@@ -102,7 +110,7 @@ export async function register(app: Hono, ctx: AppContext) {
     }
   })
 
-  app.delete('/api/lab/presets/:id', async (c) => {
+  app.delete('/api/lab/presets/:id', need('lab:script'), async (c) => {
     try {
       await deletePreset(store, c.req.param('id'))
       return c.json({ ok: true })
@@ -111,7 +119,7 @@ export async function register(app: Hono, ctx: AppContext) {
     }
   })
 
-  app.post('/api/lab/runs', async (c) => {
+  app.post('/api/lab/runs', need(runCap), async (c) => {
     let req: GenerateRequest
     try {
       req = await c.req.json()
@@ -135,7 +143,7 @@ export async function register(app: Hono, ctx: AppContext) {
     }
   })
 
-  app.get('/api/lab/compares', async (c) => {
+  app.get('/api/lab/compares', need('ver'), async (c) => {
     try {
       const p = product(c)
       const workId = c.req.query('workId')
@@ -146,13 +154,13 @@ export async function register(app: Hono, ctx: AppContext) {
     }
   })
 
-  app.get('/api/lab/compares/:id', async (c) => {
+  app.get('/api/lab/compares/:id', need('ver'), async (c) => {
     const cmp = await store.getCompare(c.req.param('id'))
     if (!cmp) return c.json({ error: 'comparação não encontrada' }, 404)
     return c.json(await lab.compareView(cmp))
   })
 
-  app.get('/api/runs', async (c) => {
+  app.get('/api/runs', need('ver'), async (c) => {
     const q = c.req.query()
     const keep = (r: RunRecord) =>
       (!q.product || (r.product ?? r.input?.product) === q.product) &&
@@ -163,7 +171,7 @@ export async function register(app: Hono, ctx: AppContext) {
     return c.json((await store.listRuns()).filter(keep).map(summarize))
   })
 
-  app.get('/api/runs/:id', async (c) => {
+  app.get('/api/runs/:id', need('ver'), async (c) => {
     const r = await store.getRun(c.req.param('id'))
     return r ? c.json(r) : c.json({ error: `run ${c.req.param('id')} não encontrado` }, 404)
   })

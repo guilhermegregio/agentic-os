@@ -4,14 +4,19 @@ import { procs } from '@agentic-os/devtools'
 import { activity, harness, planops, projectinfo } from '@agentic-os/kb-harness'
 import { createApp } from './app.js'
 import { configureLibs } from './boot.js'
-import { assertSafeHost, loadConfig, loadEnvFile, SERVER_DIR } from './config.js'
+import { activeTokens, createAccess } from '../access/access.js'
+import { assertSafeHost, loadConfig, loadEnvFile, resolveHost, SERVER_DIR } from './config.js'
 import type { AppContext } from './context.js'
 
 async function main() {
   const envFile = loadEnvFile()
-  const cfg = loadConfig()
+  const loaded = loadConfig()
+  let cfg = loaded
+  let access
   try {
-    assertSafeHost(cfg)
+    cfg = { ...loaded, host: resolveHost(loaded.host) }
+    access = createAccess({ dataDir: cfg.dataDir, envToken: cfg.token, loopbackRole: cfg.loopbackRole })
+    assertSafeHost({ host: cfg.host, token: cfg.token, tokens: activeTokens(access.store) })
   } catch (e) {
     console.error(`agentic-nxt-agents: ${e instanceof Error ? e.message : String(e)}`)
     process.exit(1)
@@ -34,13 +39,14 @@ async function main() {
     procs,
     kb: { vault: cfg.kbVault, harness, planops, activity, projectinfo },
     dataDir: cfg.dataDir,
+    access,
   }
-  const { app, features } = await createApp(ctx, { featuresDir: SERVER_DIR, token: cfg.token })
+  const { app, features } = await createApp(ctx, { featuresDir: SERVER_DIR })
 
   serve({ fetch: app.fetch, port: cfg.port, hostname: cfg.host }, (info) => {
     const url = `http://${info.address.includes(':') ? `[${info.address}]` : info.address}:${info.port}`
     console.log(
-      `agentic-nxt-agents em ${url}  (env: ${envFile ?? 'nenhum arquivo'}; token: ${cfg.token ? 'sim' : 'não'}; features: ${features.join(', ') || 'nenhuma'}; dados: ${cfg.dataDir})`,
+      `agentic-nxt-agents em ${url}  (env: ${envFile ?? 'nenhum arquivo'}; tokens: ${activeTokens(access.store)}${cfg.token ? ' + NXTAG_TOKEN' : ''}; loopback sem token: ${cfg.loopbackRole ?? 'nenhum'}; features: ${features.join(', ') || 'nenhuma'}; dados: ${cfg.dataDir})`,
     )
   })
   const bye = () => {

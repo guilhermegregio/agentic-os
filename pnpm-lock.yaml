@@ -231,6 +231,9 @@ importers:
 
   apps/agentic-nxt-agents:
     dependencies:
+      '@agentic-os/access':
+        specifier: workspace:*
+        version: link:../../packages/access
       '@agentic-os/agent-runtime':
         specifier: workspace:*
         version: link:../../packages/agent-runtime

@@ -4,7 +4,13 @@ import { useApi } from '~/lib/use-api'
 import { getValidation, revalidate } from './api'
 
 export function ValidationPanel({ runId }: { runId: string }) {
-  const { data: v, setData } = useApi(() => getValidation(runId), [runId])
+  const { data: v, setData, error } = useApi(() => getValidation(runId), [runId])
+  if (error && !v)
+    return (
+      <Card title="Validação">
+        <div className="text-xs text-muted-foreground">indisponível: {error}</div>
+      </Card>
+    )
   if (!v) return <Card title="Validação">…</Card>
   const failed = v.expectations.filter((e) => !e.passed).length
   return (

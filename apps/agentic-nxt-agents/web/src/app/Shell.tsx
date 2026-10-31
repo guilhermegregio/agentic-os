@@ -1,14 +1,17 @@
-import { useSyncExternalStore } from 'react'
-import { NavLink, Outlet } from 'react-router'
+import { useEffect, useState } from 'react'
+import { NavLink, Outlet, useMatches } from 'react-router'
 import { Badge } from '~/components/ui'
 import { cx } from '~/lib/format'
-import { isMock, onMockChange } from '~/lib/http'
+import { isMock, onApiError, type ApiErrorEvent } from '~/lib/http'
 import { REPOS } from '~/lib/types'
 
 export type NavItem = { to: string; label: string; icon: string; hint?: string; group?: string; end?: boolean }
 
 export function Shell({ nav }: { nav: NavItem[] }) {
-  const mock = useSyncExternalStore(onMockChange, isMock)
+  const mock = isMock()
+  // rota `handle: { bare: true }` (ex.: iframe dos cards de um worktree): só o conteúdo
+  const bare = useMatches().some((m) => (m.handle as { bare?: boolean } | undefined)?.bare)
+  if (bare) return <Outlet />
   return (
     <div className="flex min-h-screen">
       <aside className="sticky top-0 flex h-screen w-56 shrink-0 flex-col border-r border-border bg-[var(--brand-bg-alt)]">
@@ -57,13 +60,43 @@ export function Shell({ nav }: { nav: NavItem[] }) {
           </div>
           <div className="flex items-center justify-between">
             <span>api</span>
-            {mock ? <Badge tone="warn">mock</Badge> : <Badge tone="ok">:4748</Badge>}
+            {mock ? <Badge tone="warn">mock (explícito)</Badge> : <Badge tone="ok">real</Badge>}
           </div>
         </div>
       </aside>
       <main className="min-w-0 flex-1 px-8 py-6">
         <Outlet />
       </main>
+      <ApiErrorToasts />
+    </div>
+  )
+}
+
+/** Falha da API (5xx, rede, resposta não-JSON): aviso visível — nunca cai no mock. */
+function ApiErrorToasts() {
+  const [items, setItems] = useState<ApiErrorEvent[]>([])
+  useEffect(
+    () =>
+      onApiError((e) =>
+        setItems((xs) => (xs.some((x) => x.message === e.message) ? xs : [...xs.slice(-3), e])),
+      ),
+    [],
+  )
+  if (!items.length) return null
+  return (
+    <div role="alert" className="fixed right-4 bottom-4 z-50 flex w-[380px] flex-col gap-2">
+      {items.map((e) => (
+        <div key={e.id} className="flex items-start gap-3 rounded-md border border-bad/40 bg-[var(--brand-bg-alt)] px-3 py-2.5 text-xs shadow-xl shadow-black/40">
+          <span className="mt-px font-bold text-bad">✕</span>
+          <div className="min-w-0 flex-1">
+            <div className="font-semibold text-bad">{e.status ? `Falha na API (${e.status})` : 'API fora do ar'}</div>
+            <div className="break-words text-foreground/90">{e.message}</div>
+          </div>
+          <button type="button" onClick={() => setItems((xs) => xs.filter((x) => x.id !== e.id))} className="text-muted-foreground hover:text-foreground" aria-label="fechar">
+            ×
+          </button>
+        </div>
+      ))}
     </div>
   )
 }

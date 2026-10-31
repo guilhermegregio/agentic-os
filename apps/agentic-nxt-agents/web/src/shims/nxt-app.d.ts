@@ -63,3 +63,8 @@ declare module '@nxt/workouts-core/ui/WorkoutView' {
   }
   export const WorkoutView: ComponentType<WorkoutViewProps>
 }
+
+declare module '@nxt-app/apps/white-label/src/shared/domain/exercise-display' {
+  /** O white-label troca `name` por `name_br` antes de entregar ao WorkoutView. */
+  export function withDisplayNames<T extends { name?: string | null; name_br?: string | null }>(exercises: readonly T[] | null | undefined): T[]
+}

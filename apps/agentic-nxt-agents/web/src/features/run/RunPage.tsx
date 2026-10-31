@@ -1,48 +1,90 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { Badge, Btn, Loading, Mono, Tabs } from '~/components/ui'
+import { Badge, Btn, Card, Empty, Loading, Mono, Tabs } from '~/components/ui'
 import { FeedbackPanel } from '~/features/feedback/FeedbackPanel'
 import { ago, cx, ms, usd } from '~/lib/format'
-import { PRODUCTS, type Run } from '~/lib/types'
+import { PRODUCTS, type Run, type RunSummary } from '~/lib/types'
 import { useApi } from '~/lib/use-api'
 import { getRun, listRuns } from './api'
-import { AppCards } from './AppCards'
 import { ComparePane } from './ComparePane'
-import { sliceDay, weekHeader } from './markdown'
+import { InstructionsPanel } from './InstructionsPanel'
+import { sliceDay, sliceSection, weekHeader } from './markdown'
 import { MarkdownPane } from './MarkdownPane'
+import { checkPlan, instructionsReport, type Section, workoutOf } from './parsed'
+import { RunCards } from './RunCards'
 import { ValidationPanel } from './ValidationPanel'
 
-type Section = 'warmup' | 'workouts' | 'mobility'
-type Side = 'markdown' | 'week' | 'compare'
+type Side = 'markdown' | 'week'
 
 const sectionLabel: Record<Section, string> = { warmup: 'Warmup', workouts: 'Exercícios', mobility: 'Mobility' }
-const dayLetter = (name: string) => name.match(/^DIA\s+(\w)/)?.[1] ?? '?'
+const dayLetter = (name: string, n: number) => name.match(/^DIA\s+(\w)/)?.[1] ?? String(n)
+
+/** `/runs/latest`: abre o run ok mais recente. */
+function LatestRun() {
+  const navigate = useNavigate()
+  const { data, error } = useApi(listRuns)
+  useEffect(() => {
+    const last = data?.filter((r) => r.status === 'ok').sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
+    if (last) navigate(`/runs/${last.id}`, { replace: true })
+  }, [data, navigate])
+  if (error) return <RunError id="latest" error={error} />
+  if (data && !data.some((r) => r.status === 'ok'))
+    return (
+      <Empty>
+        Nenhum run ainda. <Link to="/lab" className="text-primary">Gerar em Testar →</Link>
+      </Empty>
+    )
+  return <Loading />
+}
+
+function RunError({ id, error }: { id: string; error: string }) {
+  return (
+    <Card title={`Não deu para abrir o run ${id}`}>
+      <div role="alert" className="text-sm text-bad">
+        {error}
+      </div>
+      <Link to="/lab" className="mt-3 inline-block text-xs text-primary">
+        ← voltar para Testar
+      </Link>
+    </Card>
+  )
+}
 
 export function RunPage() {
   const { id = '' } = useParams()
+  if (id === 'latest') return <LatestRun />
+  return <RunView key={id} id={id} />
+}
+
+function RunView({ id }: { id: string }) {
   const navigate = useNavigate()
-  const { data: run, loading } = useApi(() => getRun(id), [id])
+  const { data: run, loading, error } = useApi(() => getRun(id), [id])
   const { data: all } = useApi(listRuns)
-  const [day, setDay] = useState(1)
+  const [day, setDay] = useState<number | null>(null)
   const [section, setSection] = useState<Section>('workouts')
   const [side, setSide] = useState<Side>('markdown')
-  const [other, setOther] = useState<Run | null>(null)
-  const [otherId, setOtherId] = useState<string>('')
+  const [showMd, setShowMd] = useState(true)
+  const [otherId, setOtherId] = useState('')
+  const [onlySameSeed, setOnlySameSeed] = useState(true)
+  const { data: other, error: otherError } = useApi(() => (otherId ? getRun(otherId) : Promise.resolve(null)), [otherId])
 
-  useEffect(() => {
-    if (run) setDay(run.json.workouts[0]?.sessionDay ?? 1)
-  }, [run])
-  useEffect(() => {
-    if (otherId) void getRun(otherId).then(setOther)
-  }, [otherId])
+  const plan = useMemo(() => (run ? checkPlan(run.json) : null), [run])
 
-  if (loading || !run) return <Loading />
-  const sections = (['warmup', 'workouts', 'mobility'] as Section[]).filter((s) => run.json[s]?.length)
-  const sec = sections.includes(section) ? section : 'workouts'
-  const workout = run.json[sec]?.find((w) => w.sessionDay === day) ?? run.json.workouts[0]
-  const main = run.json.workouts.find((w) => w.sessionDay === day) ?? run.json.workouts[0]
-  const m = run.json.metadata
+  if (error) return <RunError id={id} error={error} />
+  if (loading || !run || !plan) return <Loading />
+
+  const current = day ?? plan.days[0]?.sessionDay ?? 1
+  const sec = plan.sections.includes(section) ? section : 'workouts'
+  const dayMd = sliceDay(run.markdown, current)
+  const main = workoutOf(run, 'workouts', current)
+  const report = instructionsReport(sliceSection(dayMd, 'workouts') || dayMd, main)
+  const m = (run.json as Partial<Run['json']> | null)?.metadata
+  const product = PRODUCTS[run.input.product]
   const candidates = (all ?? []).filter((r) => r.id !== run.id && r.status === 'ok')
+  const sameSeed = candidates.filter((r) => r.seed === run.seed)
+  const otherSeeds = onlySameSeed ? [] : candidates.filter((r) => r.seed !== run.seed)
+  const comparing = !!otherId
+  const record = run as Run & { status?: string; error?: string; dirty?: string[]; warnings?: string[] }
 
   return (
     <>
@@ -53,14 +95,16 @@ export function RunPage() {
           </Link>
           <h1 className="mt-1 font-display text-2xl font-bold">
             <span className="mr-2 font-mono text-base text-muted-foreground">{run.id}</span>
-            Semana {m.semana} · {m.fase}
+            {m ? `Semana ${m.semana} · ${m.fase}` : 'Run'}
           </h1>
           <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            <Link to={`/products/${run.input.product}`}>
-              <Badge tone="info">
-                {PRODUCTS[run.input.product].icon} {PRODUCTS[run.input.product].name}
-              </Badge>
-            </Link>
+            {product && (
+              <Link to={`/products/${run.input.product}`}>
+                <Badge tone="info">
+                  {product.icon} {product.name}
+                </Badge>
+              </Link>
+            )}
             <Badge tone={run.target.kind === 'mastra' ? 'accent' : 'info'}>{run.target.kind}</Badge>
             <Mono>{run.target.id}</Mono>
             <span>·</span>
@@ -71,102 +115,161 @@ export function RunPage() {
             ) : (
               <Badge tone="ok">no ar (main)</Badge>
             )}
-            <span>· {m.variacao} · {m.freq}x/sem · {m.tempo} min</span>
-            <span>· seed <span className="font-mono text-foreground">{run.seed}</span></span>
-            <span>· {ms(run.durationMs)} · {usd(run.costUsd)}</span>
+            {m && (
+              <span>
+                · {m.variacao ? `${m.variacao} · ` : ''}
+                {m.freq}x/sem · {m.tempo} min
+              </span>
+            )}
+            <span>
+              · seed <span className="font-mono text-foreground">{run.seed}</span>
+            </span>
+            <span>
+              · {ms(run.durationMs)} · {usd(run.costUsd)}
+            </span>
             <span>
               ·{' '}
               {Object.entries(run.shas).map(([k, v]) => (
-                <span key={k} className="mr-1.5 font-mono">
+                <span key={k} className="mr-1.5 font-mono" title={record.dirty?.includes(k) ? 'tinha mudança não commitada' : undefined}>
                   {k}@{v}
+                  {record.dirty?.includes(k) ? '*' : ''}
                 </span>
               ))}
             </span>
             <span>· {ago(run.createdAt)}</span>
           </div>
+          {record.status === 'failed' && <div className="mt-2 text-xs text-bad">run falhou: {record.error}</div>}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-1 text-[11px] text-muted-foreground">
+            <input type="checkbox" checked={onlySameSeed} onChange={(e) => setOnlySameSeed(e.target.checked)} /> só mesma seed
+          </label>
           <select
             value={otherId}
-            onChange={(e) => {
-              setOtherId(e.target.value)
-              if (e.target.value) setSide('compare')
-            }}
-            className="h-9 rounded-md border border-input bg-secondary px-2 text-sm"
+            onChange={(e) => setOtherId(e.target.value)}
+            className="h-9 max-w-[22rem] rounded-md border border-input bg-secondary px-2 text-sm"
+            aria-label="comparar com"
           >
             <option value="">comparar com…</option>
-            {candidates.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.id} · {r.target.id} · seed {r.seed}
-                {r.seed === run.seed ? ' (mesma seed)' : ''}
-              </option>
-            ))}
+            <CandidateGroup label={`mesma seed (${run.seed})`} runs={sameSeed} />
+            <CandidateGroup label="outras seeds" runs={otherSeeds} />
           </select>
+          {comparing && (
+            <Btn variant="ghost" onClick={() => setOtherId('')}>
+              ✕ fechar comparação
+            </Btn>
+          )}
           <Btn onClick={() => navigate('/lab')}>↻ rerun (mesma seed)</Btn>
         </div>
       </div>
 
       <div className="mb-3 flex flex-wrap items-center gap-3">
-        <div className="flex gap-1">
-          {run.json.workouts.map((w) => (
+        <div className="flex flex-wrap gap-1" role="tablist" aria-label="dias">
+          {plan.days.map((w) => (
             <button
               key={w.sessionDay}
               type="button"
+              role="tab"
+              aria-selected={w.sessionDay === current}
               onClick={() => setDay(w.sessionDay)}
               className={cx(
                 'rounded-md border px-3 py-1.5 text-left text-xs transition-colors',
-                w.sessionDay === day ? 'border-primary bg-primary/15 text-primary' : 'border-border text-muted-foreground hover:text-foreground',
+                w.sessionDay === current ? 'border-primary bg-primary/15 text-primary' : 'border-border text-muted-foreground hover:text-foreground',
+                plan.byDay.has(w.sessionDay) && 'border-bad/50',
               )}
             >
-              <span className="font-display text-sm font-bold">DIA {dayLetter(w.name)}</span>
+              <span className="font-display text-sm font-bold">DIA {dayLetter(w.name, w.sessionDay)}</span>
               <span className="ml-2">{w.name.split(' - ').slice(1, 3).join(' · ')}</span>
+              {plan.byDay.has(w.sessionDay) && <span className="ml-1 text-bad">⚠</span>}
             </button>
           ))}
         </div>
-        {sections.length > 1 && (
-          <Tabs<Section> value={sec} onChange={setSection} items={sections.map((s) => ({ value: s, label: sectionLabel[s] }))} />
-        )}
+        {plan.sections.length > 1 && <Tabs<Section> value={sec} onChange={setSection} items={plan.sections.map((s) => ({ value: s, label: sectionLabel[s] }))} />}
+        {plan.problems.length > 0 && <Badge tone="bad">{plan.problems.length} problema(s) de formato</Badge>}
       </div>
 
-      <div className="grid grid-cols-[390px_minmax(0,1fr)_360px] items-start gap-5">
-        <div>
-          <AppCards workout={workout} runId={run.id} />
-          <div className="mt-2 text-center text-[10px] text-muted-foreground">
-            <span className="font-mono">@nxt/workouts-core</span> WorkoutView · {import.meta.env.VITE_NXT_APP_ROOT}
-            {sec !== 'workouts' && <div className="text-warn">o app hoje só lê `workouts` do parsed_data; {sectionLabel[sec]} é prévia</div>}
+      {comparing ? (
+        <div className="grid grid-cols-[390px_390px_minmax(0,1fr)] items-start gap-5">
+          <div>
+            <div className="mb-1 truncate text-center font-mono text-[11px] text-bad">− {run.id}</div>
+            <RunCards run={run} plan={plan} section={sec} day={current} />
+          </div>
+          <div>
+            <div className="mb-1 truncate text-center font-mono text-[11px] text-ok">+ {otherId}</div>
+            {otherError ? (
+              <RunError id={otherId} error={otherError} />
+            ) : other ? (
+              <OtherCards run={other} section={sec} day={current} />
+            ) : (
+              <Loading />
+            )}
+          </div>
+          <section className="flex h-[780px] flex-col overflow-hidden rounded-lg border border-border bg-card">
+            {other ? <ComparePane a={run} b={other} sessionDay={current} /> : <Loading />}
+          </section>
+        </div>
+      ) : (
+        <div className={cx('grid items-start gap-5', showMd ? 'grid-cols-[390px_minmax(0,1fr)_360px]' : 'grid-cols-[390px_minmax(0,1fr)]')}>
+          <RunCards run={run} plan={plan} section={sec} day={current} />
+
+          {showMd && (
+            <section className="flex h-[780px] flex-col overflow-hidden rounded-lg border border-border bg-card">
+              <header className="flex items-center justify-between border-b border-border px-3 py-2">
+                <Tabs<Side>
+                  value={side}
+                  onChange={setSide}
+                  items={[
+                    { value: 'markdown', label: 'markdown do dia' },
+                    { value: 'week', label: 'semana inteira' },
+                  ]}
+                />
+                <span className="flex items-center gap-2 font-mono text-[10px] text-muted-foreground">
+                  {run.markdown.split('\n').length} linhas
+                  <Btn size="sm" variant="ghost" onClick={() => setShowMd(false)} title="ocultar markdown">
+                    ⇥
+                  </Btn>
+                </span>
+              </header>
+              <div className="min-h-0 flex-1">
+                {side === 'markdown' ? <MarkdownPane text={`${weekHeader(run.markdown)}\n\n${dayMd}`} /> : <MarkdownPane text={run.markdown} />}
+              </div>
+            </section>
+          )}
+
+          <div className="space-y-4">
+            {!showMd && (
+              <Btn size="sm" onClick={() => setShowMd(true)}>
+                ⇤ mostrar markdown ao lado
+              </Btn>
+            )}
+            <InstructionsPanel report={report} />
+            <ValidationPanel runId={run.id} />
+            {main && <FeedbackPanel runId={run.id} workId={run.source.workId} sessionDay={current} dayLabel={main.name} exercises={main.exercises} />}
           </div>
         </div>
-
-        <section className="flex h-[780px] flex-col overflow-hidden rounded-lg border border-border bg-card">
-          <header className="flex items-center justify-between border-b border-border px-3 py-2">
-            <Tabs<Side>
-              value={side}
-              onChange={setSide}
-              items={[
-                { value: 'markdown', label: 'markdown do dia' },
-                { value: 'week', label: 'semana inteira' },
-                { value: 'compare', label: 'comparar' },
-              ]}
-            />
-            <span className="font-mono text-[10px] text-muted-foreground">{run.markdown.split('\n').length} linhas</span>
-          </header>
-          <div className="min-h-0 flex-1">
-            {side === 'markdown' && <MarkdownPane text={`${weekHeader(run.markdown)}\n\n${sliceDay(run.markdown, day)}`} />}
-            {side === 'week' && <MarkdownPane text={run.markdown} />}
-            {side === 'compare' &&
-              (other ? (
-                <ComparePane a={run} b={other} sessionDay={day} section={sec} />
-              ) : (
-                <div className="p-6 text-sm text-muted-foreground">Escolha um run em “comparar com…” (de preferência com a mesma seed).</div>
-              ))}
-          </div>
-        </section>
-
-        <div className="space-y-4">
-          <ValidationPanel runId={run.id} />
-          <FeedbackPanel runId={run.id} workId={run.source.workId} sessionDay={day} dayLabel={main.name} exercises={main.exercises} />
-        </div>
-      </div>
+      )}
     </>
   )
+}
+
+function CandidateGroup({ label, runs }: { label: string; runs: RunSummary[] }) {
+  if (!runs.length) return null
+  return (
+    <optgroup label={label}>
+      {runs.map((r) => (
+        <option key={r.id} value={r.id}>
+          {r.id} · {r.target.id} · seed {r.seed}
+          {r.source.kind === 'worktree' ? ` · ${r.source.workId}` : ''}
+        </option>
+      ))}
+    </optgroup>
+  )
+}
+
+/** Cards do outro run, com a raiz e a checagem de formato dele. */
+function OtherCards({ run, section, day }: { run: Run; section: Section; day: number }) {
+  const plan = useMemo(() => checkPlan(run.json), [run])
+  const has = plan.days.some((d) => d.sessionDay === day)
+  if (plan.days.length && !has) return <Empty>{run.id} não tem o dia {day}.</Empty>
+  return <RunCards run={run} plan={plan} section={plan.sections.includes(section) ? section : 'workouts'} day={day} />
 }

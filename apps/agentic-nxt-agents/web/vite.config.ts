@@ -1,6 +1,7 @@
 // Web do agentic-nxt-agents. Os cards do treino vêm direto do nxt-app-workout
 // (`@nxt/workouts-core` + `@nxt/shared-components-app`) por alias para o código-fonte:
 // raiz em NXT_APP_ROOT (main ou worktree do app), padrão ~/code/nxt-app-workout.
+import { existsSync, realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -10,7 +11,12 @@ import { defineConfig, type Plugin } from 'vite'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 const nxtAppRoot = resolve(process.env.NXT_APP_ROOT ?? `${homedir()}/code/nxt-app-workout`)
+// worktree com `node_modules` linkado para outro checkout: libera também o destino real.
+const nxtAppModules = existsSync(resolve(nxtAppRoot, 'node_modules')) ? realpathSync(resolve(nxtAppRoot, 'node_modules')) : nxtAppRoot
 const shim = (name: string) => resolve(here, 'src/shims', name)
+// Portas: web e API (o preview por worktree sobe este mesmo Vite com outra porta e raiz).
+const webPort = Number(process.env.NXTAG_WEB_PORT ?? 5178)
+const apiPort = Number(process.env.NXTAG_API_PORT ?? process.env.NXTAG_PORT ?? 4748)
 
 // O CSS do app NXT (preset, contract, temas, @source dos cards) é referenciado como
 // `@nxt-app/...`; o Tailwind não passa `@import`/`@source` pelos aliases, então
@@ -49,9 +55,9 @@ export default defineConfig({
     'import.meta.env.VITE_NXT_APP_ROOT': JSON.stringify(nxtAppRoot),
   },
   server: {
-    port: 5178,
+    port: webPort,
     host: '127.0.0.1',
-    fs: { allow: [resolve(here, '../../..'), nxtAppRoot] },
-    proxy: { '/api': 'http://127.0.0.1:4748' },
+    fs: { allow: [resolve(here, '../../..'), nxtAppRoot, nxtAppModules] },
+    proxy: { '/api': `http://127.0.0.1:${apiPort}` },
   },
 })

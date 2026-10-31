@@ -58,6 +58,13 @@ test('leitura: Regras com selos e o Ciclo com validações; nenhuma ação de es
   await expect(page.getByText('Seu acesso não permite editar as regras.').first()).toBeVisible()
   const n = await writesDisabled(page, /mudar regras|consolidar regras|abrir trabalho para alinhar/)
   expect(n).toBeGreaterThanOrEqual(2)
+  // 💬 por exercício (pedir ajuste neste exercício): some sem trabalhos:criar
+  await expect(page.locator('#exercicios button[title="pedir ajuste neste exercício"]')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /pedir ajuste/ })).toHaveCount(0)
+  // Mudar regras aberto pela URL: sem "pedir ajuste" no cabeçalho
+  await page.goto('/products/weight-training/rules/edit?gen=nxt-lift-iniciante')
+  await expect(page.getByRole('heading', { name: /Mudar regras/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /pedir ajuste/ })).toHaveCount(0)
 
   // Início: novo produto desabilitado com o motivo
   await page.goto('/')
@@ -69,17 +76,8 @@ test('leitura: Regras com selos e o Ciclo com validações; nenhuma ação de es
   await expect(page.getByRole('heading', { name: 'Validações do ciclo' })).toBeVisible()
   await expect(page.getByText(/seed 4242 \(a mesma em todas\)/)).toBeVisible()
   await writesDisabled(page, /abrir trabalho|gerar|validar|promover/)
-  // "pedir ajuste" do Ciclo abre o painel, mas o envio fica travado com o motivo (sem trabalho)
-  const ask = page.getByRole('button', { name: /pedir ajuste/ }).filter({ visible: true })
-  if (await ask.count()) {
-    await ask.first().click()
-    const dialog = page.locator('aside').filter({ has: page.getByPlaceholder(/Ex\.: na musculação/) })
-    await dialog.getByPlaceholder(/Ex\.: na musculação/).fill('leitura tentando pedir')
-    await expect(dialog.getByRole('button', { name: 'abrir trabalho →' })).toBeDisabled()
-    await expect(dialog.getByText('Seu acesso não permite abrir pedidos de ajuste.')).toBeVisible()
-    await expect(dialog.getByRole('button', { name: /anexar arquivos/ })).toBeDisabled()
-    test.info().annotations.push({ type: 'achado', description: 'Ciclo: "💬 pedir ajuste" aparece habilitado para leitura (abre o painel; o envio fica travado). Nas outras telas o AskBtn some.' })
-  }
+  // "pedir ajuste" some sem trabalhos:criar, como no resto do app (AskBtn)
+  await expect(page.getByRole('button', { name: /pedir ajuste/ })).toHaveCount(0)
 
   // direto no servidor: recusado (403) e nenhum trabalho criado
   const before = ((await api('GET', '/api/works', tokens.leitura)).body as unknown[]).length

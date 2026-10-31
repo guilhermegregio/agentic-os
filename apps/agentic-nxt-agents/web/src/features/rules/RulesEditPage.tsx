@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { GuardBtn } from '~/components/access'
-import { useAsk } from '~/components/Assistant'
+import { AskBtn } from '~/components/Assistant'
 import { AttachmentPicker, useAttachments } from '~/components/AssistantAttachments'
 import { Badge, Btn, Card, Empty, Field, inputCls, Loading, Mono } from '~/components/ui'
 import { cx } from '~/lib/format'
@@ -40,7 +40,6 @@ export function RulesEditPage() {
   const { data } = useApi(() => getRules(product, gen), [product, gen])
   const { data: catalog } = useApi(getExerciseCatalog)
   const [changes, setChanges] = useState<RuleChange[]>(params.get('exemplo') === '1' ? EXAMPLE : [])
-  const ask = useAsk()
 
   if (!data || !catalog) return <Loading />
   const r = data.generator
@@ -57,9 +56,9 @@ export function RulesEditPage() {
           <h1 className="mt-1 font-display text-[24px] font-bold md:text-[28px]">Mudar regras · {r.label}</h1>
           <p className="text-[15px] text-muted-foreground">Monte a mudança aqui. Nada vai para o ar: no fim, abre um trabalho que altera todas as cópias e testa antes da sua validação.</p>
         </div>
-        <Btn variant="primary" onClick={() => ask({ product, about: `regras ${r.id}`, draft: `No ${r.label}, quero mudar…` })}>
+        <AskBtn variant="primary" ctx={{ product, about: `regras ${r.id}`, draft: `No ${r.label}, quero mudar…` }}>
           💬 pedir ajuste
-        </Btn>
+        </AskBtn>
       </div>
 
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_420px]">

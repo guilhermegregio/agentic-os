@@ -77,7 +77,7 @@ function Generators({ p }: { p: Product }) {
       <table className="w-full min-w-[640px] text-[15px]">
         <thead className="text-left text-[13px] uppercase tracking-wider text-muted-foreground">
           <tr className="border-b border-border">
-            <th className="px-4 py-2 font-medium">o quê</th>
+            <th className="sticky left-0 z-10 bg-card px-4 py-2 font-medium">o quê</th>
             <th className="px-2 py-2 font-medium">tipo</th>
             <th className="px-2 py-2 font-medium">no ar (main)</th>
             <th className="px-2 py-2 font-medium">em andamento</th>
@@ -87,7 +87,7 @@ function Generators({ p }: { p: Product }) {
         <tbody>
           {p.generators.map((g) => (
             <tr key={g.id} className="border-b border-border/60 last:border-0">
-              <td className="px-4 py-2.5">
+              <td className="sticky left-0 z-10 max-w-[45vw] bg-card px-4 py-2.5 md:max-w-none">
                 <div>{g.label}</div>
                 <div className="font-mono text-xs text-muted-foreground">
                   {REPOS[g.repo].label} · {g.id}

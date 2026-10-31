@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
+import { DenyNote, GuardBtn, useCan } from '~/components/access'
 import { Badge, Btn, Card, Loading, PageHeader } from '~/components/ui'
 import { listWorks } from '~/features/works/api'
 import { ago, cx, ms, pct } from '~/lib/format'
@@ -78,6 +79,7 @@ export function QualityPage() {
   const act = (action: QualityAction, skill: string, confirmWith?: string) =>
     void fire(key(action, skill), runQualityAction(action, skill, { workId: workId || undefined, ...(confirmWith ? { confirm: confirmWith } : {}) }))
   const open = (works ?? []).filter((w) => w.status !== 'published')
+  const evalable = data.suites.filter((s) => s.last)
 
   return (
     <>
@@ -86,7 +88,7 @@ export function QualityPage() {
         subtitle="Suites de eval por skill (grade_runs.py) e pnpm verify por script — base × último."
         actions={
           <>
-            <select value={workId} onChange={(e) => setWorkId(e.target.value)} className="h-9 max-w-[22rem] rounded-md border border-input bg-secondary px-2 text-[15px]" aria-label="versão">
+            <select value={workId} onChange={(e) => setWorkId(e.target.value)} className="h-9 min-w-0 max-w-full rounded-md md:max-w-[22rem] border border-input bg-secondary px-2 text-[15px]" aria-label="versão">
               <option value="">No ar (main) — só leitura</option>
               {open.map((w) => (
                 <option key={w.id} value={w.id}>
@@ -94,16 +96,18 @@ export function QualityPage() {
                 </option>
               ))}
             </select>
-            <Btn onClick={() => data.suites.filter((s) => s.last).forEach((s) => act('eval', s.skill))}>rodar todos os evals</Btn>
+            <GuardBtn cap="lab:script" note="right" disabled={!evalable.length} onClick={() => evalable.forEach((s) => act('eval', s.skill))}>
+              rodar todos os evals
+            </GuardBtn>
           </>
         }
       />
       <div className="mb-3 flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
         <span>skills de</span>
-        <span className="font-mono text-foreground">{data.source.agentsRoot}</span>
+        <span className="break-all font-mono text-foreground">{data.source.agentsRoot}</span>
         <Badge tone={data.source.agentsWorktree ? 'warn' : 'ok'}>{data.source.agentsWorktree ? `worktree ${data.source.workId}` : 'main'}</Badge>
         <span>· scripts de</span>
-        <span className="font-mono text-foreground">{data.source.mastraRoot}</span>
+        <span className="break-all font-mono text-foreground">{data.source.mastraRoot}</span>
         <Badge tone={data.source.mastraWorktree ? 'warn' : 'ok'}>{data.source.mastraWorktree ? `worktree ${data.source.workId}` : 'main'}</Badge>
         {!inWork && <span>· na main o eval corrige uma cópia fora do repo; snapshot e promover só dentro de um trabalho.</span>}
         {inWork && !data.source.agentsWorktree && <span className="text-warn">· este trabalho não tem worktree do nxt-training-agents: eval/snapshot/promover recusam.</span>}
@@ -115,7 +119,7 @@ export function QualityPage() {
       )}
 
       <Card title="Skills · base × último" pad={false}>
-        <table className="w-full text-[15px]">
+        <table className="hidden w-full text-[15px] md:table">
           <thead className="text-left text-[13px] uppercase tracking-wider text-muted-foreground">
             <tr className="border-b border-border">
               <th className="px-4 py-2 font-medium">skill</th>
@@ -132,41 +136,10 @@ export function QualityPage() {
             {data.suites.map((s) => {
               const delta = s.delta
               const ev = jobs[key('eval', s.skill)]
-              const jobLines = (['eval', 'snapshot', 'review', 'promote'] as const).map((a) => jobs[key(a, s.skill)]).filter((j): j is QualityJob => !!j)
               return (
                 <tr key={s.skill} className="border-b border-border/60 align-top last:border-0 hover:bg-muted/30">
                   <td className="max-w-[320px] px-4 py-2.5">
-                    <div className="font-mono text-[13px]">{s.skill}</div>
-                    <div className="text-[13px] text-muted-foreground">
-                      {s.last ? (
-                        <>
-                          último {s.last.at ? ago(s.last.at) : '—'}
-                          {s.last.sha && ` @${s.last.sha}`}{' '}
-                          {s.last.source === 'worktree' && (
-                            <Link to={`/works/${s.last.workId}`}>
-                              <Badge tone="warn">{s.last.workId}</Badge>
-                            </Link>
-                          )}
-                        </>
-                      ) : (
-                        'sem último'
-                      )}
-                      {s.iteration && (
-                        <span className="ml-1" title="iteração local (não versionada)">
-                          · {s.iteration.name}
-                          {s.iteration.passRate != null && ` ${pct(s.iteration.passRate)}`}
-                        </span>
-                      )}
-                    </div>
-                    {s.problems.length > 0 && <div className="text-[13px] text-warn">{s.problems.join(' · ')}</div>}
-                    {jobLines.map((j) => (
-                      <JobLine key={j.id} job={j} />
-                    ))}
-                    {jobs[key('review', s.skill)]?.status === 'ok' && (
-                      <a href={reviewUrl(s.skill, workId || undefined)} target="_blank" rel="noreferrer" className="text-[13px] text-primary">
-                        abrir review (base × último) ↗
-                      </a>
-                    )}
+                    <SuiteInfo s={s} jobs={jobs} workId={workId} />
                   </td>
                   <td className="px-2 py-2.5 text-right font-mono text-[13px] text-muted-foreground">{s.evals}</td>
                   <td className="px-2 py-2.5 text-right font-mono text-[13px] text-muted-foreground" title={s.base ? `@${s.base.sha ?? '?'} · ${s.base.at ? ago(s.base.at) : ''}` : undefined}>
@@ -181,43 +154,24 @@ export function QualityPage() {
                     <Failing cases={s.failing} total={s.evals} />
                   </td>
                   <td className="px-4 py-2.5">
-                    <div className="ml-auto grid w-max grid-cols-2 gap-1.5 whitespace-nowrap">
-                      <Btn size="sm" disabled={ev?.status === 'running'} onClick={() => act('eval', s.skill)}>
-                        {ev?.status === 'running' ? '⏳ eval' : 'rodar eval'}
-                      </Btn>
-                      <Btn
-                        size="sm"
-                        variant="ghost"
-                        disabled={!data.source.agentsWorktree || jobs[key('snapshot', s.skill)]?.status === 'running'}
-                        title={data.source.agentsWorktree ? 'iteração mais nova → last (no worktree)' : 'snapshot escreve arquivo versionado: escolha um trabalho'}
-                        onClick={() => act('snapshot', s.skill)}
-                      >
-                        snapshot
-                      </Btn>
-                      <Btn size="sm" variant="ghost" disabled={jobs[key('review', s.skill)]?.status === 'running'} onClick={() => act('review', s.skill)}>
-                        {jobs[key('review', s.skill)]?.status === 'running' ? '⏳ review' : 'gerar review'}
-                      </Btn>
-                      <Btn
-                        size="sm"
-                        variant={delta != null && delta > 0 ? 'primary' : 'outline'}
-                        disabled={!data.source.agentsWorktree || !s.last}
-                        title={data.source.agentsWorktree ? 'o último vira a nova base (pede confirmação)' : 'promover escreve arquivo versionado: escolha um trabalho'}
-                        onClick={() => setConfirm(s)}
-                      >
-                        promover
-                      </Btn>
-                    </div>
+                    <SuiteActions s={s} jobs={jobs} agentsWorktree={data.source.agentsWorktree} act={act} onPromote={() => setConfirm(s)} className="ml-auto" />
                   </td>
                 </tr>
               )
             })}
           </tbody>
         </table>
+        {/* celular: cartões (depois da tabela no DOM: no desktop o primeiro match é a tabela) */}
+        <div className="divide-y divide-border/60 md:hidden">
+          {data.suites.map((s) => (
+            <SuiteCard key={s.skill} s={s} jobs={jobs} workId={workId} agentsWorktree={data.source.agentsWorktree} act={act} onPromote={() => setConfirm(s)} />
+          ))}
+        </div>
         {!data.suites.length && <div className="p-4 text-[15px] text-muted-foreground">Nenhuma skill com evaluations/ em {data.source.agentsRoot}.</div>}
       </Card>
 
       <Card title={`pnpm verify por script (${data.source.mastraWorktree ? `worktree ${data.source.workId}` : 'nxtapp-vps main'}/packages)`} pad={false} className="mt-5">
-        <div className="grid grid-cols-2 gap-px bg-border">
+        <div className="grid grid-cols-1 gap-px bg-border md:grid-cols-2">
           {data.verify.map((v) => (
             <VerifyRow key={v.script} v={v} job={jobs[key('verify', v.script)]} onRun={() => void fire(key('verify', v.script), runVerify(v.script, workId || undefined))} />
           ))}
@@ -237,6 +191,129 @@ export function QualityPage() {
       )}
     </>
   )
+}
+
+type ActFn = (action: QualityAction, skill: string, confirmWith?: string) => void
+type SuiteProps = { s: SkillSuite; jobs: Record<string, QualityJob>; workId: string; agentsWorktree: boolean; act: ActFn; onPromote: () => void }
+
+/** Celular: uma skill por cartão (a tabela de 8 colunas não cabe em 390 px). */
+function SuiteCard({ s, jobs, workId, agentsWorktree, act, onPromote }: SuiteProps) {
+  const ev = jobs[key('eval', s.skill)]
+  const delta = s.delta
+  return (
+    <div className="space-y-2 px-4 py-3">
+      <SuiteInfo s={s} jobs={jobs} workId={workId} />
+      <dl className="grid grid-cols-4 gap-2 text-[13px]">
+        <div>
+          <dt className="text-xs uppercase tracking-wider text-muted-foreground">evals</dt>
+          <dd className="font-mono text-muted-foreground">{s.evals}</dd>
+        </div>
+        <div>
+          <dt className="text-xs uppercase tracking-wider text-muted-foreground">base</dt>
+          <dd className="font-mono text-muted-foreground">{s.base ? pct(s.base.passRate) : '—'}</dd>
+        </div>
+        <div>
+          <dt className="text-xs uppercase tracking-wider text-muted-foreground">último</dt>
+          <dd className="font-mono">{s.last ? pct(ev?.status === 'ok' && ev.passRate != null ? ev.passRate : s.last.passRate) : '—'}</dd>
+        </div>
+        <div>
+          <dt className="text-xs uppercase tracking-wider text-muted-foreground">Δ</dt>
+          <dd className={cx('font-mono', delta == null ? 'text-muted-foreground' : delta > 0 ? 'text-ok' : delta < 0 ? 'text-bad' : 'text-muted-foreground')}>
+            {delta == null ? '—' : `${delta > 0 ? '+' : delta < 0 ? '−' : '±'}${Math.abs(Math.round(delta * 100))}`}
+          </dd>
+        </div>
+      </dl>
+      {s.trend.length > 0 && <Spark points={s.trend} base={s.base?.passRate ?? null} />}
+      <Failing cases={s.failing} total={s.evals} />
+      <SuiteActions s={s} jobs={jobs} agentsWorktree={agentsWorktree} act={act} onPromote={onPromote} className="w-full" />
+    </div>
+  )
+}
+
+/** Nome da skill, último, problemas e jobs (célula "skill" da tabela e topo do cartão). */
+function SuiteInfo({ s, jobs, workId }: { s: SkillSuite; jobs: Record<string, QualityJob>; workId: string }) {
+  const jobLines = (['eval', 'snapshot', 'review', 'promote'] as const).map((a) => jobs[key(a, s.skill)]).filter((j): j is QualityJob => !!j)
+  return (
+    <>
+      <div className="break-all font-mono text-[13px]">{s.skill}</div>
+      <div className="text-[13px] text-muted-foreground">
+        {s.last ? (
+          <>
+            último {s.last.at ? ago(s.last.at) : '—'}
+            {s.last.sha && ` @${s.last.sha}`}{' '}
+            {s.last.source === 'worktree' && (
+              <Link to={`/works/${s.last.workId}`}>
+                <Badge tone="warn">{s.last.workId}</Badge>
+              </Link>
+            )}
+          </>
+        ) : (
+          'sem último'
+        )}
+        {s.iteration && (
+          <span className="ml-1" title="iteração local (não versionada)">
+            · {s.iteration.name}
+            {s.iteration.passRate != null && ` ${pct(s.iteration.passRate)}`}
+          </span>
+        )}
+      </div>
+      {s.problems.length > 0 && <div className="text-[13px] text-warn">{s.problems.join(' · ')}</div>}
+      {jobLines.map((j) => (
+        <JobLine key={j.id} job={j} />
+      ))}
+      {jobs[key('review', s.skill)]?.status === 'ok' && (
+        <a href={reviewUrl(s.skill, workId || undefined)} target="_blank" rel="noreferrer" className="text-[13px] text-primary">
+          abrir review (base × último) ↗
+        </a>
+      )}
+    </>
+  )
+}
+
+/** Ações por skill. eval/review rodam (`lab:script`); snapshot/promover reescrevem a base (`qualidade:promover`). */
+function SuiteActions({ s, jobs, agentsWorktree, act, onPromote, className }: Omit<SuiteProps, 'workId'> & { className?: string }) {
+  const ev = jobs[key('eval', s.skill)]
+  const delta = s.delta
+  return (
+    <div className={cx('grid grid-cols-2 gap-1.5 whitespace-nowrap md:w-max', className)}>
+      <GuardBtn cap="lab:script" note="none" size="sm" disabled={ev?.status === 'running'} onClick={() => act('eval', s.skill)}>
+        {ev?.status === 'running' ? '⏳ eval' : 'rodar eval'}
+      </GuardBtn>
+      <GuardBtn
+        cap="qualidade:promover"
+        note="none"
+        size="sm"
+        variant="ghost"
+        disabled={!agentsWorktree || jobs[key('snapshot', s.skill)]?.status === 'running'}
+        title={agentsWorktree ? 'iteração mais nova → last (no worktree)' : 'snapshot escreve arquivo versionado: escolha um trabalho'}
+        onClick={() => act('snapshot', s.skill)}
+      >
+        snapshot
+      </GuardBtn>
+      <GuardBtn cap="lab:script" note="none" size="sm" variant="ghost" disabled={jobs[key('review', s.skill)]?.status === 'running'} onClick={() => act('review', s.skill)}>
+        {jobs[key('review', s.skill)]?.status === 'running' ? '⏳ review' : 'gerar review'}
+      </GuardBtn>
+      <GuardBtn
+        cap="qualidade:promover"
+        note="none"
+        size="sm"
+        variant={delta != null && delta > 0 ? 'primary' : 'outline'}
+        disabled={!agentsWorktree || !s.last}
+        title={agentsWorktree ? 'o último vira a nova base (pede confirmação)' : 'promover escreve arquivo versionado: escolha um trabalho'}
+        onClick={onPromote}
+      >
+        promover
+      </GuardBtn>
+      <PromoteNote />
+    </div>
+  )
+}
+
+/** Motivo visível quando falta `qualidade:promover` (os botões ficam desabilitados com 🔒). */
+function PromoteNote() {
+  const can = useCan()
+  if (can('qualidade:promover') && can('lab:script')) return null
+  return <DenyNote cap={can('lab:script') ? 'qualidade:promover' : 'lab:script'} className="col-span-2 whitespace-normal" />
 }
 
 const SHOW_FAILING = 6
@@ -297,9 +374,9 @@ function VerifyRow({ v, job, onRun }: { v: VerifyResult; job?: QualityJob; onRun
           {detail}
         </div>
       </div>
-      <Btn size="sm" variant="ghost" disabled={status === 'running' || v.note?.includes('sem script "verify"')} onClick={onRun}>
+      <GuardBtn cap="lab:script" note="none" size="sm" variant="ghost" disabled={status === 'running' || v.note?.includes('sem script "verify"')} onClick={onRun}>
         {status === 'running' ? '⏳' : '▶ verify'}
-      </Btn>
+      </GuardBtn>
     </div>
   )
 }
@@ -308,7 +385,7 @@ function PromoteDialog({ suite, workId, onCancel, onConfirm }: { suite: SkillSui
   const [typed, setTyped] = useState('')
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70" onClick={onCancel}>
-      <div role="dialog" aria-label={`Promover ${suite.skill}`} className="w-[480px] rounded-lg border border-border bg-card p-5" onClick={(e) => e.stopPropagation()}>
+      <div role="dialog" aria-label={`Promover ${suite.skill}`} className="mx-4 w-full max-w-[480px] rounded-lg border border-border bg-card p-5" onClick={(e) => e.stopPropagation()}>
         <h3 className="font-display text-xl font-bold">Promover {suite.skill}?</h3>
         <p className="mt-2 text-[15px] text-muted-foreground">
           O <b>último</b> ({suite.last ? pct(suite.last.passRate) : '—'}
@@ -321,14 +398,14 @@ function PromoteDialog({ suite, workId, onCancel, onConfirm }: { suite: SkillSui
             autoFocus
             value={typed}
             onChange={(e) => setTyped(e.target.value)}
-            className="mt-1 h-8 w-full rounded border border-input bg-background px-2 font-mono text-[13px] outline-none focus:border-ring"
+            className="mt-1 h-11 w-full rounded border md:h-8 border-input bg-background px-2 font-mono text-[13px] outline-none focus:border-ring"
           />
         </label>
         <div className="mt-4 flex justify-end gap-2">
           <Btn onClick={onCancel}>cancelar</Btn>
-          <Btn variant="primary" disabled={typed !== suite.skill} onClick={() => onConfirm(typed)}>
+          <GuardBtn cap="qualidade:promover" note="none" variant="primary" disabled={typed !== suite.skill} onClick={() => onConfirm(typed)}>
             confirmar promoção
-          </Btn>
+          </GuardBtn>
         </div>
       </div>
     </div>

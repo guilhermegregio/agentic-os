@@ -2,6 +2,7 @@
 // (nome, slug, modalidade, família base) → resumo do trabalho `novo-produto`.
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
+import { GuardBtn } from '~/components/access'
 import { useAsk } from '~/components/Assistant'
 import { Badge, Btn, Card, DropZone, Field, inputCls, Mono, PageHeader, Stepper } from '~/components/ui'
 import { cx } from '~/lib/format'
@@ -151,7 +152,8 @@ export function NewProductPage() {
             <Btn variant="ghost" onClick={() => setStep(2)}>
               ← voltar
             </Btn>
-            <Btn
+            <GuardBtn
+              cap="produtos:criar"
               variant="primary"
               disabled={busy || !form.name || !form.slug}
               onClick={async () => {
@@ -162,7 +164,7 @@ export function NewProductPage() {
               }}
             >
               {busy ? 'abrindo…' : 'ver resumo do trabalho →'}
-            </Btn>
+            </GuardBtn>
           </div>
         </Card>
       )}

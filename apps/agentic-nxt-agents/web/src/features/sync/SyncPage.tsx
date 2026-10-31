@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
+import { GuardBtn } from '~/components/access'
 import { Badge, Btn, Loading, PageHeader } from '~/components/ui'
 import { ago, cx } from '~/lib/format'
 import { PRODUCTS } from '~/lib/types'
@@ -37,7 +38,7 @@ export function SyncPage() {
           </>
         }
       />
-      <div className="grid grid-cols-2 items-start gap-3">
+      <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-2">
         {data.checks.map((c) => (
           <CheckCard key={c.id} check={c} />
         ))}
@@ -53,10 +54,11 @@ function Matrix({ rows }: { rows: MatrixRow[] }) {
   return (
     <div className="mt-5 overflow-hidden rounded-lg border border-border bg-card">
       <div className="border-b border-border px-4 py-2 text-[15px] font-medium">Catálogo: produto × anamnese, workflow, scripts, skills e agents</div>
-      <table className="w-full table-fixed text-[13px]">
+      <div className="overflow-x-auto">
+      <table className="w-full min-w-[720px] table-fixed text-[13px]">
         <thead className="text-left text-[13px] uppercase tracking-wider text-muted-foreground">
           <tr className="border-b border-border">
-            <th className="w-40 px-4 py-2 font-medium">produto</th>
+            <th className="sticky left-0 z-10 w-32 bg-card px-4 py-2 font-medium md:w-40">produto</th>
             <th className="px-2 py-2 font-medium">anamnese</th>
             <th className="px-2 py-2 font-medium">workflow</th>
             <th className="px-2 py-2 font-medium">scripts</th>
@@ -67,7 +69,7 @@ function Matrix({ rows }: { rows: MatrixRow[] }) {
         <tbody className="align-top font-mono text-[13px] text-muted-foreground">
           {rows.map((r) => (
             <tr key={r.product} className="border-b border-border/60 last:border-0">
-              <td className="px-4 py-2 font-sans text-[15px] text-foreground">
+              <td className="sticky left-0 z-10 bg-card px-4 py-2 font-sans text-[15px] text-foreground">
                 {PRODUCTS[r.product].icon} {PRODUCTS[r.product].short}
               </td>
               <td className="px-2 py-2 break-words">{r.anamnese}</td>
@@ -79,6 +81,7 @@ function Matrix({ rows }: { rows: MatrixRow[] }) {
           ))}
         </tbody>
       </table>
+      </div>
     </div>
   )
 }
@@ -93,8 +96,8 @@ function CheckCard({ check: c }: { check: DriftCheck }) {
       <button type="button" onClick={() => setOpen(!open)} className="flex w-full items-start gap-3 px-4 py-3 text-left">
         <span className={cx('mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full text-[13px] font-bold', c.ok ? 'bg-ok/20 text-ok' : 'bg-bad/20 text-bad')}>{c.ok ? '✓' : '✕'}</span>
         <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-2 text-[13px] text-muted-foreground">
-            <span className="font-mono">{c.id}</span>
+          <span className="flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
+            <span className="break-all font-mono">{c.id}</span>
             {c.product && <Badge>{PRODUCTS[c.product].short}</Badge>}
           </span>
           <span className="block text-[15px] font-medium">{c.title}</span>
@@ -104,13 +107,13 @@ function CheckCard({ check: c }: { check: DriftCheck }) {
       </button>
       {open && (
         <div className="border-t border-border px-4 py-3">
-          <ul className="space-y-1 font-mono text-[13px] text-muted-foreground">
+          <ul className="space-y-1 break-words font-mono text-[13px] text-muted-foreground">
             {c.details.map((d) => (
               <li key={d}>• {d}</li>
             ))}
           </ul>
           {error && <div className="mt-2 text-[13px] text-bad">não deu para abrir o trabalho: {error}</div>}
-          <div className="mt-3 flex justify-end gap-2">
+          <div className="mt-3 flex flex-wrap justify-end gap-2">
             {c.product && (
               <Link to={`/products/${c.product}?tab=perguntas`}>
                 <Btn size="sm" variant="ghost">ver perguntas</Btn>
@@ -120,7 +123,8 @@ function CheckCard({ check: c }: { check: DriftCheck }) {
               <Btn size="sm" onClick={() => navigate(`/works/${c.openWorkId}`)}>já em {c.openWorkId} →</Btn>
             ) : (
               !c.ok && (
-                <Btn
+                <GuardBtn
+                  cap="trabalhos:criar"
                   size="sm"
                   variant="primary"
                   disabled={opening}
@@ -138,7 +142,7 @@ function CheckCard({ check: c }: { check: DriftCheck }) {
                   }}
                 >
                   {opening ? 'abrindo…' : 'abrir trabalho de sync'}
-                </Btn>
+                </GuardBtn>
               )
             )}
           </div>

@@ -71,7 +71,7 @@ export function LoginPage() {
   }, [])
 
   return (
-    <div className="flex min-h-screen items-start justify-center px-4 py-8 md:items-center md:py-12">
+    <div className="app-shell flex min-h-screen items-start justify-center px-4 py-8 md:items-center md:py-12">
       <div className="w-full max-w-4xl">
         <div className="mb-6 text-center md:text-left">
           <div className="font-display text-[28px] font-bold leading-none">

@@ -28,7 +28,7 @@ export function InstructionsPanel({ report }: { report: InstructionsReport }) {
               <div className="mb-1 font-medium text-bad">✕ {lost.length} técnica(s) do markdown somem no JSON (treino-parser)</div>
               <ul className="space-y-1">
                 {lost.map((g) => (
-                  <li key={g.line} className="font-mono text-xs text-foreground/85">
+                  <li key={g.line} className="break-words font-mono text-xs text-foreground/85">
                     <span className="text-bad">({g.text})</span> · {g.line.replace(/\s*\([^()]+\)\s*$/, '')}
                   </li>
                 ))}

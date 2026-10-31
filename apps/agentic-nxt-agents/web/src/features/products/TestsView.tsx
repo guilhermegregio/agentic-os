@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { GuardBtn } from '~/components/access'
 import { AskBtn } from '~/components/Assistant'
@@ -10,6 +10,7 @@ import type { Question } from '~/features/sync/types'
 import { cx, pct } from '~/lib/format'
 import { useApi } from '~/lib/use-api'
 import { getProduct, runTests } from './api'
+import type { WeeksRule } from '~/lib/types'
 import type { Product, Scenario, TestRow, TestSide, Verdict } from './types'
 
 const VERDICT: Record<Verdict, { tone: Tone; label: string }> = {
@@ -23,7 +24,8 @@ const VERDICT: Record<Verdict, { tone: Tone; label: string }> = {
 
 const POLL_MS = 2_000
 const MAIN = '__main'
-const pending = (rows: TestRow[]) => rows.some((r) => r.main?.status === 'running' || r.work?.status === 'running')
+const running = (x: { main?: TestSide; work?: TestSide }) => x.main?.status === 'running' || x.work?.status === 'running'
+const pending = (rows: TestRow[]) => rows.some((r) => running(r) || !!r.weeks?.some(running))
 
 /** "3 · Testar e comparar": cada cenário do produto no ar (main) × um trabalho, com o veredito. */
 export function TestsView({ product: initial }: { product: Product }) {
@@ -33,7 +35,7 @@ export function TestsView({ product: initial }: { product: Product }) {
   const { data, reload } = useApi(() => getProduct(initial.id, wanted), [initial.id, wanted])
   const p = data ?? initial
   const workId = choice === MAIN ? undefined : (choice ?? p.testsWorkId ?? active[0]?.id)
-  const rows = p.tests.map((r) => (workId && r.work?.workId !== workId ? { ...r, work: undefined, verdict: undefined } : r))
+  const rows = p.tests.map((r) => (workId && r.work?.workId !== workId ? { ...r, work: undefined, verdict: undefined, weeks: undefined } : r))
 
   const [starting, setStarting] = useState(false)
   const [waitFor, setWaitFor] = useState<string[]>([])
@@ -43,15 +45,15 @@ export function TestsView({ product: initial }: { product: Product }) {
   // semana dos testes: uma semana (S1…SN) ou o ciclo inteiro de cada gerador
   const [weekPick, setWeekPick] = useState('1')
   const { data: rules } = useApi(() => getRules(initial.id), [initial.id])
-  // semanas do gerador: N fixo, 'race' ou faixa ({ min, max, default }) — a faixa usa o máximo/rotula min–max
-  type W = number | 'race' | { min: number; max: number; default: number }
-  const weeksOf = (w: W) => (w === 'race' ? 8 : typeof w === 'number' ? w : w.max)
-  const labelOf = (w: W) => (w === 'race' ? 'até a prova' : typeof w === 'number' ? String(w) : `${w.min}–${w.max}`)
-  const maxWeeks = Math.max(1, ...(rules?.generators ?? []).map((g) => weeksOf(g.weeks as W)))
-  const weekLabels = [...new Set((rules?.generators ?? []).map((g) => labelOf(g.weeks as W)))].join(' ou ')
+  // semanas pela regra de cada gerador: N fixo, faixa (os cenários sem duração usam o padrão)
+  // ou conforme a data da prova. Semana além do ciclo de um gerador é recusada pelo Lab.
+  const weeksOf = (w: WeeksRule | null) => (!w || w.kind === 'race' ? 8 : w.kind === 'fixed' ? w.n : w.default)
+  const labelOf = (w: WeeksRule | null) => (!w ? '—' : w.kind === 'race' ? 'até a prova' : w.kind === 'fixed' ? String(w.n) : `${w.min}–${w.max}`)
+  const maxWeeks = Math.max(1, ...(rules?.generators ?? []).map((g) => weeksOf(g.weeks)))
+  const weekLabels = [...new Set((rules?.generators ?? []).map((g) => labelOf(g.weeks)))].join(' ou ')
 
   // atualiza enquanto houver run gerando ou run disparado que ainda não apareceu
-  const seen = new Set(rows.flatMap((r) => [r.main?.runId, r.work?.runId]))
+  const seen = new Set(rows.flatMap((r) => [r.main?.runId, r.work?.runId, ...(r.weeks ?? []).flatMap((w) => [w.main?.runId, w.work?.runId])]))
   const waiting = waitFor.some((id) => !seen.has(id)) || pending(rows)
   useEffect(() => {
     if (!waiting) {
@@ -71,6 +73,7 @@ export function TestsView({ product: initial }: { product: Product }) {
       setWaitFor(r.runIds)
       setNote(
         `${r.runIds.length} treino(s) gerando · ${r.scripts.join(', ')}` +
+          (r.cycleIds?.length ? ` · ${r.cycleIds.length} ciclo(s) completo(s)` : '') +
           (r.skipped.length ? ` · ${r.skipped.length} cenário(s) sem script: ${r.skipped.map((s) => s.scenario).join(', ')}` : '') +
           (r.errors?.length ? ` · ${r.errors.join('; ')}` : ''),
       )
@@ -158,8 +161,13 @@ export function TestsView({ product: initial }: { product: Product }) {
               const v = r.verdict
               const d = r.main?.score != null && r.work?.score != null ? r.work.score - r.main.score : null
               return (
-                <tr key={r.scenario.id} className={cx('border-b border-border/60 last:border-0', v === 'piorou' && 'bg-bad/5')}>
-                  <td className="px-4 py-2.5">{r.scenario.label}</td>
+                <Fragment key={r.scenario.id}>
+                <tr className={cx('border-b border-border/60 last:border-0', v === 'piorou' && 'bg-bad/5')}>
+                  <td className="px-4 py-2.5">
+                    {r.scenario.label}
+                    {(r.work ?? r.main)?.semana != null && !(r.weeks && r.weeks.length > 1) && <span className="ml-1.5 text-[13px] text-muted-foreground">· S{(r.work ?? r.main)!.semana}</span>}
+                    {r.weeks && r.weeks.length > 1 && <span className="ml-1.5 text-[13px] text-muted-foreground">· {r.weeks.length} semanas</span>}
+                  </td>
                   <td className="px-2 py-2.5 text-right font-mono text-[13px]">
                     <Side side={r.main} />
                   </td>
@@ -180,6 +188,13 @@ export function TestsView({ product: initial }: { product: Product }) {
                   )}
                   <td className="px-4 py-2.5 text-right">
                     <div className="flex justify-end gap-1.5">
+                      {r.cycleId && (
+                        <Link to={`/cycles/${r.cycleId}${r.work && r.main ? '?compare=1' : ''}`}>
+                          <Btn size="sm" variant="ghost">
+                            ver ciclo
+                          </Btn>
+                        </Link>
+                      )}
                       {(r.work ?? r.main) && (
                         <Link to={r.work && r.main ? `/runs/${r.work.runId}?compare=${r.main.runId}` : `/runs/${(r.work ?? r.main)!.runId}`}>
                           <Btn size="sm" variant="ghost">
@@ -205,6 +220,8 @@ export function TestsView({ product: initial }: { product: Product }) {
                     </div>
                   </td>
                 </tr>
+                {r.weeks && r.weeks.length > 1 && r.weeks.map((w) => <WeekRow key={w.semana} w={w} compare={!!workId} />)}
+                </Fragment>
               )
             })}
           </tbody>
@@ -212,6 +229,41 @@ export function TestsView({ product: initial }: { product: Product }) {
         </div>
       </Card>
     </div>
+  )
+}
+
+/** Uma semana do lote (no ar × trabalho por cenário e semana). */
+function WeekRow({ w, compare }: { w: NonNullable<TestRow['weeks']>[number]; compare: boolean }) {
+  const d = w.main?.score != null && w.work?.score != null ? w.work.score - w.main.score : null
+  return (
+    <tr className={cx('border-b border-border/40 bg-background/40 text-[13px] last:border-0', w.verdict === 'piorou' && 'bg-bad/5')}>
+      <td className="py-1.5 pr-4 pl-8 text-muted-foreground">↳ S{w.semana}</td>
+      <td className="px-2 py-1.5 text-right font-mono">
+        <Side side={w.main} />
+      </td>
+      {compare && (
+        <td className="px-2 py-1.5 text-right font-mono">
+          <Side side={w.work} />
+        </td>
+      )}
+      {compare && (
+        <td className="px-2 py-1.5">
+          {w.verdict && (
+            <Badge tone={VERDICT[w.verdict].tone}>
+              {VERDICT[w.verdict].label}
+              {d != null && (w.verdict === 'melhorou' || w.verdict === 'piorou') && ` ${d > 0 ? '+' : '−'}${Math.abs(Math.round(d * 100))}`}
+            </Badge>
+          )}
+        </td>
+      )}
+      <td className="px-4 py-1.5 text-right">
+        {w.main && w.work && (
+          <Link to={`/runs/${w.work.runId}?compare=${w.main.runId}`} className="text-primary hover:underline">
+            comparar
+          </Link>
+        )}
+      </td>
+    </tr>
   )
 }
 

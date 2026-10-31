@@ -36,7 +36,7 @@ export function RulesEditPage() {
   const ask = useAsk()
 
   if (!data || !catalog) return <Loading />
-  const r = data.rules
+  const r = data.generator
   const upsert = (c: RuleChange) => setChanges((xs) => [...xs.filter((x) => keyOf(x) !== keyOf(c)), c])
   const drop = (k: string) => setChanges((xs) => xs.filter((x) => keyOf(x) !== k))
 
@@ -75,7 +75,7 @@ function AddExercise({ r, catalog, onAdd }: { r: GeneratorRules; catalog: Catalo
   const [tier, setTier] = useState<Tier>('A')
   const [group, setGroup] = useState('')
   const inList = new Set(r.exercises.map((e) => e.name))
-  const groups = [...new Set(r.exercises.map((e) => e.group))]
+  const groups = [...new Set(r.exercises.map((e) => e.group).filter((g): g is string => !!g))]
   const hits = q.length >= 2 && !picked ? catalog.filter((c) => c.name.toLowerCase().includes(q.toLowerCase())).slice(0, 8) : []
   return (
     <Card title="Adicionar exercício">
@@ -100,13 +100,13 @@ function AddExercise({ r, catalog, onAdd }: { r: GeneratorRules; catalog: Catalo
                       disabled={inList.has(c.name)}
                       onClick={() => {
                         setPicked(c)
-                        if (groups.includes(c.group)) setGroup(c.group)
+                        if (c.group && groups.includes(c.group)) setGroup(c.group)
                       }}
                       className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-[15px] hover:bg-muted disabled:opacity-40"
                     >
                       <span>
                         {c.name}
-                        <span className="ml-2 text-[13px] text-muted-foreground">{c.group}</span>
+                        <span className="ml-2 text-[13px] text-muted-foreground">{c.group ?? '—'}</span>
                       </span>
                       {inList.has(c.name) ? <span className="text-[13px] text-muted-foreground">já está</span> : c.video ? <span className="text-[13px] text-ok">▶ vídeo</span> : <span className="text-[13px] text-warn">sem vídeo</span>}
                     </button>
@@ -188,7 +188,7 @@ function ExerciseList({ r, changes, onChange, onUndo }: { r: GeneratorRules; cha
             <li key={e.name} className={cx('flex flex-wrap items-center gap-2 px-4 py-2', removed && 'bg-bad/10', newTier && 'bg-warn/10')}>
               <span className={cx('min-w-0 flex-1', removed && 'text-bad line-through')}>
                 {e.name}
-                <span className="ml-2 text-[13px] text-muted-foreground">{e.group}</span>
+                <span className="ml-2 text-[13px] text-muted-foreground">{e.group ?? '—'}</span>
               </span>
               <div className="flex items-center gap-1" role="group" aria-label={`tier de ${e.name}`}>
                 {TIERS.map((t) => {
@@ -246,22 +246,23 @@ function PeriodEditor({ r, changes, onChange, onUndo }: { r: GeneratorRules; cha
             {r.periodization.map((w) => (
               <tr key={w.week} className={cx('border-b border-border/50 last:border-0', w.deload && 'bg-info/10')}>
                 <td className="px-4 py-1.5">
-                  <span className="font-display text-[15px] font-bold">S{w.week}</span> <span className="text-muted-foreground">{w.phase}</span>
+                  <span className="font-display text-[15px] font-bold">S{w.week}</span> <span className="text-muted-foreground">{r.phases.find((p) => p.id === w.phaseId)?.name ?? w.phaseId}</span>
                 </td>
                 {(['rir', 'reps', 'sets'] as const).flatMap((f) =>
                   TIERS.map((t, i) => {
                     const e = edited(w.week, f, t)
-                    const d = periodCellDiff(w, f, t)
+                    const d = periodCellDiff(w, f, t)[0]
+                    const cur = w.byTier[t]?.[f] ?? ''
                     return (
                       <td key={`${f}${t}`} className={cx('px-1 py-1 text-center', i === 0 && 'border-l border-border')}>
                         <input
                           aria-label={`S${w.week} ${FIELD_LABEL[f]} ${t}`}
                           title={d ? `cópia divergente — ${d.text}` : undefined}
-                          value={e?.to ?? w[f][t]}
+                          value={e?.to ?? cur}
                           onChange={(ev) => {
                             const v = ev.target.value
-                            if (v === w[f][t]) onUndo(`p:${w.week}:${f}:${t}`)
-                            else onChange({ kind: 'period', week: w.week, field: f, tier: t, from: w[f][t], to: v })
+                            if (v === cur) onUndo(`p:${w.week}:${f}:${t}`)
+                            else onChange({ kind: 'period', week: w.week, field: f, tier: t, from: cur, to: v })
                           }}
                           className={cx(
                             'h-7 w-14 rounded border bg-transparent text-center font-mono outline-none focus:border-ring',
@@ -278,7 +279,7 @@ function PeriodEditor({ r, changes, onChange, onUndo }: { r: GeneratorRules; cha
         </table>
       </div>
       <p className="border-t border-border px-4 py-2 text-[13px] text-muted-foreground">
-        Vermelho = uma das cópias (script, planilha) já está diferente. Amarelo = o que você mudou.
+        Vermelho = uma das cópias (skill, script) já está diferente. Amarelo = o que você mudou.
       </p>
     </Card>
   )

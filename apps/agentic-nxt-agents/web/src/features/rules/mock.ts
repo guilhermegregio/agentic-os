@@ -1,9 +1,7 @@
-// Mock das regras. Base real: tier-lists, splits e periodização das skills nxt-lift-*
-// (nxt-training-agents/skills/*/references), tier-list.ts/periodization.ts dos scripts
-// (nxtapp-vps/packages/nxt-lift-*-script/src/data) e as planilhas em specs/*.xlsx.
-// Divergências marcadas "real" foram conferidas nesses arquivos; as demais são mock.
-import type { SealValue } from '~/components/ui'
-import type { ProductId } from '~/lib/types'
+// Mock das regras (só com `?mock=1`/`VITE_MOCK=1`), no mesmo formato do
+// `GET /api/products/:id/rules`. Base: tier-lists, splits e periodização das skills
+// nxt-lift-* e dos scripts; as divergências são de exemplo.
+import type { ProductId, WeeksRule } from '~/lib/types'
 import lesaoIniciante from './fixtures/lesao-iniciante.json'
 import splitsIniciante from './fixtures/splits-iniciante.json'
 import tiersAvancado from './fixtures/tiers-avancado.json'
@@ -12,26 +10,27 @@ import tiersIntermediario from './fixtures/tiers-intermediario.json'
 import videoCatalog from './fixtures/video-catalog.json'
 import type {
   CatalogExercise,
-  ExerciseType,
+  CopyId,
   GeneratorRef,
   GeneratorRules,
-  InjuryRegion,
+  InjuryMark,
   InjuryRule,
   PeriodWeek,
-  ProductRules,
+  Phase,
   RuleExercise,
-  RuleSource,
-  RunMethod,
-  RunTemplate,
+  RulesView,
+  RunningMethod,
+  RunningTemplate,
+  Seal,
   Seals,
-  SplitVariation,
-  Tier,
+  Split,
   TierRule,
 } from './types'
 
-const ok = (text?: string, ref?: string): SealValue => ({ state: 'ok', text, ref })
-const diff = (text: string, ref?: string): SealValue => ({ state: 'diff', text, ref })
-const miss = (text: string, ref?: string): SealValue => ({ state: 'missing', text, ref })
+const ok = (text?: string, ref?: string): Seal => ({ state: 'ok', ...(text ? { text } : {}), ...(ref ? { ref } : {}) })
+const diff = (text: string, ref?: string): Seal => ({ state: 'diff', text, ...(ref ? { ref } : {}) })
+const miss = (text: string, ref?: string): Seal => ({ state: 'missing', text, ...(ref ? { ref } : {}) })
+const only = (s: Seals, copies: CopyId[]): Seals => Object.fromEntries(Object.entries(s).filter(([k]) => copies.includes(k as CopyId)))
 
 // --- catálogo de vídeos (nomes reais do app) -------------------------------------
 
@@ -60,45 +59,41 @@ const groupName = (g: string) =>
     .replace(/^Isquiotibiais e Glúteos$/, 'Isquios e Glúteos')
     .replace(/^Core Dinâmico$/, 'Core')
 
-const lesaoByName = new Map(lesaoIniciante.map((l) => [l.name, l.injuries as RuleExercise['injuries']]))
+const lesaoByName = new Map(lesaoIniciante.map((l) => [l.name, l.injuries as Record<string, InjuryMark>]))
 
-/** Cópias divergentes por exercício (iniciante). */
+/** Cópias divergentes por exercício (exemplos). */
 const EX_SEALS: Record<string, Seals> = {
-  'Mergulho no Banco BW': { planilha: diff('“Mergulho no Banco BW (Dips)”', 'nxt-lift-iniciante-v3.xlsx · ② TIER LIST') }, // real
-  'Afundo BW': { planilha: diff('“Afundo BW (Lunge)”', 'nxt-lift-iniciante-v3.xlsx · ② TIER LIST') }, // real
-  'Rotação no Cabo': { script: diff('tier A', 'nxt-lift-beginer-script/src/data/tier-list.ts') },
-  'Push-up Déficit BW': { validador: miss('o validador não conhece este nome', 'skills/nxt-lift-iniciante/scripts/grade_runs.py') },
-  'Remada Curvada DB': { n8n: diff('o n8n ainda filtra “Remada Curvada Barra”', 'nxt-app-weight-training-free-04') },
+  'Rotação no Cabo': { script: diff('tier A', 'mastra:packages/nxt-lift-beginer-script/src/data/tier-list.ts#CATALOG') },
+  'Push-up Déficit BW': { validador: miss('o validador não conhece este nome', 'agents:skills/nxt-lift-iniciante/scripts/grade_runs.py') },
+  'Remada Curvada DB': { n8n: diff('o n8n ainda filtra “Remada Curvada Barra”', 'app:apps/n8n-workflows/…/06-ai-parser.json#CURATED_EN') },
+  'Elevação Lateral Máquina': { skill: miss('não está na skill (só no script)', 'agents:skills/nxt-lift-iniciante/references/tier-list.md') },
 }
 
-function exercises(raw: RawEx[], opts: { lesao: boolean; sources: RuleSource[] }): RuleExercise[] {
+function exercises(raw: RawEx[], opts: { lesao: boolean; copies: CopyId[] }): RuleExercise[] {
   return raw.map((r) => {
-    const tier = (['S', 'A', 'B'].includes(r.tier) ? r.tier : 'B') as Tier
     const video = videoOf(r.name)
     const inj = lesaoByName.get(r.name)
-    const extra = EX_SEALS[r.name] ?? {}
     const seals: Seals = {
-      planilha: ok(),
-      skill: ok(undefined, 'references/tier-list.md'),
-      script: ok(undefined, 'src/data/tier-list.ts'),
-      lesao: inj ? ok('está na tabela de substituições') : miss('não está na tabela de substituições por lesão', 'tier-list-substituicoes.md'), // real (63 de 66)
+      skill: ok(undefined, 'agents:references/tier-list.md'),
+      script: ok(undefined, 'mastra:src/data/tier-list.ts#CATALOG'),
+      lesao: inj ? ok() : miss('não está na tabela de substituições por lesão', 'agents:tier-list-substituicoes.md'),
       video: video ? ok() : miss('sem vídeo no catálogo do app'),
       validador: ok(),
-      ...extra,
+      ...EX_SEALS[r.name],
     }
-    for (const k of Object.keys(seals) as RuleSource[]) if (!opts.sources.includes(k)) delete seals[k]
     return {
+      id: slug(r.name),
       name: r.name,
-      tier,
-      type: (r.type as ExerciseType) ?? 'FIXO',
+      tier: ['S', 'A', 'B'].includes(r.tier) ? r.tier : 'B',
+      type: r.type || undefined,
       group: groupName(r.group),
       factor: r.factor,
-      complexity: (r.complexity as RuleExercise['complexity']) || 'Básica',
+      complexity: r.complexity || undefined,
       pattern: r.pattern || undefined,
       obs: r.obs || undefined,
-      ...(opts.lesao && inj ? { injuries: inj } : {}),
+      ...(opts.lesao && inj ? { injury: inj } : {}),
       video,
-      seals,
+      seals: only(seals, opts.copies),
     }
   })
 }
@@ -106,225 +101,251 @@ function exercises(raw: RawEx[], opts: { lesao: boolean; sources: RuleSource[] }
 // --- tiers ---------------------------------------------------------------------
 
 const tiersBeginner: TierRule[] = [
-  { tier: 'S', label: 'S · composto âncora', role: 'Leg Press, Puxada, Rosca Direta — sempre série reta (STRAIGHT) em sessões ≥ 60 min', reps: '8 → 10', rest: '120s', cadence: '3-0-1-0', seals: { planilha: diff('T1 com 6–8 reps', 'nxt-lift-iniciante-v3.xlsx · ③ PARÂMETROS'), skill: ok(), script: ok(), validador: ok() } }, // real
-  { tier: 'A', label: 'A · semi-composto', role: 'entra nos bi-sets FIXO + LIVRE', reps: '10 → 12', rest: '30s intra · 90s inter', cadence: '3-0-1-0', seals: { planilha: ok('T2'), skill: ok(), script: ok(), validador: ok() } },
-  { tier: 'B', label: 'B · isolamento', role: 'bi-set curto ou série reta no fim', reps: '12 → 15', rest: '15s intra · 60s inter', cadence: '2-0-1-0', seals: { planilha: ok('T3'), skill: ok(), script: ok(), validador: miss('validador não confere a cadência do B') } },
+  { tier: 'S', label: 'composto âncora', role: 'Leg Press, Puxada, Rosca Direta — sempre série reta em sessões ≥ 60 min', reps: '8 → 10', rest: '120s', cadence: '3-0-1-0', seals: { skill: diff('rest 90–120s'), script: ok(), validador: ok() } },
+  { tier: 'A', label: 'semi-composto', role: 'entra nos bi-sets FIXO + LIVRE', reps: '10 → 12', rest: '30s intra · 90s inter', cadence: '3-0-1-0', seals: { skill: ok(), script: ok(), validador: ok() } },
+  { tier: 'B', label: 'isolamento', role: 'bi-set curto ou série reta no fim', reps: '12 → 15', rest: '15s intra · 60s inter', cadence: '2-0-1-0', seals: { skill: ok(), script: ok(), validador: miss('o validador não confere a cadência do B') } },
 ]
 
-/** Intermediário e avançado: faixas de reps próprias (S 6→8, A 8→10, B 12→15). */
-const tiersFor = (ref: GeneratorRef): TierRule[] =>
-  /intermediario|avancado/.test(ref.id)
-    ? tiersBeginner.map((x) => ({ ...x, reps: { S: '6 → 8', A: '8 → 10', B: '12 → 15' }[x.tier], rest: { S: '150s', A: '90s', B: '60s' }[x.tier], seals: { ...x.seals, planilha: ok(`T${'SAB'.indexOf(x.tier) + 1}`) } }))
+const tiersFor = (id: string): TierRule[] =>
+  /intermediario|avancado/.test(id)
+    ? tiersBeginner.map((x) => ({ ...x, reps: { S: '6 → 8', A: '8 → 10', B: '12 → 15' }[x.tier], rest: { S: '150s', A: '90s', B: '60s' }[x.tier] }))
     : tiersBeginner
 
-// --- periodização --------------------------------------------------------------
+// --- fases e periodização ------------------------------------------------------
 
-const t = (s: string, a: string, b: string) => ({ S: s, A: a, B: b })
+type Row = [phase: string, volume: string, rir: string[], reps: string[], sets: string[], seals?: Seals, cellDiffs?: [string, string][]]
 
-const periodBeginner: PeriodWeek[] = [
-  { week: 1, phase: 'Adaptação Anatômica', volume: 'MEV (4–6 séries por grupo)', rir: t('3–4', '3–4', '3–4'), reps: t('8', '10', '12'), sets: t('3', '3', '3'), seals: { planilha: miss('a planilha v3 não tem a tabela de semanas'), skill: ok(), script: ok(), validador: ok() } },
-  { week: 2, phase: 'Sobrecarga Inicial', volume: 'MEV (6 séries por grupo)', rir: t('3', '3', '3'), reps: t('8', '10', '12'), sets: t('4', '4', '3'), seals: { planilha: miss('sem tabela de semanas'), skill: ok(), script: ok(), validador: ok() } },
-  {
-    week: 3,
-    phase: 'Consolidação',
-    volume: 'MAV (8–10 séries por grupo)',
-    rir: t('3', '2–3', '2'),
-    reps: t('8–9', '10–11', '12–13'),
-    sets: t('4', '4', '3'),
-    seals: { planilha: miss('sem tabela de semanas'), skill: ok(), script: diff('usa RIR 2 em todos os tiers (skill: S em RIR 3)', 'periodization.ts · RIR_BY_WEEK'), validador: ok('aceita 2 ou 3') }, // real
-    cellDiffs: [{ cell: 'rir.S', text: 'script: 2' }],
-  },
-  {
-    week: 4,
-    phase: 'Pico de Volume',
-    volume: 'MAV (10–12 séries por grupo) · +1 série nos A/B',
-    rir: t('3', '2–3', '2'),
-    reps: t('9–10', '11–12', '13–15'),
-    sets: t('4', '5', '5'),
-    seals: { planilha: miss('sem tabela de semanas'), skill: ok(), script: diff('B com 4 séries e RIR 2 no S', 'periodization.ts · SERIES_BY_WEEK'), validador: ok() }, // real
-    cellDiffs: [
-      { cell: 'sets.B', text: 'script: 4' },
-      { cell: 'rir.S', text: 'script: 2' },
-    ],
-  },
-  {
-    week: 5,
-    phase: 'Pico de Intensidade',
-    volume: 'MAV (10–12 séries por grupo)',
-    rir: t('2', '2', '2'),
-    reps: t('10', '12', '15'),
-    sets: t('4', '4', '4'),
-    seals: { planilha: miss('sem tabela de semanas'), skill: ok(), script: diff('B com 3 séries', 'periodization.ts · SERIES_BY_WEEK'), validador: ok() }, // real
-    cellDiffs: [{ cell: 'sets.B', text: 'script: 3' }],
-  },
-  {
-    week: 6,
-    phase: 'Deload Ativo',
-    deload: true,
-    volume: '50% do volume · carga −10%',
-    rir: t('3–4', '3–4', '3–4'),
-    reps: t('6–7', '8', '10–12'),
-    sets: t('4', '4', '4'),
-    seals: { planilha: miss('sem tabela de semanas'), skill: diff('a tabela diz “50% do volume”, o texto diz “não cortar séries”', 'periodizacao.md'), script: ok('mantém séries, corta reps'), validador: miss('não confere se o deload reduz volume') }, // real
-  },
-]
+function period(rows: Row[], deloadName: RegExp | null): { phases: Phase[]; weeks: PeriodWeek[] } {
+  const phases: Phase[] = []
+  const weeks = rows.map(([name, volume, rir, reps, sets, seals, cd], i): PeriodWeek => {
+    const id = slug(name)
+    const deload = !!deloadName?.test(name)
+    if (!phases.some((p) => p.id === id)) phases.push({ id, name, deload })
+    return {
+      week: i + 1,
+      phaseId: id,
+      volume,
+      byTier: Object.fromEntries(['S', 'A', 'B'].map((t, j) => [t, { sets: sets[j], reps: reps[j], rir: rir[j] }])),
+      deload,
+      seals: seals ?? { skill: ok(), script: ok(), validador: ok() },
+      cellDiffs: (cd ?? []).map(([cell, text]) => ({ cell, text })),
+    }
+  })
+  return { phases, weeks }
+}
 
-const periodIntermediate: PeriodWeek[] = [
-  { week: 1, phase: 'Acumulação / Base', volume: 'MEV (3 séries)', rir: t('3', '3', '3'), reps: t('6–8', '8–10', '12–15'), sets: t('3', '3', '3'), seals: { planilha: ok(), skill: ok(), script: ok(), validador: ok() } },
-  { week: 2, phase: 'Intensificação', volume: 'MAV inicial (+1 série S)', rir: t('2', '2', '2'), reps: t('6–8', '8–10', '12–15'), sets: t('4', '3', '3'), seals: { planilha: ok(), skill: ok(), script: ok(), validador: ok() } },
-  { week: 3, phase: 'Pico de Volume', volume: 'MAV (+1 série A/B)', rir: t('2', '1–2', '1'), reps: t('6–8', '8–10', '12–15'), sets: t('4', '4', '4'), seals: { planilha: diff('B em RIR 1–2'), skill: ok(), script: ok(), validador: ok() }, cellDiffs: [{ cell: 'rir.B', text: 'planilha: 1–2' }] },
-  { week: 4, phase: 'Overreaching Controlado', volume: 'MRV (máximo)', rir: t('1', '0–1', '0'), reps: t('5–6', '8', '12'), sets: t('4', '4', '4'), seals: { planilha: ok(), skill: ok(), script: ok(), validador: ok() } },
-  { week: 5, phase: 'Deload Estruturado', deload: true, volume: 'MEV (50% volume) · 60% da carga', rir: t('4', '4', '4'), reps: t('6', '8', '12'), sets: t('2', '2', '2'), seals: { planilha: ok(), skill: ok(), script: ok(), validador: ok() } },
-]
+const all = (v: string) => [v, v, v]
+const sv = (extra: Seals = {}): Seals => ({ skill: ok(), script: ok(), validador: ok(), ...extra })
 
-const periodAdvanced: PeriodWeek[] = [
-  { week: 1, phase: 'Acumulação Base', volume: 'MEV (3 séries)', rir: t('3', '3', '3'), reps: t('6–8', '8–10', '12–15'), sets: t('3', '3', '3'), seals: { planilha: ok(), skill: ok(), script: ok(), validador: ok() } },
-  { week: 2, phase: 'Acumulação +', volume: 'MAV (+1 série A)', rir: t('2–3', '2', '2'), reps: t('6–8', '8–10', '12–15'), sets: t('3', '4', '3'), seals: { planilha: ok(), skill: ok(), script: ok(), validador: ok() } },
-  { week: 3, phase: 'Intensificação', volume: 'MAV (+1 S/A/B)', rir: t('2', '2', '1'), reps: t('5–6', '8', '12'), sets: t('4', '5', '4'), seals: { planilha: ok(), skill: ok(), script: ok(), validador: ok() } },
-  { week: 4, phase: 'Pico', volume: 'MRV alto', rir: t('1', '1', '0'), reps: t('4–5', '6–8', '10–12'), sets: t('4', '5', '4'), seals: { planilha: ok(), skill: ok(), script: ok(), validador: ok() } },
-  { week: 5, phase: 'Realização', volume: 'MRV / técnicas', rir: t('1', '0–1', '0'), reps: t('3–5', '6–8', '10–12'), sets: t('4', '4', '4'), seals: { planilha: ok(), skill: ok(), script: diff('S em RIR 2'), validador: ok() }, cellDiffs: [{ cell: 'rir.S', text: 'script: 2' }] },
-  { week: 6, phase: 'Deload (obrigatório)', deload: true, volume: 'MEV (50% volume, 2 séries)', rir: t('4', '4', '4'), reps: t('6', '8', '12'), sets: t('2', '2', '2'), seals: { planilha: ok(), skill: ok(), script: ok(), validador: ok() } },
-]
+const periodBeginner = period(
+  [
+    ['Adaptação Anatômica', 'MEV (4–6 séries por grupo)', all('3–4'), ['8', '10', '12'], all('3')],
+    ['Sobrecarga Inicial', 'MEV (6 séries por grupo)', all('3'), ['8', '10', '12'], ['4', '4', '3']],
+    ['Consolidação', 'MAV (8–10 séries por grupo)', ['3', '2–3', '2'], ['8–9', '10–11', '12–13'], ['4', '4', '3'], sv({ script: diff('RIR 2 em todos os tiers (fonte: S em RIR 3)') }), [['S.rir', 'script: 2']]],
+    ['Pico de Volume', 'MAV (10–12 séries por grupo)', ['3', '2–3', '2'], ['9–10', '11–12', '13–15'], ['4', '5', '5'], sv({ script: diff('B com 4 séries e RIR 2 no S') }), [['B.sets', 'script: 4'], ['S.rir', 'script: 2']]],
+    ['Pico de Intensidade', 'MAV (10–12 séries por grupo)', all('2'), ['10', '12', '15'], all('4'), sv({ script: diff('B com 3 séries') }), [['B.sets', 'script: 3']]],
+    ['Deload Ativo', '50% do volume · carga −10%', all('3–4'), ['6–7', '8', '10–12'], all('4'), sv({ validador: miss('não confere se o deload reduz volume') })],
+  ],
+  /deload/i,
+)
+
+const periodIntermediate = period(
+  [
+    ['Acumulação', 'MEV (3 séries)', all('3'), ['6–8', '8–10', '12–15'], all('3')],
+    ['Intensificação', 'MAV inicial (+1 série S)', all('2'), ['6–8', '8–10', '12–15'], ['4', '3', '3']],
+    ['Pico de Volume', 'MAV (+1 série A/B)', ['2', '1–2', '1'], ['6–8', '8–10', '12–15'], all('4')],
+    ['Overreaching Controlado', 'MRV (máximo)', ['1', '0–1', '0'], ['5–6', '8', '12'], all('4')],
+    ['Deload Estruturado', 'MEV (50% volume) · 60% da carga', all('4'), ['6', '8', '12'], all('2')],
+  ],
+  /deload/i,
+)
+
+const periodAdvanced = period(
+  [
+    ['Acumulação Base', 'MEV (3 séries)', all('3'), ['6–8', '8–10', '12–15'], all('3')],
+    ['Acumulação +', 'MAV (+1 série A)', ['2–3', '2', '2'], ['6–8', '8–10', '12–15'], ['3', '4', '3']],
+    ['Intensificação', 'MAV (+1 S/A/B)', ['2', '2', '1'], ['5–6', '8', '12'], ['4', '5', '4']],
+    ['Pico', 'MRV alto', ['1', '1', '0'], ['4–5', '6–8', '10–12'], ['4', '5', '5'], sv({ script: diff('B com 4 séries na S4') }), [['B.sets', 'script: 4']]],
+    ['Realização', 'MRV / técnicas', ['1', '0–1', '0'], ['3–5', '6–8', '10–12'], all('4')],
+    ['Deload', 'MEV (50% volume, 2 séries)', all('4'), ['6', '8', '12'], all('2')],
+  ],
+  /deload/i,
+)
+
+/** Força p/ Corredores: fases por ciclo, sem deload. */
+const periodRunners: { phases: Phase[]; weeks: PeriodWeek[] } = (() => {
+  const phases: Phase[] = [
+    { id: 'base', name: 'BASE', deload: false },
+    { id: 'intensificacao', name: 'INTENSIFICACAO', deload: false },
+    { id: 'transformacao', name: 'TRANSFORMACAO', deload: false },
+    { id: 'polimento', name: 'POLIMENTO', deload: false },
+  ]
+  const seq: [string, string][] = [
+    ['base', 'medio'],
+    ['base', 'medio'],
+    ['base', 'alto'],
+    ['intensificacao', 'alto'],
+    ['intensificacao', 'medio'],
+    ['transformacao', 'medio'],
+    ['transformacao', 'medio'],
+    ['polimento', 'baixo'],
+  ]
+  const weeks = seq.map(([phaseId, volume], i): PeriodWeek => ({ week: i + 1, phaseId, volume, byTier: {}, deload: false, seals: { script: ok() }, cellDiffs: [] }))
+  return { phases, weeks }
+})()
 
 // --- splits --------------------------------------------------------------------
 
+type RawSplit = { id: string; freq: number; n: number; name: string; archetype: string; minutes: string; days: { label: string; exercises: string[] }[]; unknown: string[] }
+
 const SPLIT_SEALS: Record<string, Seals> = {
-  '3x-v3': { planilha: diff('a variação 3 é “Full Body Glúteo”, com Hip Thrust no DIA A', 'nxt-lift-iniciante-v3.xlsx · 3x Semana') },
-  '5x-v4': { script: miss('o script não tem esta variação (sorteia só entre 4)', 'src/data/splits.ts') },
+  '5x-v4': { script: miss('o script não tem esta variação (sorteia só entre 4)', 'mastra:src/data/splits.ts') },
   '6x-v5': { validador: diff('o validador espera 40 min; a skill diz 35–40') },
 }
 
-const splits = (raw: Omit<SplitVariation, 'seals'>[], sources: RuleSource[]): SplitVariation[] =>
-  raw.map((v) => {
-    const seals: Seals = { planilha: ok(), skill: ok(`${v.days.length} dias`), script: ok(), validador: ok(), ...SPLIT_SEALS[v.id] }
-    for (const k of Object.keys(seals) as RuleSource[]) if (!sources.includes(k)) delete seals[k]
-    return { ...v, seals }
-  })
+const splits = (raw: RawSplit[], copies: CopyId[]): Split[] =>
+  raw.map((v) => ({
+    id: v.id,
+    freq: v.freq,
+    name: `V${v.n} · ${v.name}`,
+    archetype: v.archetype,
+    days: v.days,
+    outsideCurated: v.unknown,
+    seals: only({ skill: v.unknown.length ? diff(`fora da lista curada: ${v.unknown.join(', ')}`) : ok(`${v.days.length} dias`), script: ok(), validador: ok(), ...SPLIT_SEALS[v.id] }, copies),
+  }))
 
 // --- lesões --------------------------------------------------------------------
 
-const rule = (region: InjuryRegion, category: string, text: string, seals: Seals = {}): InjuryRule => ({ region, category, text, seals: { planilha: ok(), skill: ok(), script: ok(), validador: ok(), ...seals } })
+const rule = (region: string, category: string, text: string, seals: Seals = {}): InjuryRule => ({ region, category, text, seals: { skill: ok(), script: ok(), validador: ok(), ...seals } })
 
 const injuryRules: InjuryRule[] = [
   rule('joelho', 'Amplitude', 'Leg Press no máximo 90° de flexão · agachamento só até o paralelo · step-up com degrau de até 20 cm'),
-  rule('joelho', 'Obrigatórios', 'Glute Bridge BW ou Hip Thrust BW em pelo menos 1 dia · Dead Bug BW em pelo menos 1 dia', { script: miss('o script não força o Dead Bug', 'nxt-lift-beginer-lesao-script'), validador: ok() }),
+  rule('joelho', 'Obrigatórios', 'Glute Bridge BW ou Hip Thrust BW em pelo menos 1 dia · Dead Bug BW em pelo menos 1 dia', { script: miss('o script não força o Dead Bug') }),
   rule('joelho', 'Evitar', 'Afundo para frente → Passada Reversa ou Step-up'),
-  rule('joelho', 'Volume', 'Semana 1: MMII com 20–30% menos carga · 4 semanas no teto antes de subir carga', { validador: miss('não confere a redução da S1') }),
   rule('ombro', 'Amplitude', 'Supino até 90° · desenvolvimento até a altura dos olhos · puxada para antes do queixo'),
-  rule('ombro', 'Obrigatórios', 'Face Pull na Polia em todo dia com empurrar ou puxar', { planilha: diff('“2× por semana”') }),
-  rule('ombro', 'Evitar', 'Tríceps Francês DB → Tríceps Pulley Corda · Peck Deck → Crucifixo no Crossover'),
-  rule('lombar', 'Amplitude', 'Remadas com apoio no peito · nada de flexão de tronco carregada'),
+  rule('ombro', 'Obrigatórios', 'Face Pull na Polia em todo dia com empurrar ou puxar', { skill: diff('“2× por semana”') }),
   rule('lombar', 'Evitar', 'Remada Curvada DB → Remada Articulada Máquina · Stiff com amplitude reduzida', { script: diff('troca por Remada Baixa Triângulo') }),
-  rule('quadril', 'Amplitude', 'Leg Press sem passar de 90° de quadril · abdução/adução com carga leve'),
   rule('quadril', 'Obrigatórios', 'Glute Bridge BW em pelo menos 1 dia'),
 ]
 
 // --- corrida -------------------------------------------------------------------
 
-const P = (vo2: string, lt2: string, eco: string, mus: string) => ({ vo2, lt2, economia: eco, muscular: mus }) as RunMethod['priority']
-const runSeals = (extra: Seals = {}): Seals => ({ planilha: ok(), skill: ok(), script: ok(), validador: ok(), n8n: ok(), ...extra })
+const runSeals = (extra: Seals = {}): Seals => ({ skill: ok(), script: ok(), ...extra })
 
-// prioridades reais (nxt-run-produto.xlsx · ③ MÉTODOS POR LIMITANTE)
-const runMethods: RunMethod[] = [
-  { name: 'Easy Run', zone: 'Z1/Z2', format: '20–60 min contínuo', priority: P('P1', 'P1', 'P1', 'P1'), seals: runSeals() },
-  { name: 'Long Run', zone: 'Z2 → Z3 final', format: 'Meia: 14–18 km · Maratona: até 32 km', priority: P('P1', 'P2', 'P2', 'P1'), seals: runSeals() },
-  { name: 'VO2max Intervals', zone: 'Z5', format: '6–12 × 400m (rec. 200m)', priority: P('P1', 'P3', 'P2', '—'), seals: runSeals() },
-  { name: 'Tempo Run', zone: 'Z4 / LT2', format: 'Iniciante 15–20 min', priority: P('P2', 'P1', 'P3', 'P2'), seals: runSeals() },
-  { name: 'Cruise Intervals', zone: 'Z4 / LT2', format: '4–6 × 1 km', priority: P('P2', 'P1', 'P3', 'P2'), seals: runSeals({ script: diff('3–5 × 1 km') }) },
-  { name: 'Hill Repeats', zone: 'Z4/Z5', format: '6–12 × 60–90s em subida', priority: P('P2', 'P2', 'P2', 'P1'), seals: runSeals() },
-  { name: 'Progressivo', zone: 'Z2 → Z3/Z4', format: '30–60 min', priority: P('P2', 'P2', 'P2', 'P2'), seals: runSeals() },
-  { name: 'Force Run', zone: 'Z3/Z4', format: '10–25 min em subida moderada', priority: P('P3', 'P2', 'P3', 'P1'), seals: runSeals({ script: miss('método não existe no script', 'nxt-run-script/src/data/methods.ts') }) },
-  { name: 'Strides', zone: 'Z4–Z5 breve', format: '6–10 × 80–100m no fim do Easy', priority: P('P3', 'P3', 'P1', 'P3'), seals: runSeals() },
-  { name: 'Hill Sprints', zone: 'Z5 neuromuscular', format: '6–10 × 8–12s', priority: P('P3', '—', 'P1', 'P2'), seals: runSeals() },
-  { name: 'Drills', zone: 'Z1', format: '15–20 min · A-Skips · Ankling', priority: P('P3', 'P3', 'P1', 'P3'), seals: runSeals({ validador: miss('validador não reconhece Drills como sessão') }) },
-  { name: 'Fartlek', zone: 'Z2–Z4', format: '30–50 min variado', priority: P('P2', 'P2', 'P3', 'P3'), seals: runSeals() },
-  { name: 'Recovery Run', zone: 'Z1', format: '20–30 min, muito leve', priority: P('P3', 'P3', 'P3', 'P3'), seals: runSeals() },
-  { name: 'Walk-Run', zone: 'Z1/Z2', format: 'S1: 30s corrida + 90s caminhada', priority: P('P1', '—', '—', '—'), seals: runSeals({ skill: diff('P1 também para “Saúde”') }) },
-]
+const runMethods: RunningMethod[] = [
+  ['Easy Run', 'base'],
+  ['Long Run', 'base'],
+  ['VO2max Intervals', 'vo2'],
+  ['Tempo Run', 'lt2'],
+  ['Cruise Intervals', 'lt2'],
+  ['Hill Repeats', 'vo2'],
+  ['Strides', 'neuromuscular'],
+  ['Hill Sprints', 'neuromuscular'],
+  ['Recovery Run', 'base'],
+].map(([name, zone], i) => ({ name, zone, seals: runSeals(i === 4 ? { skill: diff('3–5 × 1 km') } : {}) }))
 
-const OBJETIVOS = ['5k / 10k', 'Meia Maratona', 'Maratona', 'Do Zero', 'Saúde']
-const runTemplates: RunTemplate[] = (['vo2', 'lt2', 'economia', 'muscular'] as const).flatMap((l) =>
+const LIMITANTES = ['VO2max', 'LT2', 'Economia', 'Muscular']
+const OBJETIVOS = ['5k10k', 'meia', 'maratona', 'peso', 'zero']
+const QUALITY: Record<string, string> = { VO2max: 'VO2max Intervals', LT2: 'Tempo Run', Economia: 'Strides', Muscular: 'Hill Repeats' }
+
+const runTemplates: RunningTemplate[] = LIMITANTES.flatMap((l) =>
   OBJETIVOS.map((o, i) => ({
     limitante: l,
     objetivo: o,
-    weeks: o === 'Maratona' ? '16–20' : o === 'Meia Maratona' ? '12–16' : o === 'Do Zero' ? '8' : '8–12',
-    sessions: o === 'Do Zero' ? '3×' : '3–5×',
-    quality: { vo2: 'VO2max Intervals', lt2: 'Tempo Run', economia: 'Strides + Hill Sprints', muscular: 'Hill Repeats' }[l],
-    seals: runSeals(l === 'economia' && i === 2 ? { planilha: diff('Long Run com Strides no fim') } : l === 'muscular' && i === 3 ? { script: miss('sem template no script (cai no VO2max)') } : {}),
+    p1: QUALITY[l],
+    p2: o === 'maratona' || o === 'meia' ? 'Long Run' : 'Easy Run',
+    p3: l === 'Economia' ? 'Hill Sprints' : 'Strides',
+    grids: { '3': ['Easy Run', '—', QUALITY[l], '—', 'Easy Run', 'Long Run', '—'] },
+    kmRange: { '3': o === 'maratona' ? '35–45' : '20–25' },
+    seals: runSeals(i === 2 && l === 'Muscular' ? { skill: miss('sem este template na skill') } : {}),
   })),
 )
 
-// progressão real (nxt-run-produto.xlsx · ⑧ PROGRESSÃO DE VOLUME, modo contínuo)
-const runWeeks: PeriodWeek[] = [
-  ['Adaptação', '70% do MEV', 'Z1/Z2 apenas'],
-  ['Adaptação', '85% do MEV', 'Z2 dominante'],
-  ['Adaptação', '100% do MEV', 'Z2 + 1 qualidade leve'],
-  ['Deload', '60% do MEV', 'Z1/Z2 apenas'],
-  ['Desenvolvimento', '110% do MEV', 'Z2 + 1 qualidade'],
-  ['Desenvolvimento', '120% do MEV', 'Z2 + 1–2 qualidades'],
-  ['Desenvolvimento', '130% do MEV', 'Z2 + 2 qualidades'],
-  ['Deload', '70% do MEV', 'Z1/Z2 apenas'],
-].map(([phase, volume, intens], i) => ({
-  week: i + 1,
-  phase,
-  deload: phase === 'Deload',
-  volume: `${volume} · ${intens}`,
-  rir: t('—', '—', '—'),
-  reps: t('—', '—', '—'),
-  sets: t('—', '—', '—'),
-  seals: runSeals(i === 6 ? { script: diff('125% do MEV') } : {}),
-}))
-
 // --- geradores -----------------------------------------------------------------
 
-const LIFT_SOURCES: RuleSource[] = ['planilha', 'skill', 'script', 'lesao', 'video', 'validador', 'n8n']
-const LESAO_SOURCES: RuleSource[] = ['planilha', 'skill', 'script', 'video', 'validador']
+const LIFT: CopyId[] = ['skill', 'script', 'lesao', 'video', 'validador', 'n8n']
+const LESAO: CopyId[] = ['skill', 'script', 'lesao', 'video', 'validador']
+const fixed = (n: number): WeeksRule => ({ kind: 'fixed', n })
 
 export const generatorsByProduct: Record<ProductId, GeneratorRef[]> = {
   'weight-training': [
-    { id: 'nxt-lift-iniciante', label: 'Iniciante', kind: 'base', weeks: 6 },
-    { id: 'nxt-lift-iniciante-lesao', label: 'Iniciante com lesão', kind: 'lesao', weeks: 6 },
-    { id: 'nxt-lift-intermediario', label: 'Intermediário', kind: 'base', weeks: 5 },
-    { id: 'nxt-lift-intermediario-lesao', label: 'Intermediário com lesão', kind: 'lesao', weeks: 5 },
-    { id: 'nxt-lift-avancado', label: 'Avançado', kind: 'base', weeks: 6 },
-    { id: 'nxt-lift-avancado-lesao', label: 'Avançado com lesão', kind: 'lesao', weeks: 6 },
+    { id: 'nxt-lift-iniciante', label: 'Musculação — iniciante', kind: 'base', origin: 'fonte-unica', weeks: fixed(6) },
+    { id: 'nxt-lift-iniciante-lesao', label: 'Musculação — iniciante com lesão', kind: 'lesao', origin: 'script', weeks: fixed(6) },
+    { id: 'nxt-lift-intermediario', label: 'Musculação — intermediário', kind: 'base', origin: 'script', weeks: fixed(5) },
+    { id: 'nxt-lift-intermediario-lesao', label: 'Musculação — intermediário com lesão', kind: 'lesao', origin: 'script', weeks: fixed(5) },
+    { id: 'nxt-lift-avancado', label: 'Musculação — avançado', kind: 'base', origin: 'script', weeks: fixed(6) },
+    { id: 'nxt-lift-avancado-lesao', label: 'Musculação — avançado com lesão', kind: 'lesao', origin: 'script', weeks: fixed(6) },
   ],
-  'strength-runners': [{ id: 'nxt-strength-runners', label: 'Força para corredores', kind: 'base', weeks: 4 }],
-  running: [{ id: 'nxt-run', label: 'Corrida', kind: 'base', weeks: 'race' }],
+  'strength-runners': [{ id: 'nxt-strength-runners', label: 'Força para Corredores', kind: 'base', origin: 'script', weeks: { kind: 'range', min: 4, max: 12, default: 8, byRaceDate: true } }],
+  running: [{ id: 'nxt-run', label: 'Corrida', kind: 'base', origin: 'script', weeks: { kind: 'race' } }],
 }
 
-const rawSplits = splitsIniciante as Omit<SplitVariation, 'seals'>[]
+const NOTICE = { 'fonte-unica': 'as regras vêm da fonte única do gerador', script: 'ainda sem fonte única: mostrando o script, que é o que gera o treino' } as const
+
+const divergentOf = (g: Omit<GeneratorRules, 'divergent' | 'counts' | 'outsideCurated'>) => {
+  const rows: { seals: Seals }[] = [...g.tiers, ...g.exercises, ...g.splits, ...g.periodization, { seals: g.constraints.seals }, ...(g.injuryRules ?? []), ...(g.running?.methods ?? []), ...(g.running?.templates ?? [])]
+  const counts: GeneratorRules['counts'] = {}
+  for (const r of rows)
+    for (const [k, s] of Object.entries(r.seals)) {
+      const c = (counts[k as CopyId] ??= { ok: 0, diff: 0, missing: 0 })
+      c[s!.state === 'ok' ? 'ok' : s!.state]++
+    }
+  return { divergent: rows.filter((r) => Object.values(r.seals).some((s) => s && s.state !== 'ok')).length, counts }
+}
 
 function buildRules(product: ProductId, ref: GeneratorRef): GeneratorRules {
-  const lesao = ref.kind === 'lesao'
-  const sources = lesao ? LESAO_SOURCES : LIFT_SOURCES
-  if (product === 'running')
-    return { ...ref, product, sources: ['planilha', 'skill', 'script', 'validador', 'n8n'], tiers: [], exercises: [], splits: [], periodization: runWeeks, methods: runMethods, templates: runTemplates }
-  const raw = (ref.id.includes('intermediario') ? tiersIntermediario : ref.id.includes('avancado') ? tiersAvancado : tiersIniciante) as RawEx[]
-  const pool = product === 'strength-runners' ? raw.filter((r) => /Quadr|Isquio|Panturr|Core/i.test(r.group)) : raw
-  return {
-    ...ref,
-    product,
-    sources,
-    tiers: tiersFor(ref).map((x) => ({ ...x, seals: Object.fromEntries(Object.entries(x.seals).filter(([k]) => sources.includes(k as RuleSource))) })),
-    exercises: exercises(pool, { lesao, sources }),
-    splits: product === 'strength-runners' ? splits(rawSplits.filter((s) => s.freq <= 3), sources) : splits(rawSplits, sources),
-    periodization: ref.weeks === 5 ? periodIntermediate : ref.id.includes('avancado') ? periodAdvanced : product === 'strength-runners' ? periodBeginner.slice(0, 4) : periodBeginner,
-    ...(lesao ? { injuries: injuryRules } : {}),
+  const base = { id: ref.id, label: ref.label, kind: ref.kind, origin: ref.origin, notice: NOTICE[ref.origin] }
+  let g: Omit<GeneratorRules, 'divergent' | 'counts' | 'outsideCurated'>
+  if (product === 'running') {
+    g = { ...base, copies: ['skill', 'script'], tiers: [], exercises: [], splits: [], phases: ['base', 'especifico', 'pico', 'taper', 'prova'].map((n) => ({ id: n, name: n, deload: false })).concat({ id: 'deload', name: 'deload', deload: true }), periodization: [], constraints: { weeks: { kind: 'race' }, seals: runSeals() }, running: { methods: runMethods, templates: runTemplates } }
+  } else if (product === 'strength-runners') {
+    const raw = (tiersIniciante as RawEx[]).filter((r) => /Quadr|Isquio|Panturr|Core/i.test(r.group))
+    g = {
+      ...base,
+      copies: ['script'],
+      tiers: [
+        { tier: 'S', label: 'T1 (âncora)', role: 'compostos bilaterais pesados — hinge e squat', seals: { script: ok() } },
+        { tier: 'A', label: 'T2 (secundário)', role: 'unilaterais, isquios, glúteo, puxada', seals: { script: ok() } },
+        { tier: 'B', label: 'T3 (acessório)', role: 'panturrilha, tibial, core, prehab', seals: { script: ok() } },
+      ],
+      exercises: exercises(raw, { lesao: false, copies: ['script'] }),
+      splits: [],
+      phases: periodRunners.phases,
+      periodization: periodRunners.weeks,
+      constraints: { weeks: ref.weeks ?? undefined, daysPerWeek: [2, 3], durations: [30, 45, 60, 90], seals: { script: ok() } },
+    }
+  } else {
+    const lesao = ref.kind === 'lesao'
+    const copies = lesao ? LESAO : LIFT
+    const raw = (ref.id.includes('intermediario') ? tiersIntermediario : ref.id.includes('avancado') ? tiersAvancado : tiersIniciante) as RawEx[]
+    const p = ref.id.includes('intermediario') ? periodIntermediate : ref.id.includes('avancado') ? periodAdvanced : periodBeginner
+    g = {
+      ...base,
+      copies,
+      tiers: tiersFor(ref.id).map((x) => ({ ...x, seals: only(x.seals, copies) })),
+      exercises: exercises(raw, { lesao, copies }),
+      splits: splits(splitsIniciante as RawSplit[], copies),
+      phases: p.phases,
+      periodization: p.weeks,
+      constraints: { weeks: ref.weeks ?? undefined, daysPerWeek: [2, 3, 4, 5, 6], durations: ref.id.includes('avancado') ? [60, 75, 90] : [30, 45, 60, 75], seals: { skill: ok(), script: ok() } },
+      ...(lesao ? { injuryRules } : {}),
+    }
   }
+  const outsideCurated = g.splits.flatMap((s) => s.outsideCurated.map((name) => ({ name, where: `split ${s.id}` })))
+  return { ...g, ...divergentOf(g), outsideCurated }
 }
 
-export function rulesMock(product: ProductId, generator?: string): ProductRules {
+export function rulesMock(product: ProductId, generator?: string): RulesView {
   const gens = generatorsByProduct[product]
   const ref = gens.find((g) => g.id === generator) ?? gens[0]
-  return { product, generators: gens, rules: buildRules(product, ref) }
+  return { product, root: 'main', generators: gens, generator: buildRules(product, ref) }
 }
 
 /** Catálogo do app para o autocomplete: nomes das tier-lists + extras, com ou sem vídeo. */
 export const catalogMock: CatalogExercise[] = (() => {
-  const all = new Map<string, CatalogExercise>()
-  for (const r of [...tiersIniciante, ...tiersIntermediario, ...tiersAvancado] as RawEx[]) all.set(r.name, { name: r.name, slug: slug(r.name), group: groupName(r.group), video: videoOf(r.name) })
-  for (const v of videoCatalog) if (!all.has(v.name)) all.set(v.name, { name: v.name, slug: v.name_slug, group: '—', video: v.video_url })
+  const list = new Map<string, CatalogExercise>()
+  for (const r of [...tiersIniciante, ...tiersIntermediario, ...tiersAvancado] as RawEx[]) list.set(r.name, { name: r.name, slug: slug(r.name), group: groupName(r.group), video: videoOf(r.name) })
+  for (const v of videoCatalog) if (!list.has(v.name)) list.set(v.name, { name: v.name, slug: v.name_slug, video: v.video_url })
   for (const [name, group] of [
     ['Agachamento Sumô DB', 'Quadríceps'],
     ['Remada Cavalinho', 'Costas'],
@@ -332,6 +353,6 @@ export const catalogMock: CatalogExercise[] = (() => {
     ['Pullover no Cabo', 'Costas'],
     ['Elevação Frontal DB', 'Ombros'],
   ])
-    all.set(name, { name, slug: slug(name), group, video: name === 'Pullover no Cabo' ? 'https://www.youtube.com/shorts/Lgr9JqdRp3M' : null })
-  return [...all.values()].sort((a, b) => a.name.localeCompare(b.name, 'pt'))
+    list.set(name, { name, slug: slug(name), group, video: name === 'Pullover no Cabo' ? 'https://www.youtube.com/shorts/Lgr9JqdRp3M' : null })
+  return [...list.values()].sort((a, b) => a.name.localeCompare(b.name, 'pt'))
 })()

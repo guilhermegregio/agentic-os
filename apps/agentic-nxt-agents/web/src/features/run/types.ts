@@ -27,21 +27,26 @@ export type CardsMessage = { type: 'nxtag:cards'; day: number; section: 'warmup'
 
 export type CycleWeek = {
   semana: number
+  /** Fase como o produto a define (`phases` do gerador). */
+  phaseId: string
   fase: string
+  /** Só true onde o produto nomeia a fase como deload. */
   deload: boolean
   runId: string
   status: 'ok' | 'failed' | 'running'
   passRate: number | null
-  /** `json` do run daquela semana (vai direto para os cards do app). */
-  json: import('~/lib/types').RunJson
+  /** `json` do run daquela semana (vai direto para os cards do app); `null` enquanto gera ou se falhou. */
+  json: import('~/lib/types').RunJson | null
 }
 
 export type CycleCheck = { text: string; passed: boolean; evidence: string; weeks?: number[] }
 
 /** Uma célula da periodização que não bate (semana × exercício × campo). */
-export type CycleMismatch = { semana: number; exercise: string; field: 'sets' | 'reps' | 'rer'; got: string; want: string }
+export type CycleMismatch = { semana: number; exercise: string; field: 'sets' | 'reps' | 'rir'; got: string; want: string }
 
-export type CycleCompareRow = { semana: number; main: { runId: string; score: number | null }; work: { runId: string; score: number | null }; verdict: 'melhorou' | 'piorou' | 'igual'; changes: string[] }
+export type CycleVerdict = 'melhorou' | 'piorou' | 'igual' | 'diferente' | 'pendente' | 'falhou'
+
+export type CycleCompareRow = { semana: number; main: { runId: string; score: number | null }; work: { runId: string; score: number | null }; verdict: CycleVerdict; changes: string[] }
 
 export type Cycle = {
   id: string

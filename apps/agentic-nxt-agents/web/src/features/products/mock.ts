@@ -161,7 +161,7 @@ const generators: Record<ProductId, Generator[]> = {
 const meta: Record<ProductId, Pick<Product, 'name' | 'icon' | 'description' | 'appPaths' | 'generatorSummary' | 'publishedAt' | 'qualityPassRate'>> = {
   'weight-training': { name: 'Musculação', icon: '🏋', description: 'Treino de academia em 6 semanas, por nível e lesão.', appPaths: ['/plan/weight-training', '/plan/weight-training/preferences'], generatorSummary: '6 scripts (nível × lesão) + aquecimento + mobilidade', publishedAt: daysAgo(4), qualityPassRate: 0.93 },
   'strength-runners': { name: 'Força para Corredores', icon: '🦵', description: 'Força e pliometria para quem corre, 2 ou 3 vezes por semana.', appPaths: ['/plan/strength-runners', '/plan/strength-runners/preferences'], generatorSummary: '1 script determinístico (nível muda volume)', publishedAt: daysAgo(9), qualityPassRate: 0.89 },
-  running: { name: 'Corrida', icon: '🏃', description: 'Planilha de corrida com ou sem prova marcada.', appPaths: ['/plan/running', '/plan/running/preferences'], generatorSummary: '1 script (prova ou contínuo) + calculadora de pace', publishedAt: hoursAgo(26), qualityPassRate: 0.81 },
+  running: { name: 'Corrida', icon: '🏃', description: 'Plano de corrida com ou sem prova marcada.', appPaths: ['/plan/running', '/plan/running/preferences'], generatorSummary: '1 script (prova ou contínuo) + calculadora de pace', publishedAt: hoursAgo(26), qualityPassRate: 0.81 },
 }
 
 export function product(id: ProductId): Product {

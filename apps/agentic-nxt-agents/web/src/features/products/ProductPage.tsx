@@ -2,7 +2,6 @@ import { Link, useParams, useSearchParams } from 'react-router'
 import { AskBtn } from '~/components/Assistant'
 import { Badge, Card, Loading, Tabs } from '~/components/ui'
 import { RulesView } from '~/features/rules/RulesView'
-import { SheetsView } from '~/features/rules/SheetsView'
 import { QuestionsView } from '~/features/sync/QuestionsView'
 import { WorkStepChip } from '~/features/works/WorkStepChip'
 import { ago, cx, pct } from '~/lib/format'
@@ -14,7 +13,7 @@ import { FlowView } from './FlowView'
 import { TestsView } from './TestsView'
 import type { Product } from './types'
 
-type Tab = 'perguntas' | 'fluxo' | 'regras' | 'planilhas' | 'testar' | 'geradores' | 'trabalhos'
+type Tab = 'perguntas' | 'fluxo' | 'regras' | 'testar' | 'geradores' | 'trabalhos'
 
 export function ProductPage() {
   const { id = 'weight-training' } = useParams()
@@ -57,7 +56,6 @@ export function ProductPage() {
           { value: 'fluxo', label: '2 · Como o treino é gerado' },
           { value: 'regras', label: '3 · Regras' },
           { value: 'testar', label: '4 · Testar e comparar' },
-          { value: 'planilhas', label: 'Planilhas' },
           { value: 'geradores', label: 'Geradores' },
           { value: 'trabalhos', label: `Trabalhos (${active.length})` },
         ]}
@@ -66,7 +64,6 @@ export function ProductPage() {
       {tab === 'perguntas' && <QuestionsView product={p.id} />}
       {tab === 'fluxo' && <FlowView flow={p.flow} scenarios={p.scenarios} />}
       {tab === 'regras' && <RulesView product={p.id} />}
-      {tab === 'planilhas' && <SheetsView product={p.id} />}
       {tab === 'testar' && <TestsView product={p} />}
       {tab === 'geradores' && <Generators p={p} />}
       {tab === 'trabalhos' && <ProductWorks p={p} />}

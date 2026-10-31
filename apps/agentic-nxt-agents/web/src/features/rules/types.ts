@@ -1,114 +1,156 @@
-// Regras de um gerador (tiers, exercícios, splits, periodização, lesões, métodos) e onde
-// cada regra está copiada: planilha, skill, script, lesão, vídeo, validador, n8n. Cada
-// cópia tem um selo (✓ igual / ✕ diferente / — ausente) contra a fonte de verdade.
-import type { SealValue } from '~/components/ui'
-import type { ProductId, RepoKey } from '~/lib/types'
+// Regras de um gerador (tiers, exercícios curados, splits, fases e periodização,
+// restrições, lesões; na corrida, métodos e templates) e onde cada regra está copiada:
+// skill, script, lesão, vídeo, validador, n8n. Cada cópia tem um selo (✓ igual /
+// ✕ diferente / — ausente) contra a fonte única do gerador (ou contra o script, enquanto
+// o gerador não tem fonte única).
+//
+// Espelha `server/rules/types.ts` e o modelo do `@agentic-os/nxt-domain` (mudou lá, muda aqui).
+import type { RepoKey, WeeksRule } from '~/lib/types'
 
-/** Lugares onde uma regra pode estar copiada. */
-export type RuleSource = 'planilha' | 'skill' | 'script' | 'lesao' | 'video' | 'validador' | 'n8n'
+/** Lugares onde uma regra está copiada. */
+export type CopyId = 'skill' | 'script' | 'lesao' | 'video' | 'validador' | 'n8n'
 
-export const RULE_SOURCES: { id: RuleSource; label: string; hint: string }[] = [
-  { id: 'planilha', label: 'Planilha', hint: 'xlsx do coach (versão ativa)' },
-  { id: 'skill', label: 'Skill', hint: 'references/*.md' },
-  { id: 'script', label: 'Script', hint: 'src/data/*.ts' },
-  { id: 'lesao', label: 'Lesão', hint: 'versão com lesão' },
-  { id: 'video', label: 'Vídeo', hint: 'catálogo do app' },
-  { id: 'validador', label: 'Validador', hint: 'grade_runs / verify' },
-  { id: 'n8n', label: 'n8n', hint: 'workflow que chama' },
+export const COPIES: { id: CopyId; label: string; short: string; hint: string }[] = [
+  { id: 'skill', label: 'Skill', short: 'skill', hint: 'references/*.md' },
+  { id: 'script', label: 'Script', short: 'script', hint: 'src/data/*.ts' },
+  { id: 'lesao', label: 'Lesão', short: 'lesão', hint: 'versão com lesão' },
+  { id: 'video', label: 'Vídeo', short: 'vídeo', hint: 'catálogo do app' },
+  { id: 'validador', label: 'Validador', short: 'validador', hint: 'grade_runs / verify' },
+  { id: 'n8n', label: 'n8n', short: 'n8n', hint: 'workflow que chama' },
 ]
 
-export type Seals = Partial<Record<RuleSource, SealValue>>
+/** `ref` = "repo:arquivo#símbolo" da cópia. */
+export type Seal = { state: 'ok' | 'diff' | 'missing'; text?: string; ref?: string }
+/** Chave ausente = a cópia não se aplica à regra (a tela mostra —). */
+export type Seals = Partial<Record<CopyId, Seal>>
 
-export type Tier = 'S' | 'A' | 'B'
-export type ExerciseType = 'FIXO' | 'LIVRE' | 'BW' | 'ISO'
-export type InjuryRegion = 'joelho' | 'ombro' | 'lombar' | 'quadril'
+export type RulesOrigin = 'fonte-unica' | 'script'
+export type GeneratorKind = 'base' | 'lesao'
+
+/** 'S' | 'A' | 'B' (e 'ISO', 'P'…); não é fixado no tipo. */
+export type Tier = string
 export type InjuryStatus = 'livre' | 'adaptar' | 'bloqueado'
 
-export const REGIONS: { id: InjuryRegion; label: string; icon: string }[] = [
-  { id: 'joelho', label: 'Joelho/Tornozelo', icon: '🦵' },
-  { id: 'ombro', label: 'Ombro/Cotovelo/Punho', icon: '💪' },
-  { id: 'lombar', label: 'Lombar/Coluna', icon: '🔵' },
-  { id: 'quadril', label: 'Quadril/Coxa', icon: '🍑' },
-]
+export type GeneratorRef = {
+  id: string
+  label: string
+  kind: GeneratorKind
+  origin: RulesOrigin
+  /** `null` = a referência não declara as semanas. */
+  weeks: WeeksRule | null
+}
 
-export type InjuryCell = { status: InjuryStatus; note?: string }
+/** Fase como o produto a define. `deload` só é true onde a cópia a nomeia como deload. */
+export type Phase = { id: string; name: string; deload: boolean; params?: Record<string, unknown> }
 
-export type TierRule = { tier: Tier; label: string; role: string; reps: string; rest: string; cadence: string; seals: Seals }
+export type PeriodCell = { sets?: string; reps?: string; rir?: string }
+
+export type Constraints = { weeks?: WeeksRule; daysPerWeek?: number[]; durations?: number[] }
+
+export type InjuryMark = { status: InjuryStatus; note?: string; substitute?: string }
+
+/** Regra que só existe numa cópia (ex.: exercício na skill e fora do script). */
+type Extra = { extraIn?: CopyId[] }
+
+export type TierRule = { tier: Tier; label?: string; role?: string; reps?: string; rest?: string; cadence?: string; seals: Seals }
 
 export type RuleExercise = {
+  id: string
   name: string
   tier: Tier
-  type: ExerciseType
-  group: string
-  factor: number
-  complexity: 'Básica' | 'Moderada' | 'Avançada'
+  type?: string
+  group?: string
+  factor?: number
+  complexity?: string
+  equipment?: string
   pattern?: string
   obs?: string
-  /** Status por região (só nas versões com lesão). */
-  injuries?: Partial<Record<InjuryRegion, InjuryCell>>
+  /** Por região de lesão (ex.: joelho, ombro). */
+  injury?: Record<string, InjuryMark>
   /** Vídeo no catálogo do app; `null` = o card vai sem vídeo. */
   video: string | null
   seals: Seals
-}
+} & Extra
 
-export type SplitDay = { label: string; exercises: string[] }
-export type SplitVariation = {
+export type SplitDay = { label: string; exercises: string[]; slots?: { group: string; tier: Tier }[] }
+
+export type Split = {
   id: string
   freq: number
-  n: number
   name: string
-  archetype: string
-  minutes: string
+  archetype?: string
   days: SplitDay[]
-  /** Nomes usados no split que não estão na tier-list (o script resolve por sinônimo). */
-  unknown: string[]
+  /** Nomes usados no split que não estão na lista curada (divergência, nunca sinônimo). */
+  outsideCurated: string[]
   seals: Seals
 }
 
 export type PeriodWeek = {
   week: number
-  phase: string
-  deload?: boolean
-  volume: string
-  rir: Record<Tier, string>
-  reps: Record<Tier, string>
-  sets: Record<Tier, string>
+  phaseId: string
+  volume?: string
+  byTier: Record<Tier, PeriodCell>
+  deload: boolean
   seals: Seals
-  /** Células em que alguma cópia diverge (ex.: `sets.B` → "script: 4"). */
-  cellDiffs?: { cell: `${'rir' | 'reps' | 'sets'}.${Tier}`; text: string }[]
+  /** Células em que alguma cópia diverge: `cell` = "<tier>.<campo>" (ex.: "B.sets"), `text` = "script: 4". */
+  cellDiffs: { cell: string; text: string }[]
 }
 
-export type InjuryRule = { region: InjuryRegion; category: string; text: string; seals: Seals }
+export type InjuryRule = { region: string; category: string; text: string; seals: Seals } & Extra
 
-export type RunLimitante = 'vo2' | 'lt2' | 'economia' | 'muscular'
-export const LIMITANTES: { id: RunLimitante; label: string }[] = [
-  { id: 'vo2', label: 'VO2max' },
-  { id: 'lt2', label: 'Limiar (LT2)' },
-  { id: 'economia', label: 'Economia' },
-  { id: 'muscular', label: 'Muscular' },
-]
-export type Priority = 'P1' | 'P2' | 'P3' | '—'
-export type RunMethod = { name: string; zone: string; format: string; priority: Record<RunLimitante, Priority>; seals: Seals }
-export type RunTemplate = { limitante: RunLimitante; objetivo: string; weeks: string; sessions: string; quality: string; seals: Seals }
+/** Método de corrida como a cópia o declara; `name` sempre presente. */
+export type RunningMethod = { name: string; seals: Seals } & Record<string, unknown>
 
-export type GeneratorRef = { id: string; label: string; kind: 'base' | 'lesao'; weeks: number | 'race' }
+/** Template de corrida: limitante × objetivo, grade semanal por frequência. */
+export type RunningTemplate = {
+  limitante: string
+  objetivo: string
+  p1?: string
+  p2?: string
+  p3?: string
+  grids: Record<string, string[]>
+  kmRange?: Record<string, string>
+  seals: Seals
+}
 
-export type GeneratorRules = GeneratorRef & {
-  product: ProductId
-  /** Selos que fazem sentido neste gerador (colunas da tabela). */
-  sources: RuleSource[]
+export type GeneratorRules = {
+  id: string
+  label: string
+  kind: GeneratorKind
+  origin: RulesOrigin
+  /** Aviso da origem; sem fonte única: "ainda sem fonte única: mostrando o script, que é o que gera o treino". */
+  notice: string
+  /** `rules.json` existe mas não passa na validação. */
+  sourceErrors?: string[]
+  /** Cópias que existem para este gerador (colunas dos selos). */
+  copies: CopyId[]
+  /** "Regras com cópia divergente". */
+  divergent: number
+  counts: Partial<Record<CopyId, { ok: number; diff: number; missing: number }>>
   tiers: TierRule[]
   exercises: RuleExercise[]
-  splits: SplitVariation[]
+  splits: Split[]
+  phases: Phase[]
   periodization: PeriodWeek[]
-  injuries?: InjuryRule[]
-  methods?: RunMethod[]
-  templates?: RunTemplate[]
+  constraints: Constraints & { seals: Seals }
+  injuryRules?: InjuryRule[]
+  running?: { methods: RunningMethod[]; templates: RunningTemplate[] }
+  /** Todo nome fora da lista curada e onde apareceu. */
+  outsideCurated: { name: string; where: string }[]
 }
 
-export type ProductRules = { product: ProductId; generators: GeneratorRef[]; rules: GeneratorRules }
+export type RulesView = {
+  product: string
+  /** `main` (o que está no ar) ou o id do trabalho cujos worktrees foram lidos. */
+  root: 'main' | string
+  generators: GeneratorRef[]
+  generator: GeneratorRules
+}
 
-// --- Mudança nas regras (change-set) -------------------------------------------
+/** Exercício do catálogo do app (`GET /api/catalog/exercises`). */
+export type CatalogExercise = { name: string; slug: string; group?: string; video: string | null }
+
+// --- Mudança nas regras (change-set; a T06 liga ao servidor) ----------------------
 
 export type RuleChange =
   | { kind: 'add'; exercise: string; tier: Tier; group: string; video: string | null }
@@ -120,44 +162,11 @@ export type TouchedFile = { repo: RepoKey | 'vault'; path: string; what: string 
 
 export type ChangeSetPreview = { summary: string[]; files: TouchedFile[]; warnings: string[] }
 
-/** Exercício do catálogo do app (o que tem nome canônico e, talvez, vídeo). */
-export type CatalogExercise = { name: string; slug: string; group: string; video: string | null }
-
-// --- Planilhas ------------------------------------------------------------------
+// --- Produto novo (protótipo; a T07 refaz com anexos) ------------------------------
 
 export type SheetTabKind = 'tiers' | 'parametros' | 'split' | 'periodizacao' | 'anamnese' | 'lesoes' | 'metodos' | 'visao' | null
 
-export type SheetTab = { name: string; kind: SheetTabKind; rows: string[][] }
-
-export type SheetSummary = { id: string; file: string; version: string; active: boolean; uploadedAt: string; uploadedBy: string; tabs: number; note?: string }
-
-export type Sheet = SheetSummary & { tabsData: SheetTab[] }
-
-export type SheetDiff = {
-  id: string
-  area: 'Tiers' | 'Exercícios' | 'Splits' | 'Periodização' | 'Lesões' | 'Métodos'
-  item: string
-  sheet: string
-  implemented: string
-  /** Onde o implementado diverge da planilha. */
-  where: RuleSource[]
-  accepted?: { reason: string; by: string; at: string }
-}
-
-export type SheetsReport = { product: ProductId; sheets: SheetSummary[]; diffs: SheetDiff[] }
-
-/** Resultado de subir um xlsx novo para um produto existente. */
-export type UploadAnalysis = {
-  file: string
-  generator: string
-  /** O que mudou contra a planilha ativa. */
-  vsSheet: { area: SheetDiff['area']; item: string; before: string; after: string }[]
-  /** Como fica contra o implementado (skill, script…). */
-  vsImplemented: SheetDiff[]
-  files: TouchedFile[]
-}
-
-/** Resultado de ler um xlsx para criar um produto novo. */
+/** Resultado de ler um arquivo para criar um produto novo. */
 export type Recognition = {
   file: string
   tabs: { name: string; kind: SheetTabKind; summary: string }[]

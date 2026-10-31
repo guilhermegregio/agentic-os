@@ -2,22 +2,34 @@
 import type { ProductId } from '~/lib/types'
 import type { CompareView, GenerateRequest, GenerateResponse, LabCatalog, MastraStatus, Preset, TargetOption } from './types'
 
-const wt = (id: string, label: string, kind: 'script' | 'mastra' = 'script', addons = true, weeks?: number): TargetOption => ({ kind, id, label, group: kind === 'mastra' ? 'workflow completo (Mastra local)' : 'só o gerador (script)', addons, product: 'weight-training', ...(weeks ? { weeks } : {}), ...(kind === 'mastra' ? { costPerWeekUsd: 0.41 } : {}) })
+const LIFT_DAYS = [2, 3, 4, 5, 6]
+const wt = (id: string, label: string, kind: 'script' | 'mastra' = 'script', addons = true, weeks?: number, generatorId?: string): TargetOption => ({
+  kind,
+  id,
+  label,
+  group: kind === 'mastra' ? 'workflow completo (Mastra local)' : 'só o gerador (script)',
+  addons,
+  product: 'weight-training',
+  ...(generatorId ? { generatorId } : {}),
+  ...(weeks ? { weeks, constraints: { daysPerWeek: LIFT_DAYS, durations: [30, 45, 60, 75] } } : {}),
+  cost: kind === 'script' ? { kind: 'zero' } : id === 'treino-from-anamnese' ? { kind: 'none' } : { kind: 'history', min: 0.31, median: 0.41, max: 0.58, runs: 12 },
+})
+const SR = { min: 4, max: 12, default: 8 }
 
 export const catalog: LabCatalog = {
   targets: [
     wt('generate-microcycle-weight-training-free', 'Workflow completo da semana', 'mastra'),
     wt('treino-from-anamnese', 'treino-from-anamnese', 'mastra'),
-    wt('nxt-lift-beginer-script', 'Script iniciante', 'script', true, 6),
-    wt('nxt-lift-beginer-lesao-script', 'Script iniciante com lesão', 'script', true, 6),
-    wt('nxt-lift-intermediate-script', 'Script intermediário', 'script', true, 5),
-    wt('nxt-lift-intermediate-lesao-script', 'Script intermediário com lesão', 'script', true, 5),
-    wt('nxt-lift-advanced-script', 'Script avançado', 'script', true, 6),
-    wt('nxt-lift-advanced-lesao-script', 'Script avançado com lesão', 'script', true, 6),
-    { kind: 'mastra', id: 'generate-microcycle-strength-runners-free', label: 'Workflow completo da semana', group: 'workflow completo (Mastra local)', addons: false, product: 'strength-runners', weeks: 4, costPerWeekUsd: 0.38 },
-    { kind: 'script', id: 'nxt-strength-runners-script', label: 'Script de força para corredores', group: 'só o gerador (script)', addons: false, product: 'strength-runners', weeks: 4 },
-    { kind: 'mastra', id: 'generate-microcycle-running-free', label: 'Workflow completo da semana', group: 'workflow completo (Mastra local)', addons: false, product: 'running', weeks: 'race', costPerWeekUsd: 0.29 },
-    { kind: 'script', id: 'nxt-run-script', label: 'Script de corrida', group: 'só o gerador (script)', addons: false, product: 'running', weeks: 'race' },
+    wt('nxt-lift-beginer-script', 'Script iniciante', 'script', true, 6, 'nxt-lift-iniciante'),
+    wt('nxt-lift-beginer-lesao-script', 'Script iniciante com lesão', 'script', true, 6, 'nxt-lift-iniciante-lesao'),
+    wt('nxt-lift-intermediate-script', 'Script intermediário', 'script', true, 5, 'nxt-lift-intermediario'),
+    wt('nxt-lift-intermediate-lesao-script', 'Script intermediário com lesão', 'script', true, 5, 'nxt-lift-intermediario-lesao'),
+    wt('nxt-lift-advanced-script', 'Script avançado', 'script', true, 6, 'nxt-lift-avancado'),
+    wt('nxt-lift-advanced-lesao-script', 'Script avançado com lesão', 'script', true, 6, 'nxt-lift-avancado-lesao'),
+    { kind: 'mastra', id: 'generate-microcycle-strength-runners-free', label: 'Workflow completo da semana', group: 'workflow completo (Mastra local)', addons: false, product: 'strength-runners', weeks: SR, constraints: { daysPerWeek: [2, 3], durations: [30, 45, 60, 90] }, cost: { kind: 'none' } },
+    { kind: 'script', id: 'nxt-strength-runners-script', label: 'Script de força para corredores', group: 'só o gerador (script)', addons: false, product: 'strength-runners', generatorId: 'nxt-strength-runners', weeks: SR, constraints: { daysPerWeek: [2, 3], durations: [30, 45, 60, 90] }, cost: { kind: 'zero' } },
+    { kind: 'mastra', id: 'generate-microcycle-running-free', label: 'Workflow completo da semana', group: 'workflow completo (Mastra local)', addons: false, product: 'running', weeks: 'race', cost: { kind: 'history', min: 0.22, median: 0.29, max: 0.35, runs: 4 } },
+    { kind: 'script', id: 'nxt-run-script', label: 'Script de corrida', group: 'só o gerador (script)', addons: false, product: 'running', generatorId: 'nxt-run', weeks: 'race', cost: { kind: 'zero' } },
   ],
   sources: [
     { kind: 'main', label: 'No ar (main)' },

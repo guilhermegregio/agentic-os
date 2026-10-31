@@ -216,7 +216,9 @@ export function Stepper({ steps, current, compact }: { steps: readonly string[];
 
 // --- Vocabulário de pareamento -------------------------------------------------
 // O mesmo da tabela "Perguntas da anamnese": verde = bate, vermelho = diferente,
-// amarelo = falta. Usado também nos selos de onde uma regra está (Regras, Planilhas).
+// amarelo = falta. Usado também nos selos de onde uma regra está (Regras).
+// Símbolo único: ausente e "não se aplica" são sempre `—`; a diferença fica na cor e no
+// texto (`sealLabel`), nunca em outro símbolo.
 
 export type PairState = 'ok' | 'diff' | 'missing' | 'free' | 'n/a'
 
@@ -227,21 +229,21 @@ export const pairCls: Record<PairState, string> = {
   free: 'border-info/30 bg-info/10 text-info',
   'n/a': 'border-border text-muted-foreground',
 }
-export const pairIcon: Record<PairState, string> = { ok: '✓', diff: '✕', missing: '!', free: '~', 'n/a': '—' }
+export const pairIcon: Record<PairState, string> = { ok: '✓', diff: '✕', missing: '—', free: '~', 'n/a': '—' }
 
 /** Estados de um selo de regra: ✓ igual / ✕ diferente / — ausente (e "não se aplica"). */
 export type SealState = 'ok' | 'diff' | 'missing' | 'n/a'
-export const sealIcon: Record<SealState, string> = { ok: '✓', diff: '✕', missing: '—', 'n/a': '' }
+export const sealIcon: Record<SealState, string> = { ok: '✓', diff: '✕', missing: '—', 'n/a': '—' }
 export const sealLabel: Record<SealState, string> = { ok: 'igual', diff: 'diferente', missing: 'ausente', 'n/a': 'não se aplica' }
 
 export type SealValue = { state: SealState; text?: string; ref?: string }
 
-/** Um selo: ícone na cor do pareamento; `label` curto (ex.: "planilha") quando fora de tabela. */
+/** Um selo: ícone na cor do pareamento; `label` curto (ex.: "skill") quando fora de tabela. */
 export function Seal({ seal, label, title }: { seal?: SealValue; label?: string; title?: string }) {
   const st = seal?.state ?? 'n/a'
   const tip = [title ?? label, sealLabel[st], seal?.text, seal?.ref].filter(Boolean).join(' · ')
   if (st === 'n/a')
-    return label ? <span title={tip} className="inline-flex h-6 items-center rounded border border-dashed border-border/60 px-1.5 text-xs text-muted-foreground/50">{label}</span> : <span className="text-muted-foreground/30">·</span>
+    return label ? <span title={tip} className="inline-flex h-6 items-center rounded border border-dashed border-border/60 px-1.5 text-xs text-muted-foreground/50">— {label}</span> : <span title={tip} aria-label={sealLabel[st]} className="text-muted-foreground/40">—</span>
   return (
     <span title={tip} className={cx('inline-flex h-6 min-w-6 items-center justify-center gap-1 rounded border px-1.5 font-mono text-[13px] font-bold leading-none', pairCls[st])}>
       {sealIcon[st]}
@@ -260,7 +262,7 @@ export function SealLegend() {
         </span>
       ))}
       <span className="inline-flex items-center gap-1">
-        <span className="text-muted-foreground/40">·</span> não se aplica a esta regra
+        <span className="text-muted-foreground/40">—</span> não se aplica a esta regra
       </span>
     </div>
   )

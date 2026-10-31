@@ -7,25 +7,42 @@
 // 3. kb falso: `kb dev start` cria o plano em memória; `POST /api/__e2e/works/:id/operate`
 //    faz o papel do operador (commit no worktree + plano aprovado com a task em review).
 //
+// O Publicar SEMPRE usa receitas falsas (`fakeRecipes`): só `git` de leitura/merge nas
+// "mains" do sandbox, `echo` e `node -e` — nenhum `make`, `ssh` ou `push`, conferido no boot.
+//
+// Modo acesso (`NXTAG_E2E_ACCESS=1`, o servidor dos projetos `acesso` e `mobile`): tokens
+// com capacidades e auditoria como no boot real (`createAccess`), o `web/dist` servido na
+// mesma porta (`NXTAG_E2E_WEB_DIST`, origem única) e o Publicar ligado só se o ambiente
+// trouxer `NXTAG_DEPLOY=1` (o `playwright.config.ts` põe só neste servidor).
+//
 // Uso: `tsx e2e/server.ts` (o `playwright.config.ts` sobe isto e o Vite).
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { serve } from '@hono/node-server'
 import { Hono } from 'hono'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import type { SessionManager, ToolGuard, UiEvent, UiEventBody } from '@agentic-os/agent-runtime'
 import { procs } from '@agentic-os/devtools'
-import { REPO_NAMES } from '@agentic-os/nxt-domain'
+import { REPO_NAMES, type RepoKey } from '@agentic-os/nxt-domain'
+import { createAccess } from '../server/access/access.js'
 import { discoverFeatures } from '../server/boot/app.js'
 import { configureLibs } from '../server/boot/boot.js'
 import { loadConfig, SERVER_DIR } from '../server/boot/config.js'
 import type { AppContext, RegisterFeature } from '../server/boot/context.js'
+import { hasWebDist, registerWeb } from '../server/boot/web.js'
+import { deployEnabled, MASTRA_TAG_PATTERN, mastraRecipe, mergeOnlyRecipe, REPO_ORDER, type Cmd, type Recipe, type RecipeSource } from '../server/deploy/recipes.js'
+import { mount as mountDeploy } from '../server/deploy/routes.js'
+import { DeployService } from '../server/deploy/service.js'
 import { depsFrom, mount } from '../server/works/routes.js'
 import { WorksService, type PlanLike } from '../server/works/service.js'
 import { createSandbox, linkMastraModules, realMainsState, sandboxPaths, type Sandbox } from './sandbox.js'
 
 export const E2E_API_PORT = Number(process.env.NXTAG_E2E_API_PORT ?? 4767)
+/** Tokens, capacidades e auditoria de verdade (projetos `acesso` e `mobile`). */
+const WITH_ACCESS = process.env.NXTAG_E2E_ACCESS === '1'
+/** `web/dist` buildado para servir na mesma porta da API (relativo à pasta do app). */
+const WEB_DIST = process.env.NXTAG_E2E_WEB_DIST ? resolve(fileURLToPath(new URL('..', import.meta.url)), process.env.NXTAG_E2E_WEB_DIST) : null
 
 // --- operador falso ---------------------------------------------------------------
 
@@ -189,6 +206,50 @@ function seedFixedRun(dataDir: string) {
   writeFileSync(join(dataDir, 'runs', `${BROKEN_RUN_ID}.json`), JSON.stringify(broken, null, 2))
 }
 
+// --- receitas falsas do Publicar ---------------------------------------------------------
+
+/** Tag "no ar" que a receita falsa anota (no lugar do `docker inspect` via ssh). */
+export const FAKE_MASTRA_TAG = 'e2e-20261031'
+
+/** Passo `node -e <js> [args…]` (o único "comando de produção" das receitas falsas). */
+const node = (id: string, label: string, js: string, o: { prod?: boolean; args?: string[] } = {}): Cmd => ({ id, label, argv: ['node', '-e', js, ...(o.args ?? [])], cwd: 'main', ...(o.prod ? { prod: true } : {}) })
+
+/**
+ * Mesmo formato das receitas reais (`recipes.ts`), com os passos de produção trocados por
+ * `node -e` que só imprime: Mastra = main limpa → `git merge --ff-only` (na "main" do
+ * sandbox) → anotar a tag (echo) → "deploy" (falso), com rollback para a tag anotada;
+ * nxt-training-agents = a receita real "só merge" (git no sandbox, sem rollback).
+ */
+export const fakeRecipes: RecipeSource = async ({ repos }) => {
+  const out: Recipe[] = []
+  for (const repo of REPO_ORDER.filter((r: RepoKey) => repos.includes(r))) {
+    if (repo !== 'mastra') {
+      out.push(mergeOnlyRecipe(repo))
+      continue
+    }
+    const real = mastraRecipe({ mastraSshHost: 'e2e-sem-ssh' })
+    const pick = (list: Cmd[], suffix: string) => list.find((c) => c.id.endsWith(suffix))!
+    const tag: Cmd = { id: 'mastra-tag', label: 'Anotar a tag do Mastra que está no ar (falso: echo)', argv: ['echo', `mastra-prod:${FAKE_MASTRA_TAG}`], cwd: 'main', expect: { kind: 'capture', name: 'tag', pattern: MASTRA_TAG_PATTERN } }
+    out.push({
+      ...real,
+      label: 'Mastra (falsa, e2e)',
+      target: 'lugar nenhum (e2e)',
+      steps: [pick(real.steps, '-clean'), pick(real.steps, '-merge'), tag, node('mastra-deploy', 'Publicar o Mastra (falso: só imprime)', "console.log('deploy-mastra falso do e2e: nada saiu desta máquina')", { prod: true })],
+      rollback: [node('mastra-rollback', 'Voltar o Mastra para a tag anotada (falso: só imprime)', "console.log('rollback falso do e2e:', process.argv[1])", { prod: true, args: ['TAG=<tag>'] })],
+      dryRunChecks: [pick(real.dryRunChecks, '-clean'), pick(real.dryRunChecks, '-ff-check'), { id: 'vps-ssh', label: 'Servidor alcançável (falso: echo)', argv: ['echo', 'ok'], cwd: 'main' }, tag],
+    })
+  }
+  for (const r of out) for (const c of [...r.steps, ...(r.rollback ?? []), ...r.dryRunChecks]) assertHarmless(c)
+  return out
+}
+
+/** Trava do e2e: nenhum passo de receita pode ser outra coisa que git local, echo ou node -e. */
+function assertHarmless(c: Cmd) {
+  const [bin, sub] = c.argv
+  const ok = bin === 'echo' || (bin === 'node' && sub === '-e') || (bin === 'git' && ['status', 'merge-base', 'merge', '--no-optional-locks'].includes(sub!) && !c.argv.includes('push'))
+  if (!ok) throw new Error(`e2e: passo de receita proibido no e2e: ${c.argv.join(' ')}`)
+}
+
 // --- boot ---------------------------------------------------------------------------
 
 async function main() {
@@ -218,11 +279,14 @@ async function main() {
   }
   const sessions = fakeSessions(sb)
   const kb = fakeKb(cfg.kbVault)
-  const ctx: AppContext = { cfg, roots: cfg.repos, sessions: sessions.mgr, procs, kb: kb.kb, dataDir: cfg.dataDir }
+  // como no boot real (`server/boot/server.ts`): tokens em DATA_DIR/access, loopback de verdade = operador
+  const access = WITH_ACCESS ? createAccess({ dataDir: cfg.dataDir, loopbackRole: cfg.loopbackRole }) : undefined
+  const ctx: AppContext = { cfg, roots: cfg.repos, sessions: sessions.mgr, procs, kb: kb.kb, dataDir: cfg.dataDir, ...(access ? { access } : {}) }
 
   const app = new Hono()
+  access?.install(app)
   const features: string[] = []
-  app.get('/api/health', (c) => c.json({ ok: true, e2e: true, features, roots: ctx.roots, dataDir: ctx.dataDir }))
+  app.get('/api/health', (c) => c.json({ ok: true, e2e: true, access: !!access, deploy: deployEnabled(), features, roots: ctx.roots, dataDir: ctx.dataDir }))
 
   // só para o e2e: o papel do operador e a prova de que as mains reais não mudaram
   app.post('/api/__e2e/works/:id/operate', async (c) => {
@@ -239,19 +303,26 @@ async function main() {
     return c.json({ sandbox: sb.roots, changed, before: realBefore, now })
   })
 
+  // sem `pnpm install` nos worktrees do sandbox (os `node_modules` são linkados no operate)
+  const works = new WorksService({ ...depsFrom(ctx), install: false, readEvents: async (id) => sessions.events.get(id) ?? [] })
   for (const f of await discoverFeatures(SERVER_DIR)) {
-    if (f.name === 'works') {
-      // sem `pnpm install` nos worktrees do sandbox (os `node_modules` são linkados no operate)
-      mount(app, new WorksService({ ...depsFrom(ctx), install: false, readEvents: async (id) => sessions.events.get(id) ?? [] }))
+    if (f.name === 'works') mount(app, works)
+    else if (f.name === 'deploy') {
+      // receitas SEMPRE falsas no e2e; ligado só com NXTAG_DEPLOY=1 no ambiente deste servidor
+      mountDeploy(app, new DeployService({ works, roots: ctx.roots, recipes: fakeRecipes, enabled: () => deployEnabled(), dataDir: ctx.dataDir, ...(access ? { audit: (e) => void access.audit.log(e) } : {}) }))
     } else {
       const mod = (await import(pathToFileURL(f.file).href)) as { register: RegisterFeature }
       await mod.register(app, ctx)
     }
     features.push(f.name)
   }
+  if (WEB_DIST) {
+    if (!hasWebDist(WEB_DIST)) throw new Error(`e2e: NXTAG_E2E_WEB_DIST=${WEB_DIST} sem index.html (o playwright.config builda antes)`)
+    registerWeb(app, WEB_DIST)
+  }
 
   serve({ fetch: app.fetch, port: cfg.port, hostname: cfg.host }, (info) => {
-    console.log(`agentic-nxt-agents (e2e) em http://127.0.0.1:${info.port} — sandbox ${sb.dir}; repos: ${Object.entries(sb.roots).map(([k, v]) => `${k}=${v}`).join(' ')}; features: ${features.join(', ')}`)
+    console.log(`agentic-nxt-agents (e2e) em http://127.0.0.1:${info.port} — sandbox ${sb.dir}; repos: ${Object.entries(sb.roots).map(([k, v]) => `${k}=${v}`).join(' ')}; features: ${features.join(', ')}; acesso: ${access ? 'tokens' : 'sem controle'}; publicar: ${deployEnabled() ? 'ligado (receita falsa)' : 'desligado'}; web: ${WEB_DIST ?? 'Vite à parte'}`)
     console.log(`mains reais lidas: ${Object.values(REPO_NAMES).join(', ')}`)
   })
   const bye = async () => {

@@ -3,13 +3,23 @@ import { mkdirSync, mkdtempSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { checkTool, deniedCommand, GUARD_PREFIX, isInside, tokenize, unwrap } from './guard.js'
+import { checkTool, deniedCommand, deniedWrite, GUARD_PREFIX, isInside, shellWrites, tokenize, unwrap } from './guard.js'
 
 test('tokenize: separadores, aspas e $(...)', () => {
   assert.deepEqual(tokenize(`cd ~/x && make deploy-mastra; echo "a b" | tee 'c d'`).words, [['cd', '~/x'], ['make', 'deploy-mastra'], ['echo', 'a b'], ['tee', 'c d']])
   assert.deepEqual(tokenize('echo $(git push origin main)').nested, ['git push origin main'])
   assert.deepEqual(tokenize('echo "x $(git push) y"').nested, ['git push'])
-  assert.deepEqual(tokenize('ls >> out.txt').words, [['ls', 'out.txt']])
+  assert.deepEqual(tokenize('ls >> out.txt').words, [['ls']])
+})
+
+test('tokenize: alvos de redirecionamento de escrita ficam fora do argv', () => {
+  assert.deepEqual(tokenize('ls >> out.txt').commands, [{ argv: ['ls'], writes: ['out.txt'] }])
+  assert.deepEqual(tokenize('echo x>a; cat <in 2>&1 >b').commands, [
+    { argv: ['echo', 'x'], writes: ['a'] },
+    { argv: ['cat'], writes: ['b'] },
+  ])
+  assert.deepEqual(tokenize('make 2>/dev/null &>log.txt').commands, [{ argv: ['make'], writes: ['/dev/null', 'log.txt'] }])
+  assert.deepEqual(tokenize('> "a b"').commands, [{ argv: [], writes: ['a b'] }])
 })
 
 test('unwrap: env, sudo, timeout, pnpm exec, npx', () => {
@@ -139,4 +149,80 @@ test('checkTool: escrita só dentro dos worktrees do trabalho', () => {
   assert.match(checkTool('Edit', { file_path: join(wt, 'a.ts') }, { cwd: wt, writableRoots: () => [] }) ?? '', /ainda não tem worktree/)
   assert.ok(isInside(wt, [wt]))
   assert.ok(!isInside(`${wt}-outro/a.ts`, [wt]), 'prefixo de nome não conta')
+})
+
+// Cenário: "Escrita fora do worktree é negada" — escrita via Bash (lacuna achada na T02)
+test('shellWrites: redirecionamento, tee, sed -i, cp/mv/rm, git -C, cd na linha', () => {
+  const w = (cmd: string) => shellWrites(cmd, '/w').map((x) => x.path)
+  assert.deepEqual(w('echo x > a.txt'), ['/w/a.txt'])
+  assert.deepEqual(w('echo x | tee -a /m/a /m/b'), ['/m/a', '/m/b'])
+  assert.deepEqual(w("sed -i 's/a/b/' /m/x.ts /m/y.ts"), ['/m/x.ts', '/m/y.ts'])
+  assert.deepEqual(w("sed -E -i.bak -e 's/a/b/' /m/x.ts"), ['/m/x.ts'])
+  assert.deepEqual(w("sed 's/a/b/' /m/x.ts"), [], 'sed sem -i só lê')
+  assert.deepEqual(w("perl -pi -e 's/a/b/' /m/x"), ['/m/x'])
+  assert.deepEqual(w('cp -r src /m/dst'), ['/m/dst'])
+  assert.deepEqual(w('cp -t /m/dir a b'), ['/m/dir'])
+  assert.deepEqual(w('mv /m/a /w/b'), ['/m/a', '/w/b'], 'mv tira da origem')
+  assert.deepEqual(w('rm -rf /m/x'), ['/m/x'])
+  assert.deepEqual(w('git -C /m commit -m x'), ['/m'])
+  assert.deepEqual(w('git -C /m checkout -b feat'), ['/m'])
+  assert.deepEqual(w('git -C /m reset --hard'), ['/m'])
+  assert.deepEqual(w('git -C /m status'), [])
+  assert.deepEqual(w('git -C /m stash list'), [])
+  assert.deepEqual(w('git -C /m worktree list'), [])
+  assert.deepEqual(w('cd /m && git commit -am x'), ['/m'])
+  assert.deepEqual(w("bash -c 'cd /m; echo x >> y'"), ['/m/y'])
+  assert.deepEqual(w('echo $(tee /m/z < a)'), ['/m/z'])
+  assert.deepEqual(w('pnpm test 2>&1 | tail -20'), [])
+  assert.deepEqual(w('rg x > /dev/null'), [])
+})
+
+test('deniedWrite/checkTool: Bash não escreve na main dos repos NXT', () => {
+  const root = mkdtempSync(join(tmpdir(), 'nxtag-guard-bash-'))
+  const main = join(root, 'code', 'nxtapp-vps')
+  const app = join(root, 'code', 'nxt-app-workout')
+  const wt = join(root, 'code', 'worktrees', 'nxtapp-vps-feat-x')
+  for (const d of [main, app, wt]) mkdirSync(d, { recursive: true })
+  const opts = { cwd: wt, writableRoots: () => [wt], protectedRoots: () => [main, app] }
+  const denied = (cmd: string) => checkTool('Bash', { command: cmd }, opts)
+
+  const DENIED_WRITES = [
+    `echo x > ${main}/x`,
+    `echo x >> ${main}/apps/nxt-agents/a.ts`,
+    `printf x | tee ${main}/x`,
+    `sed -i 's/a/b/' ${app}/packages/anamnese-core/src/x.ts`,
+    `cp a.ts ${main}/src/a.ts`,
+    `mv ${main}/src/a.ts ./a.ts`,
+    `rm -rf ${main}/specs`,
+    `git -C ${main} commit -am "fix"`,
+    `git -C ${main} checkout -b feat/x`,
+    `git -C ${main} reset --hard HEAD~1`,
+    `cd ${main} && git commit -m x`,
+    `cd ../../nxtapp-vps && echo x > y`,
+    `bash -c 'echo x > ${main}/x'`,
+    `touch ${app}/novo.ts`,
+  ]
+  for (const cmd of DENIED_WRITES) {
+    const r = denied(cmd)
+    assert.ok(r?.startsWith(GUARD_PREFIX), `deveria negar: ${cmd}`)
+    assert.match(r!, /main de um repo NXT/, cmd)
+  }
+
+  const ALLOWED_WRITES = [
+    `echo x > ${wt}/x`,
+    'echo x > rel.txt',
+    `sed -i 's/a/b/' ${wt}/src/a.ts`,
+    `cp ${main}/src/a.ts ${wt}/src/a.ts`,
+    `git -C ${wt} commit -am x`,
+    'git commit -m x',
+    `git -C ${main} status`,
+    `git -C ${main} log --oneline -5`,
+    `cat ${main}/Makefile > ${wt}/Makefile.copy`,
+    `rg deploy ${main} > /dev/null`,
+    'pnpm test > ~/code/.scratchpad/out.txt 2>&1',
+  ]
+  for (const cmd of ALLOWED_WRITES) assert.equal(denied(cmd), null, `deveria liberar: ${cmd}`)
+
+  assert.equal(deniedWrite(`echo > ${main}/x`, { ...opts, writableRoots: () => [] })?.path, join(main, 'x'), 'sem worktree a main continua protegida')
+  assert.match(checkTool('Bash', { command: `echo > ${main}/x` }, { ...opts, writableRoots: () => [] }) ?? '', /depois de preparar o worktree/)
 })

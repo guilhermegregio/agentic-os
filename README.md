@@ -19,6 +19,9 @@ Workspace pnpm + Nx (só task runner e grafo — sem build, o TS roda direto no 
 | `@agentic-os/agent-runtime` | `packages/agent-runtime/` | `scope:shared`, `type:lib` | sessões do Claude Agent SDK, persistência, preço/custos, probe da conta, settings |
 | `@agentic-os/devtools` | `packages/devtools/` | `scope:shared`, `type:lib` | herdr, worktrees, descoberta de subprojetos, catálogo de comandos, processos gerenciados |
 | `@agentic-os/kb-harness` | `packages/kb-harness/` | `scope:shared`, `type:lib` | leitura do harness `kb`: planos, tasks, contratos, atividade, detalhe e criação de projeto |
+| `agentic-nxt-agents` | `apps/agentic-nxt-agents/` (`server/`) | `scope:nxt`, `type:app` | API Hono (envs `NXTAG_*`) para operar os agents de geração de treino da NXT — trabalhos em worktree, operador com guard de deploy, Lab, runs, qualidade. Ver [`apps/agentic-nxt-agents/README.md`](apps/agentic-nxt-agents/README.md) |
+| `agentic-nxt-agents-web` | `apps/agentic-nxt-agents/web/` | `scope:nxt`, `type:app` | web Vite + React do agentic-nxt-agents, com os cards reais do nxt-app-workout |
+| `@agentic-os/nxt-domain` | `packages/nxt-domain/` | `scope:nxt`, `type:lib` | domínio NXT: registry dos repos, catálogo de perguntas × lugares, fluxos do Mastra, drift |
 
 Os packages não leem env nem conhecem o Jarvis: cada um expõe um `configure…()` que o
 app chama no boot. Fronteiras checadas pelo `@nx/enforce-module-boundaries`
@@ -42,6 +45,11 @@ pnpm test              # nx run-many -t test (node:test via tsx, só nos package
 pnpm lint              # nx run-many -t lint (fronteiras entre projetos)
 pnpm nx run-many -t typecheck,test,lint   # tudo, com cache do nx
 ```
+
+O **agentic-nxt-agents** sobe à parte (API 4748 + web 5178; e2e com Playwright em
+`pnpm nx e2e agentic-nxt-agents`) — como rodar, envs `NXTAG_*` e pré-requisitos do Mastra
+local estão em [`apps/agentic-nxt-agents/README.md`](apps/agentic-nxt-agents/README.md).
+Gates dele: `pnpm nx run-many -t typecheck,test,lint` e `pnpm nx build agentic-nxt-agents-web`.
 
 Num projeto só: `pnpm nx test devtools`, `pnpm nx lint jarvis`. Para ler a saída sem a
 TUI do nx: `NX_TUI=false pnpm nx … --outputStyle=static`.

@@ -15,7 +15,7 @@
     },
     "typecheck": {
       "executor": "nx:run-commands",
-      "options": { "command": "tsc --noEmit -p tsconfig.json", "cwd": "{projectRoot}" }
+      "options": { "command": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p e2e/tsconfig.json", "cwd": "{projectRoot}" }
     },
     "test": {
       "executor": "nx:run-commands",
@@ -23,7 +23,14 @@
     },
     "lint": {
       "executor": "nx:run-commands",
-      "options": { "command": "eslint server", "cwd": "{projectRoot}" }
+      "options": { "command": "eslint server e2e", "cwd": "{projectRoot}" }
+    },
+    "e2e": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "PLAYWRIGHT_BROWSERS_PATH=\"${PLAYWRIGHT_BROWSERS_PATH:-$(nix build 'nixpkgs#playwright-driver.browsers' --no-link --print-out-paths)}\" PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS=true playwright test -c e2e/playwright.config.ts",
+        "cwd": "{projectRoot}"
+      }
     }
   }
 }

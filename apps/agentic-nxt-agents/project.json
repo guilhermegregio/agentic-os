@@ -11,11 +11,16 @@
     },
     "start": {
       "executor": "nx:run-commands",
+      "dependsOn": ["agentic-nxt-agents-web:build"],
       "options": { "command": "tsx apps/agentic-nxt-agents/server/boot/server.ts", "cwd": "{workspaceRoot}" }
     },
     "access": {
       "executor": "nx:run-commands",
       "options": { "command": "tsx apps/agentic-nxt-agents/server/access/cli.ts", "cwd": "{workspaceRoot}" }
+    },
+    "remote-info": {
+      "executor": "nx:run-commands",
+      "options": { "command": "tsx apps/agentic-nxt-agents/server/boot/remote-info.ts", "cwd": "{workspaceRoot}" }
     },
     "typecheck": {
       "executor": "nx:run-commands",

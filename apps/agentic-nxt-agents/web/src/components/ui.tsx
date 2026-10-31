@@ -13,9 +13,9 @@ export function Card({ title, actions, children, className, pad = true }: {
   return (
     <section className={cx('rounded-lg border border-border bg-card', className)}>
       {(title || actions) && (
-        <header className="flex items-center justify-between gap-3 border-b border-border px-4 py-2.5">
+        <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-4 py-2.5">
           <h2 className="text-[15px] font-semibold tracking-wide text-foreground">{title}</h2>
-          {actions && <div className="flex items-center gap-2">{actions}</div>}
+          {actions && <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div>}
         </header>
       )}
       <div className={pad ? 'p-4' : undefined}>{children}</div>
@@ -78,14 +78,14 @@ export function Tabs<T extends string>({ value, onChange, items, className }: {
   className?: string
 }) {
   return (
-    <div className={cx('inline-flex gap-1 rounded-md border border-border bg-secondary p-0.5', className)}>
+    <div className={cx('inline-flex max-w-full gap-1 overflow-x-auto rounded-md border border-border bg-secondary p-0.5', className)}>
       {items.map((it) => (
         <button
           key={it.value}
           type="button"
           onClick={() => onChange(it.value)}
           className={cx(
-            'rounded px-2.5 py-1 text-[13px] font-medium transition-colors',
+            'shrink-0 whitespace-nowrap rounded px-2.5 py-1 text-[13px] font-medium transition-colors',
             it.value === value ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground',
           )}
         >
@@ -100,10 +100,10 @@ export function PageHeader({ title, subtitle, actions }: { title: ReactNode; sub
   return (
     <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 className="font-display text-[28px] font-bold text-foreground">{title}</h1>
+        <h1 className="font-display text-[24px] font-bold text-foreground md:text-[28px]">{title}</h1>
         {subtitle && <p className="mt-1 text-[15px] text-muted-foreground">{subtitle}</p>}
       </div>
-      {actions && <div className="flex items-center gap-2">{actions}</div>}
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
   )
 }

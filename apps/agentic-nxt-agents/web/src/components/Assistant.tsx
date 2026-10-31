@@ -1,16 +1,30 @@
 // "Pedir ajuste": abre de qualquer tela com o contexto preenchido (produto, pergunta,
 // gerador…). No real, `POST /api/works` com `{ product?, about?, text, workId? }`: sem
 // `workId` cria o trabalho e o texto vira a primeira mensagem do operador.
-import { createContext, useContext, useState, type ReactNode } from 'react'
+import { createContext, useContext, useState, type ComponentProps, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { post } from '~/lib/http'
 import { PRODUCTS, type ProductId } from '~/lib/types'
+import { DenyNote, GuardBtn, useCan } from './access'
 import { Btn } from './ui'
 
 type AskContext = { product?: ProductId; about?: string; draft?: string; workId?: string }
 const Ctx = createContext<(c: AskContext) => void>(() => {})
 
 export const useAsk = () => useContext(Ctx)
+
+/**
+ * "Pedir ajuste" com trava: abrir trabalho exige `trabalhos:criar`; continuar um
+ * trabalho (`workId`) exige `trabalhos:operar`. Sem a capacidade: desabilitado + motivo.
+ */
+export function AskBtn({ ctx, children, ...rest }: { ctx: AskContext } & Omit<ComponentProps<typeof GuardBtn>, 'cap'>) {
+  const ask = useAsk()
+  return (
+    <GuardBtn cap={ctx.workId ? 'trabalhos:operar' : 'trabalhos:criar'} onClick={() => ask(ctx)} {...rest}>
+      {children}
+    </GuardBtn>
+  )
+}
 
 const suggestions = [
   'Adicionar uma opção numa pergunta',
@@ -26,6 +40,8 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const navigate = useNavigate()
+  const can = useCan()
+  const allowed = (c: AskContext | null) => can(c?.workId ? 'trabalhos:operar' : 'trabalhos:criar')
 
   const open = (c: AskContext) => {
     setCtx(c)
@@ -52,7 +68,7 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
       {children}
       {ctx && (
         <div className="fixed inset-0 z-50 flex justify-end bg-black/50" onClick={() => setCtx(null)}>
-          <aside className="flex h-full w-[460px] flex-col border-l border-border bg-card" onClick={(e) => e.stopPropagation()}>
+          <aside className="flex h-full w-full flex-col border-l border-border bg-card md:w-[460px]" onClick={(e) => e.stopPropagation()}>
             <header className="border-b border-border px-5 py-4">
               <div className="font-display text-xl font-bold">Pedir ajuste ao assistente</div>
               <div className="mt-1 text-[13px] text-muted-foreground">
@@ -90,8 +106,9 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
             </div>
             <footer className="flex items-center justify-end gap-2 border-t border-border p-4">
               {error && <span className="mr-auto text-[13px] text-bad">{error}</span>}
+              {!allowed(ctx) && <DenyNote cap={ctx.workId ? 'trabalhos:operar' : 'trabalhos:criar'} className="mr-auto" />}
               <Btn onClick={() => setCtx(null)}>cancelar</Btn>
-              <Btn variant="primary" disabled={!text.trim() || sending} onClick={() => void send()}>
+              <Btn variant="primary" disabled={!text.trim() || sending || !allowed(ctx)} onClick={() => void send()}>
                 {ctx.workId ? 'enviar' : 'abrir trabalho'} →
               </Btn>
             </footer>

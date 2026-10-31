@@ -15,8 +15,8 @@ const noop = async () => ({ success: true as const })
 
 export function PhoneFrame({ children }: { children: ReactNode }) {
   return (
-    <div className="phone-frame relative h-[780px] w-[390px] shrink-0 overflow-hidden rounded-[2.2rem] border-[6px] border-[#222] bg-background shadow-2xl shadow-black/60">
-      <div className="h-full overflow-y-auto">{children}</div>
+    <div className="phone-frame relative h-[780px] w-[390px] shrink-0 overflow-hidden rounded-[2.2rem] border-[6px] border-[#222] bg-background shadow-2xl shadow-black/60 max-md:h-auto max-md:min-h-[70vh] max-md:w-full max-md:rounded-none max-md:border-0 max-md:shadow-none">
+      <div className="h-full overflow-y-auto max-md:h-auto">{children}</div>
     </div>
   )
 }

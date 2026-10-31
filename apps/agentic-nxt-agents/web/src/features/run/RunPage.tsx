@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { GuardBtn } from '~/components/access'
 import { Badge, Btn, Card, Empty, Loading, Mono, Tabs } from '~/components/ui'
 import { FeedbackPanel } from '~/features/feedback/FeedbackPanel'
 import { ago, cx, ms, usd } from '~/lib/format'
@@ -15,6 +16,8 @@ import { RunCards } from './RunCards'
 import { ValidationPanel } from './ValidationPanel'
 
 type Side = 'markdown' | 'week'
+/** Celular / tela estreita: uma coluna por vez. */
+type Pane = 'treino' | 'validacao' | 'feedback' | 'markdown'
 
 const sectionLabel: Record<Section, string> = { warmup: 'Warmup', workouts: 'Exercícios', mobility: 'Mobility' }
 const dayLetter = (name: string, n: number) => name.match(/^DIA\s+(\w)/)?.[1] ?? String(n)
@@ -65,6 +68,7 @@ function RunView({ id }: { id: string }) {
   const [section, setSection] = useState<Section>('workouts')
   const [side, setSide] = useState<Side>('markdown')
   const [showMd, setShowMd] = useState(true)
+  const [pane, setPane] = useState<Pane>('treino')
   // `?compare=<id>`: o rerun abre o run novo já comparando com o anterior.
   const [otherId, setOtherId] = useState(params.get('compare') ?? '')
   const [rerun, setRerun] = useState<{ busy: boolean; error?: string }>({ busy: false })
@@ -96,7 +100,7 @@ function RunView({ id }: { id: string }) {
           <Link to="/lab" className="text-[13px] text-muted-foreground hover:text-foreground">
             ← Testar
           </Link>
-          <h1 className="mt-1 font-display text-[28px] font-bold">
+          <h1 className="mt-1 font-display text-[24px] font-bold md:text-[28px]">
             <span className="mr-2 font-mono text-[17px] text-muted-foreground">{run.id}</span>
             {m ? `Semana ${m.semana} · ${m.fase}` : 'Run'}
           </h1>
@@ -150,7 +154,7 @@ function RunView({ id }: { id: string }) {
           <select
             value={otherId}
             onChange={(e) => setOtherId(e.target.value)}
-            className="h-9 max-w-[22rem] rounded-md border border-input bg-secondary px-2 text-[15px]"
+            className="h-9 max-w-[22rem] rounded-md border border-input bg-secondary px-2 text-[15px] max-md:min-w-0 max-md:flex-1"
             aria-label="comparar com"
           >
             <option value="">comparar com…</option>
@@ -162,7 +166,9 @@ function RunView({ id }: { id: string }) {
               ✕ fechar comparação
             </Btn>
           )}
-          <Btn
+          <GuardBtn
+            cap={run.target.kind === 'mastra' ? 'lab:mastra' : 'lab:script'}
+            note="none"
             disabled={rerun.busy}
             title="gera um novo run com a mesma entrada, seed, gerador e versão e abre comparando com este"
             onClick={() => {
@@ -174,7 +180,7 @@ function RunView({ id }: { id: string }) {
             }}
           >
             {rerun.busy ? 'gerando…' : '↻ rerun (mesma seed)'}
-          </Btn>
+          </GuardBtn>
           {rerun.error && (
             <div role="alert" className="basis-full text-right text-[13px] text-bad">
               {rerun.error}
@@ -209,7 +215,7 @@ function RunView({ id }: { id: string }) {
       </div>
 
       {comparing ? (
-        <div className="grid grid-cols-[390px_390px_minmax(0,1fr)] items-start gap-5">
+        <div className="grid items-start gap-5 xl:grid-cols-[390px_390px_minmax(0,1fr)]">
           <div>
             <div className="mb-1 truncate text-center font-mono text-[13px] text-bad">− {run.id}</div>
             <RunCards run={run} plan={plan} section={sec} day={current} />
@@ -229,11 +235,25 @@ function RunView({ id }: { id: string }) {
           </section>
         </div>
       ) : (
-        <div className={cx('grid items-start gap-5', showMd ? 'grid-cols-[390px_minmax(0,1fr)_360px]' : 'grid-cols-[390px_minmax(0,1fr)]')}>
-          <RunCards run={run} plan={plan} section={sec} day={current} />
+        <>
+        <Tabs<Pane>
+          className="mb-3 xl:hidden"
+          value={pane}
+          onChange={setPane}
+          items={[
+            { value: 'treino', label: 'Treino' },
+            { value: 'validacao', label: `Validação${plan.problems.length ? ` (${plan.problems.length})` : ''}` },
+            { value: 'feedback', label: 'Feedback' },
+            { value: 'markdown', label: 'Markdown' },
+          ]}
+        />
+        <div className={cx('grid items-start gap-5', showMd ? 'xl:grid-cols-[390px_minmax(0,1fr)_360px]' : 'xl:grid-cols-[390px_minmax(0,1fr)]')}>
+          <div className={cx('max-md:-mx-4', pane !== 'treino' && 'max-xl:hidden')}>
+            <RunCards run={run} plan={plan} section={sec} day={current} />
+          </div>
 
-          {showMd && (
-            <section className="flex h-[780px] flex-col overflow-hidden rounded-lg border border-border bg-card">
+          {(showMd || pane === 'markdown') && (
+            <section className={cx('flex h-[780px] flex-col overflow-hidden rounded-lg border border-border bg-card max-md:h-[70vh]', pane !== 'markdown' && 'max-xl:hidden', !showMd && 'xl:hidden')}>
               <header className="flex items-center justify-between border-b border-border px-3 py-2">
                 <Tabs<Side>
                   value={side}
@@ -256,17 +276,24 @@ function RunView({ id }: { id: string }) {
             </section>
           )}
 
-          <div className="space-y-4">
+          <div className={cx('space-y-4', (pane === 'treino' || pane === 'markdown') && 'max-xl:hidden')}>
             {!showMd && (
-              <Btn size="sm" onClick={() => setShowMd(true)}>
+              <Btn size="sm" className="max-xl:hidden" onClick={() => setShowMd(true)}>
                 ⇤ mostrar markdown ao lado
               </Btn>
             )}
-            <InstructionsPanel report={report} />
-            <ValidationPanel runId={run.id} />
-            {main && <FeedbackPanel runId={run.id} workId={run.source.workId} sessionDay={current} dayLabel={main.name} exercises={main.exercises} />}
+            <div className={cx('space-y-4', pane !== 'validacao' && 'max-xl:hidden')}>
+              <InstructionsPanel report={report} />
+              <ValidationPanel runId={run.id} />
+            </div>
+            {main && (
+              <div className={cx(pane !== 'feedback' && 'max-xl:hidden')}>
+                <FeedbackPanel runId={run.id} workId={run.source.workId} sessionDay={current} dayLabel={main.name} exercises={main.exercises} />
+              </div>
+            )}
           </div>
         </div>
+        </>
       )}
     </>
   )

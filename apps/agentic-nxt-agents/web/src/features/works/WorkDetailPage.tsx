@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
-import { useAsk } from '~/components/Assistant'
+import { GuardBtn, GuardLink } from '~/components/access'
+import { AskBtn } from '~/components/Assistant'
 import { Badge, Btn, Card, Dot, Loading, Mono, Stepper } from '~/components/ui'
 import { ago, cx } from '~/lib/format'
+import { isMock } from '~/lib/http'
 import { PRODUCTS, REPOS } from '~/lib/types'
 import { useApi } from '~/lib/use-api'
 import { closeWork, getWork, publishWork, validateWork } from './api'
@@ -15,18 +17,20 @@ const taskTone: Record<PlanTask['status'], 'ok' | 'info' | 'muted' | 'bad'> = { 
 export function WorkDetailPage() {
   const { id = '' } = useParams()
   const { data: w, loading, reload, setData } = useApi(() => getWork(id), [id])
+  // celular: a conversa abre em tela cheia (no desktop fica sempre ao lado)
+  const [chat, setChat] = useState(false)
   if (loading && !w) return <Loading />
   if (!w) return <Loading />
   const readyDone = w.ready.filter((r) => r.done).length
 
   return (
     <>
-      <div className="mb-5 flex items-start justify-between gap-6">
+      <div className="mb-5 flex flex-col items-start justify-between gap-3 md:flex-row md:gap-6">
         <div className="min-w-0">
           <Link to="/works" className="text-[13px] text-muted-foreground hover:text-foreground">
             ← Trabalhos
           </Link>
-          <h1 className="mt-1 font-display text-[28px] font-bold">
+          <h1 className="mt-1 font-display text-[24px] font-bold md:text-[28px]">
             <span className="mr-2 font-mono text-[17px] text-muted-foreground">{w.id}</span>
             {w.title}
           </h1>
@@ -49,15 +53,15 @@ export function WorkDetailPage() {
             <span className="text-muted-foreground">· {ago(w.updatedAt)}</span>
           </div>
         </div>
-        <div className="sticky top-4 shrink-0 rounded-lg border border-bad/40 bg-bad/10 px-3 py-2 text-right">
-          <div className="text-[15px] font-semibold text-bad">⛔ deploy bloqueado — só wtree</div>
-          <div className="text-[13px] text-bad/80">push, seed-skills-prod, mastra/fly deploy negados</div>
+        <div className="shrink-0 rounded-lg border border-bad/40 bg-bad/10 px-3 py-2 md:sticky md:top-4 md:text-right">
+          <div className="text-[15px] font-semibold text-bad">⛔ o assistente nunca publica — só wtree</div>
+          <div className="text-[13px] text-bad/80">push, seed-skills-prod, mastra/fly deploy negados a ele · publicar é do admin</div>
         </div>
       </div>
 
       <StepCard w={w} onChange={(next) => (next ? setData(next) : reload())} />
 
-      <div className="grid grid-cols-[minmax(0,1fr)_420px] gap-5">
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_420px]">
         <div className="space-y-5">
           <Card title="O pedido">
             <blockquote className="border-l-2 border-primary pl-3 text-[15px] italic text-foreground/90">{w.ask}</blockquote>
@@ -65,7 +69,7 @@ export function WorkDetailPage() {
 
           {w.ship && <ShipPlan w={w} />}
 
-          <div className="grid grid-cols-2 gap-5">
+          <div className="grid gap-5 md:grid-cols-2">
             <Card title="O que muda (e precisa mudar junto)">
               {w.impact.length ? (
                 <ul className="space-y-2">
@@ -129,8 +133,30 @@ export function WorkDetailPage() {
           <Technical w={w} onClosed={reload} />
         </div>
 
-        <SessionPanel work={w} />
+        <div className={cx(chat ? 'fixed inset-0 z-50 flex flex-col bg-background' : 'max-lg:hidden')}>
+          {chat && (
+            <div className="flex h-12 shrink-0 items-center gap-3 border-b border-border px-4 lg:hidden">
+              <button type="button" onClick={() => setChat(false)} className="shrink-0 whitespace-nowrap text-[15px] text-primary">
+                ← {w.id}
+              </button>
+              <span className="truncate text-[13px] text-muted-foreground">{w.title}</span>
+            </div>
+          )}
+          <SessionPanel work={w} fill={chat} />
+        </div>
       </div>
+
+      {/* celular: atalho fixo para a conversa (acima da barra inferior) */}
+      {!chat && (
+        <button
+          type="button"
+          onClick={() => setChat(true)}
+          className="fixed right-4 bottom-[4.5rem] left-4 z-20 flex h-12 items-center justify-center gap-2 rounded-full border border-primary/50 bg-primary text-[15px] font-semibold text-primary-foreground shadow-lg shadow-black/50 lg:hidden"
+        >
+          💬 conversa com o assistente
+          {w.status === 'waiting-human' && <span className="rounded-full bg-black/25 px-2 text-[12px]">esperando você</span>}
+        </button>
+      )}
     </>
   )
 }
@@ -146,7 +172,6 @@ const stepHelp: Record<number, string> = {
 }
 
 function StepCard({ w, onChange }: { w: WorkDetail; onChange: (next?: WorkDetail) => void }) {
-  const ask = useAsk()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const run = async (fn: () => Promise<WorkDetail>) => {
@@ -161,28 +186,39 @@ function StepCard({ w, onChange }: { w: WorkDetail; onChange: (next?: WorkDetail
     }
   }
   return (
-    <section className="mb-5 rounded-lg border border-border bg-card px-5 py-4">
-      <Stepper steps={WORK_STEPS} current={w.step} />
+    <section className="mb-5 rounded-lg border border-border bg-card px-4 py-4 md:px-5">
+      <div className="max-md:hidden">
+        <Stepper steps={WORK_STEPS} current={w.step} />
+      </div>
+      <div className="md:hidden">
+        <Stepper steps={WORK_STEPS} current={w.step} compact />
+      </div>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
         <p className="text-[15px]">
           <b>Agora: {WORK_STEPS[w.step - 1]}.</b> <span className="text-muted-foreground">{stepHelp[w.step]}</span>
         </p>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap items-start gap-2">
           {w.status === 'ready-to-validate' && (
             <>
-              <Btn size="sm" onClick={() => ask({ product: w.product, workId: w.id })}>
+              <AskBtn size="sm" ctx={{ product: w.product, workId: w.id }} denied="hide">
                 pedir mudanças
-              </Btn>
-              <Btn size="sm" variant="primary" disabled={busy} onClick={() => void run(() => validateWork(w.id))}>
+              </AskBtn>
+              <GuardBtn cap="trabalhos:operar" size="sm" variant="primary" disabled={busy} onClick={() => void run(() => validateWork(w.id))}>
                 ✓ validar → pronto p/ produção
-              </Btn>
+              </GuardBtn>
             </>
           )}
           {w.status === 'waiting-human' && <span className="text-[13px] text-warn">↘ responda no chat ao lado</span>}
           {w.status === 'ready-to-ship' && (
-            <Btn size="sm" variant="primary" disabled={busy} onClick={() => void run(() => publishWork(w.id))}>
-              marcar como no ar (mergeado)
-            </Btn>
+            isMock() ? (
+              <GuardLink cap="deploy" size="sm" to={`/works/${w.id}/publicar`}>
+                🚀 publicar…
+              </GuardLink>
+            ) : (
+              <Btn size="sm" variant="primary" disabled={busy} onClick={() => void run(() => publishWork(w.id))}>
+                marcar como no ar (mergeado)
+              </Btn>
+            )
           )}
         </div>
       </div>
@@ -195,13 +231,20 @@ function ShipPlan({ w }: { w: WorkDetail }) {
   const s = w.ship!
   return (
     <section className="rounded-lg border border-accent/40 bg-accent/5 p-4">
-      <h2 className="text-[15px] font-semibold text-accent">🚀 Roteiro de merge e deploy</h2>
-      <p className="mt-0.5 text-[13px] text-muted-foreground">
-        Validado por {s.approvedBy} {ago(s.approvedAt)}. O assistente não executa nada disto.
-      </p>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h2 className="text-[15px] font-semibold text-accent">🚀 Roteiro de merge e deploy</h2>
+          <p className="mt-0.5 text-[13px] text-muted-foreground">
+            Validado por {s.approvedBy} {ago(s.approvedAt)}. O assistente não executa nada disto: um admin publica pela receita.
+          </p>
+        </div>
+        <Link to={`/works/${w.id}/publicar`} className="text-[13px] text-primary hover:underline">
+          ver receita de publicação →
+        </Link>
+      </div>
       <div className="mt-3 space-y-1.5">
         {s.merges.map((m) => (
-          <div key={m.repo} className="flex items-center gap-2 font-mono text-[13px]">
+          <div key={m.repo} className="flex flex-wrap items-center gap-2 break-all font-mono text-[13px]">
             <Badge tone="info">{m.repo}</Badge>
             <span>
               cd {REPOS[m.repo].path} && git merge {m.branch}
@@ -292,9 +335,9 @@ function Technical({ w, onClosed }: { w: WorkDetail; onClosed: () => void }) {
           ))}
           {w.worktrees.length > 0 && (
             <div className="flex items-center gap-3 border-t border-border pt-3">
-              <Btn size="sm" variant="danger" onClick={() => void close()}>
+              <GuardBtn cap="trabalhos:operar" size="sm" variant="danger" note="right" onClick={() => void close()}>
                 encerrar trabalho (remover worktrees)…
-              </Btn>
+              </GuardBtn>
               {closing && <span className="text-[13px] text-muted-foreground">{closing}</span>}
             </div>
           )}

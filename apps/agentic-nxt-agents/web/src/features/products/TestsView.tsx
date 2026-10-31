@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import { useAsk } from '~/components/Assistant'
+import { GuardBtn } from '~/components/access'
+import { AskBtn } from '~/components/Assistant'
 import { Badge, Btn, Card, Field, inputCls, type Tone } from '~/components/ui'
 import { savePreset } from '~/features/lab/api'
 import { getQuestions } from '~/features/sync/api'
@@ -25,7 +26,6 @@ const pending = (rows: TestRow[]) => rows.some((r) => r.main?.status === 'runnin
 
 /** "3 · Testar e comparar": cada cenário do produto no ar (main) × um trabalho, com o veredito. */
 export function TestsView({ product: initial }: { product: Product }) {
-  const ask = useAsk()
   const active = initial.works.filter((w) => w.step < 7)
   const [choice, setChoice] = useState<string | undefined>(undefined)
   const wanted = choice === MAIN ? undefined : choice
@@ -99,12 +99,12 @@ export function TestsView({ product: initial }: { product: Product }) {
                 <option value={MAIN}>só no ar (main)</option>
               </select>
             )}
-            <Btn size="sm" onClick={() => setAdding(!adding)}>
+            <GuardBtn cap="lab:script" denied="hide" size="sm" onClick={() => setAdding(!adding)}>
               + cenário
-            </Btn>
-            <Btn size="sm" variant="primary" disabled={starting || waiting} onClick={() => void generateAll()}>
+            </GuardBtn>
+            <GuardBtn cap="lab:script" size="sm" variant="primary" note="right" disabled={starting || waiting} onClick={() => void generateAll()}>
               {starting || waiting ? 'gerando…' : `gerar todos ${workId ? '(main + trabalho)' : ''}`}
-            </Btn>
+            </GuardBtn>
           </>
         }
       >
@@ -124,7 +124,8 @@ export function TestsView({ product: initial }: { product: Product }) {
             onCancel={() => setAdding(false)}
           />
         )}
-        <table className="w-full text-[15px]">
+        <div className="overflow-x-auto">
+        <table className="w-full min-w-[760px] text-[15px]">
           <thead className="text-left text-[13px] uppercase tracking-wider text-muted-foreground">
             <tr className="border-b border-border">
               <th className="px-4 py-2 font-medium">cenário (respostas da anamnese)</th>
@@ -169,20 +170,19 @@ export function TestsView({ product: initial }: { product: Product }) {
                         </Link>
                       )}
                       {v === 'piorou' && (
-                        <Btn
+                        <AskBtn
                           size="sm"
                           variant="danger"
-                          onClick={() =>
-                            ask({
-                              product: p.id,
-                              workId,
-                              about: `cenário: ${r.scenario.label}`,
-                              draft: `O cenário “${r.scenario.label}” piorou no ${workId}: no ar ${pct(r.main!.score ?? 0)} → trabalho ${pct(r.work!.score ?? 0)} (runs ${r.main!.runId} × ${r.work!.runId}). Investigar e corrigir.`,
-                            })
-                          }
+                          denied="hide"
+                          ctx={{
+                            product: p.id,
+                            workId,
+                            about: `cenário: ${r.scenario.label}`,
+                            draft: `O cenário “${r.scenario.label}” piorou no ${workId}: no ar ${pct(r.main!.score ?? 0)} → trabalho ${pct(r.work!.score ?? 0)} (runs ${r.main!.runId} × ${r.work!.runId}). Investigar e corrigir.`,
+                          }}
                         >
                           pedir correção
-                        </Btn>
+                        </AskBtn>
                       )}
                     </div>
                   </td>
@@ -191,6 +191,7 @@ export function TestsView({ product: initial }: { product: Product }) {
             })}
           </tbody>
         </table>
+        </div>
       </Card>
     </div>
   )

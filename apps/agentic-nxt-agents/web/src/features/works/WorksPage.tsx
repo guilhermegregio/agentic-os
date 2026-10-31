@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
-import { useAsk } from '~/components/Assistant'
-import { Badge, Btn, Card, Dot, Loading, PageHeader, Tabs } from '~/components/ui'
+import { AskBtn } from '~/components/Assistant'
+import { Badge, Card, Dot, Loading, PageHeader, Tabs } from '~/components/ui'
 import { ago } from '~/lib/format'
 import { PRODUCTS } from '~/lib/types'
 import { useApi } from '~/lib/use-api'
@@ -24,7 +24,6 @@ export function WorksPage() {
   const { data, loading, reload } = useApi(listWorks)
   const { data: ship } = useApi(listShipQueue)
   const [filter, setFilter] = useState<Filter>('all')
-  const ask = useAsk()
   const rows = useMemo(() => (data ?? []).filter(filters[filter].test).sort((a, b) => a.step - b.step), [data, filter])
 
   return (
@@ -33,9 +32,9 @@ export function WorksPage() {
         title="Trabalhos"
         subtitle="Cada pedido vira um trabalho numa cópia separada (worktree). Só entra no ar quando você valida e mergeia."
         actions={
-          <Btn variant="primary" onClick={() => ask({})}>
+          <AskBtn variant="primary" ctx={{}}>
             + novo pedido
-          </Btn>
+          </AskBtn>
         }
       />
       <div className="space-y-5">
@@ -58,10 +57,10 @@ export function WorksPage() {
               <thead className="text-left text-[13px] uppercase tracking-wider text-muted-foreground">
                 <tr className="border-b border-border">
                   <th className="px-4 py-2 font-medium">trabalho</th>
-                  <th className="px-2 py-2 font-medium">produto</th>
-                  <th className="px-2 py-2 font-medium">passo</th>
-                  <th className="px-2 py-2 font-medium">situação</th>
-                  <th className="px-4 py-2 text-right font-medium">atualizado</th>
+                  <th className="px-2 py-2 font-medium max-md:hidden">produto</th>
+                  <th className="px-2 py-2 font-medium max-md:hidden">passo</th>
+                  <th className="px-2 py-2 font-medium max-md:hidden">situação</th>
+                  <th className="px-4 py-2 text-right font-medium max-md:hidden">atualizado</th>
                 </tr>
               </thead>
               <tbody>
@@ -72,7 +71,7 @@ export function WorksPage() {
                         <span className="mr-2 font-mono text-[13px] text-muted-foreground">{w.id}</span>
                         {w.title}
                       </Link>
-                      <div className="mt-1 flex items-center gap-1.5 text-[13px] text-muted-foreground">
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[13px] text-muted-foreground">
                         <Badge tone={kindMeta[w.kind].tone}>{kindMeta[w.kind].label}</Badge>
                         {w.repos.map((r) => (
                           <Badge key={r}>{r}</Badge>
@@ -80,20 +79,27 @@ export function WorksPage() {
                         <span className="font-mono">{w.branch}</span>
                       </div>
                       {w.lastMessage && <div className="mt-1 truncate text-[13px] text-muted-foreground">↳ {w.lastMessage}</div>}
+                      <div className="mt-2 flex items-center justify-between gap-3 md:hidden">
+                        <span className="inline-flex items-center gap-2 text-[13px]">
+                          <Dot tone={statusMeta[w.status].tone} pulse={statusMeta[w.status].pulse} />
+                          {statusMeta[w.status].label}
+                        </span>
+                        <WorkStepChip step={w.step} className="w-36" />
+                      </div>
                     </td>
-                    <td className="px-2 py-3 text-[13px] whitespace-nowrap">
+                    <td className="px-2 py-3 text-[13px] whitespace-nowrap max-md:hidden">
                       {PRODUCTS[w.product].icon} {PRODUCTS[w.product].short}
                     </td>
-                    <td className="px-2 py-3">
+                    <td className="px-2 py-3 max-md:hidden">
                       <WorkStepChip step={w.step} />
                     </td>
-                    <td className="px-2 py-3">
+                    <td className="px-2 py-3 max-md:hidden">
                       <span className="inline-flex items-center gap-2 text-[13px] whitespace-nowrap" title={w.status}>
                         <Dot tone={statusMeta[w.status].tone} pulse={statusMeta[w.status].pulse} />
                         {statusMeta[w.status].label}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-right text-[13px] text-muted-foreground">{ago(w.updatedAt)}</td>
+                    <td className="px-4 py-3 text-right text-[13px] text-muted-foreground max-md:hidden">{ago(w.updatedAt)}</td>
                   </tr>
                 ))}
               </tbody>

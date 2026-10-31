@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
-import { useAsk } from '~/components/Assistant'
-import { Badge, Btn, Card, Dot, PageHeader } from '~/components/ui'
+import { AskBtn } from '~/components/Assistant'
+import { Badge, Card, Dot, PageHeader } from '~/components/ui'
 import { listShipQueue, listWorks } from '~/features/works/api'
 import { statusMeta } from '~/features/works/meta'
 import { ShipQueue } from '~/features/works/ShipQueue'
@@ -20,7 +20,6 @@ export function HomePage() {
   const { data: products } = useApi(listProducts)
   const { data: works } = useApi(listWorks)
   const { data: ship } = useApi(listShipQueue)
-  const ask = useAsk()
   const needYou = ((works ?? []) as NeedWork[]).filter((w) => w.status === 'waiting-human' || w.status === 'ready-to-validate')
 
   return (
@@ -29,9 +28,9 @@ export function HomePage() {
         title="Início"
         subtitle="O que está no ar (main), o que está sendo mexido (worktrees) e o que precisa de você."
         actions={
-          <Btn variant="primary" onClick={() => ask({})}>
+          <AskBtn variant="primary" ctx={{}}>
             💬 pedir ajuste
-          </Btn>
+          </AskBtn>
         }
       />
       <div className="space-y-5">
@@ -40,7 +39,7 @@ export function HomePage() {
         {needYou.length > 0 && (
           <Card title={`Precisa de você · ${needYou.length}`} pad={false}>
             {needYou.map((w) => (
-              <Link key={w.id} to={`/works/${w.id}`} className="flex items-center gap-4 border-b border-border/60 px-4 py-3 last:border-0 hover:bg-muted/30">
+              <Link key={w.id} to={`/works/${w.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border/60 px-4 py-3 last:border-0 hover:bg-muted/30">
                 <Dot tone={statusMeta[w.status].tone} pulse />
                 <div className="min-w-0 flex-1">
                   <div className="text-[15px] font-medium">
@@ -49,16 +48,16 @@ export function HomePage() {
                   </div>
                   <div className="truncate text-[13px] text-warn">{needText(w)}</div>
                 </div>
-                <Badge>
+                <Badge className="max-md:hidden">
                   {PRODUCTS[w.product].icon} {PRODUCTS[w.product].short}
                 </Badge>
-                <WorkStepChip step={w.step} />
+                <WorkStepChip step={w.step} className="max-md:ml-6 max-md:w-full" />
               </Link>
             ))}
           </Card>
         )}
 
-        <div className="grid grid-cols-3 gap-4">
+        <div className="grid gap-4 lg:grid-cols-3">
           {(products ?? []).map((p) => {
             const active = p.works.filter((w) => w.step < 7)
             return (
@@ -115,7 +114,7 @@ export function HomePage() {
           })}
         </div>
 
-        <div className="flex items-center justify-between rounded-lg border border-dashed border-border px-4 py-3 text-[13px] text-muted-foreground">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-border px-4 py-3 text-[13px] text-muted-foreground">
           <span>HYROX não aparece aqui: não tem gerador (a skill só formata treino do coach).</span>
           <Link to="/sync" className="text-primary hover:underline">
             checagens técnicas entre os repos →

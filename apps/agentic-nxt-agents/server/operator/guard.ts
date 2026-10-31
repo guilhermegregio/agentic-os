@@ -2,13 +2,16 @@ import { existsSync, realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import type { ToolGuard } from '@agentic-os/agent-runtime'
+import { defaultRoots, nxtDomainConfig } from '@agentic-os/nxt-domain'
 
 /**
  * Guard de deploy do operador: o operador prepara no worktree e para — quem sobe é o
  * humano. Nega comandos de deploy/push (mesmo disfarçados atrás de `cd x &&`,
- * `bash -c '...'`, `pnpm exec`, `env`, `$(...)`) e escrita fora dos worktrees do
- * trabalho (inclui as mains dos repos NXT). Roda como hook `PreToolUse` e no
- * `canUseTool` do `AgentSession` — vale mesmo para o que os settings já liberam.
+ * `bash -c '...'`, `pnpm exec`, `env`, `$(...)`), escrita das ferramentas de edição
+ * fora dos worktrees do trabalho e escrita via Bash (redirecionamento, `tee`, `sed -i`,
+ * `cp`/`mv`/`rm`…, `git -C <main> commit|checkout|reset…`) na main dos repos NXT. Roda
+ * como hook `PreToolUse` e no `canUseTool` do `AgentSession` — vale mesmo para o que
+ * os settings já liberam.
  */
 
 export const GUARD_PREFIX = 'negado pelo guard de deploy'
@@ -17,20 +20,53 @@ export const GUARD_PREFIX = 'negado pelo guard de deploy'
 
 const SEPARATORS = new Set(['&&', '||', ';', '|', '|&', '&', '\n', '(', ')', '{', '}'])
 
-/** Palavras e separadores de uma linha de shell; `$(...)` e crases viram linhas aninhadas. */
-export function tokenize(src: string): { words: string[][]; nested: string[] } {
-  const words: string[][] = [[]]
+/** Um comando simples: as palavras e os alvos de redirecionamento de escrita (`>`, `>>`, `&>`). */
+export interface ShellCommand {
+  argv: string[]
+  writes: string[]
+}
+
+/**
+ * Palavras e separadores de uma linha de shell; `$(...)` e crases viram linhas aninhadas.
+ * `commands` traz, por comando simples, os alvos de `>`/`>>`/`&>`/`>|` (fora do argv);
+ * `words` são só os argvs não vazios.
+ */
+export function tokenize(src: string): { words: string[][]; commands: ShellCommand[]; nested: string[] } {
+  const commands: ShellCommand[] = [{ argv: [], writes: [] }]
   const nested: string[] = []
   let cur = ''
   let has = false
+  /** A próxima palavra é alvo de redirecionamento: de escrita (`out`) ou de leitura (`in`, descartada). */
+  let redirect: 'out' | 'in' | false = false
   const push = () => {
-    if (has) words[words.length - 1].push(cur)
+    if (has && redirect !== 'in') (redirect ? commands[commands.length - 1].writes : commands[commands.length - 1].argv).push(cur)
+    if (has) redirect = false
     cur = ''
     has = false
   }
   const split = () => {
     push()
-    if (words[words.length - 1].length) words.push([])
+    redirect = false
+    const last = commands[commands.length - 1]
+    if (last.argv.length || last.writes.length) commands.push({ argv: [], writes: [] })
+  }
+  /** `>` em `i`: consome `>>`, `>|` e `>&N` (duplicação de fd não tem alvo); devolve o novo `i`. */
+  const writeRedirect = (i: number) => {
+    // `2>`: o número é o fd, não um argumento
+    if (/^\d+$/.test(cur)) {
+      cur = ''
+      has = false
+    } else push()
+    while (src[i + 1] === '>' || src[i + 1] === '|') i++
+    if (src[i + 1] === '&') {
+      i++
+      if (/[\d-]/.test(src[i + 1] ?? '')) {
+        while (/[\d-]/.test(src[i + 1] ?? '')) i++
+        return i
+      }
+    }
+    redirect = 'out'
+    return i
   }
   for (let i = 0; i < src.length; i++) {
     const ch = src[i]
@@ -78,16 +114,22 @@ export function tokenize(src: string): { words: string[][]; nested: string[] } {
     } else if (/\s/.test(ch)) {
       if (ch === '\n') split()
       else push()
+    } else if (ch === '&' && src[i + 1] === '>') {
+      // `&>arquivo` / `&>>arquivo`: stdout+stderr para o arquivo
+      push()
+      i = writeRedirect(i + 1)
     } else {
       const two = src.slice(i, i + 2)
       if (SEPARATORS.has(two)) {
         split()
         i++
       } else if (SEPARATORS.has(ch)) split()
-      else if (ch === '>' || ch === '<') {
-        // redirecionamento: o alvo não é argumento do comando
+      else if (ch === '>') i = writeRedirect(i)
+      else if (ch === '<') {
+        // redirecionamento de entrada: o alvo é só lido (sai do argv)
         push()
-        while (src[i + 1] === '>' || src[i + 1] === '&') i++
+        while (src[i + 1] === '<' || src[i + 1] === '&') i++
+        redirect = 'in'
       } else {
         cur += ch
         has = true
@@ -95,7 +137,8 @@ export function tokenize(src: string): { words: string[][]; nested: string[] } {
     }
   }
   push()
-  return { words: words.filter((w) => w.length), nested }
+  const filled = commands.filter((c) => c.argv.length || c.writes.length)
+  return { words: filled.filter((c) => c.argv.length).map((c) => c.argv), commands: filled, nested }
 }
 
 // --- prefixos que só embrulham outro comando -----------------------------------
@@ -270,19 +313,217 @@ export function isInside(path: string, roots: string[]): boolean {
   })
 }
 
+// --- escrita via Bash na main dos repos NXT -------------------------------------
+
+/** Um destino de escrita achado num comando de shell: o caminho absoluto e o trecho. */
+export interface ShellWrite {
+  path: string
+  via: string
+}
+
+const expandVars = (p: string) => p.replace(/^\$\{?HOME\}?(?=\/|$)/, homedir())
+const at = (cwd: string, p: string) => resolve(cwd, expandHome(expandVars(p)))
+
+/** Subcomandos do git que mexem no working tree, no índice ou nas refs do repo. */
+const GIT_WRITE = new Set(['add', 'am', 'apply', 'checkout', 'cherry-pick', 'clean', 'commit', 'merge', 'mv', 'pull', 'rebase', 'reset', 'restore', 'revert', 'rm', 'stash', 'switch', 'tag', 'worktree', 'branch', 'update-ref', 'init'])
+/** Formas só de leitura de subcomandos de `GIT_WRITE`. */
+const GIT_READ_ONLY: Record<string, (rest: string[]) => boolean> = {
+  stash: (r) => ['list', 'show'].includes(r[0] ?? ''),
+  worktree: (r) => r[0] === 'list',
+  branch: (r) => r.every((a) => a.startsWith('-') && !/^-(-delete|-move|-copy|-force|[dDmMcCf])/.test(a)) || r.some((a) => a === '--list' || a === '-l' || a === '--show-current'),
+  tag: (r) => r.length === 0 || r.some((a) => a === '-l' || a === '--list'),
+}
+
+/** Repo em que o git roda (`-C` acumulado, `--work-tree`/`--git-dir`) e o subcomando. */
+function gitTarget(rest: string[], cwd: string): { dir: string; sub: string | undefined; args: string[] } {
+  let dir = cwd
+  let i = 0
+  for (; i < rest.length; i++) {
+    const a = rest[i]
+    if (a === '-C') dir = at(dir, rest[++i] ?? '.')
+    else if (a === '--work-tree' || a === '--git-dir') dir = at(dir, rest[++i] ?? '.')
+    else if (a.startsWith('--work-tree=') || a.startsWith('--git-dir=')) dir = at(dir, a.slice(a.indexOf('=') + 1))
+    else if (GIT_OPTS_WITH_VALUE.has(a)) i++
+    else if (!a.startsWith('-')) break
+  }
+  return { dir, sub: rest[i], args: rest.slice(i + 1) }
+}
+
+/** Destinos de `-t DIR` / `--target-directory=DIR` (cp, mv, ln, install). */
+function targetDir(args: string[]): string | undefined {
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '-t' || args[i] === '--target-directory') return args[i + 1]
+    if (args[i].startsWith('--target-directory=')) return args[i].slice('--target-directory='.length)
+    if (/^-[a-zA-Z]*t$/.test(args[i]) && !args[i].startsWith('--')) return args[i + 1]
+  }
+  return undefined
+}
+
+/** Arquivos que um `sed -i`/`perl -i` reescreve (sem `-i`, nenhum). */
+function inPlaceFiles(args: string[]): string[] {
+  if (!args.some((a) => a.startsWith('--in-place') || /^-[a-zA-Z]*i/.test(a))) return []
+  const pos: string[] = []
+  let script = false
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i]
+    if (a === '--') {
+      pos.push(...args.slice(i + 1))
+      break
+    }
+    if (a === '-e' || a === '-f' || a === '-E' || a === '--expression' || a === '--file') {
+      script = true
+      i++
+    } else if (/^-[a-zA-Z]*[ef]$/.test(a) && !a.startsWith('--')) {
+      script = true
+      i++
+    } else if (a.startsWith('--expression=') || a.startsWith('--file=')) script = true
+    else if (a === '-l' || a === '--line-length') i++
+    else if (!a.startsWith('-')) pos.push(a)
+  }
+  return script ? pos : pos.slice(1)
+}
+
+/** Opções que levam valor, por comando que escreve arquivo (o resto é flag). */
+const WRITE_OPTS_WITH_VALUE: Record<string, string[]> = {
+  cp: ['-t', '--target-directory', '-S', '--suffix'],
+  mv: ['-t', '--target-directory', '-S', '--suffix'],
+  ln: ['-t', '--target-directory', '-S', '--suffix'],
+  install: ['-t', '--target-directory', '-S', '--suffix', '-m', '--mode', '-o', '--owner', '-g', '--group'],
+  rsync: ['-e', '--rsh', '--exclude', '--include', '--filter', '-f'],
+  touch: ['-r', '--reference', '-d', '--date', '-t'],
+  mkdir: ['-m', '--mode'],
+  truncate: ['-s', '--size', '-r', '--reference'],
+  shred: ['-n', '--iterations', '-s', '--size'],
+}
+
+/** Caminhos que um comando simples (já sem wrappers) escreve, relativos a `cwd`. */
+function simpleWrites(argv: string[], cwd: string): ShellWrite[] {
+  const head = base(argv[0])
+  const rest = argv.slice(1)
+  const pos = () => positional(rest, new Set(WRITE_OPTS_WITH_VALUE[head] ?? []))
+  const out = (paths: Array<string | undefined>, via = head) => paths.filter((p): p is string => !!p).map((p) => ({ path: at(cwd, p), via: `${via} ${p}` }))
+  switch (head) {
+    case 'tee':
+      return out(positional(rest, new Set()))
+    case 'sed':
+    case 'perl':
+      return out(inPlaceFiles(rest), `${head} -i`)
+    case 'cp':
+    case 'install':
+    case 'ln':
+    case 'rsync': {
+      const t = targetDir(rest)
+      return out([t ?? pos().at(-1)])
+    }
+    case 'mv': {
+      // mover tira o arquivo da origem: origem e destino são escrita
+      const t = targetDir(rest)
+      return out([...pos(), t])
+    }
+    case 'rm':
+    case 'rmdir':
+    case 'unlink':
+    case 'touch':
+    case 'mkdir':
+    case 'truncate':
+    case 'shred':
+      return out(pos())
+    case 'chmod':
+    case 'chown':
+    case 'chgrp':
+      return out(pos().slice(1))
+    case 'dd':
+      return out(rest.filter((a) => a.startsWith('of=')).map((a) => a.slice(3)), 'dd of=')
+    case 'git': {
+      const { dir, sub, args } = gitTarget(rest, cwd)
+      if (!sub || !GIT_WRITE.has(sub) || GIT_READ_ONLY[sub]?.(args)) return []
+      return [{ path: dir, via: `git ${sub}` }]
+    }
+    default:
+      return []
+  }
+}
+
+/**
+ * Tudo o que uma linha de shell escreve: alvos de `>`/`>>`, `tee`, `sed -i`, `cp`/`mv`/`rm`…
+ * e o repo de `git commit|checkout|reset…`. Acompanha `cd` dentro da linha (a partir de
+ * `cwd`) e desce em `bash -c`, `eval`, `$(…)` e crases. `ssh` fica de fora (é remoto).
+ */
+export function shellWrites(command: string, cwd: string, depth = 0): ShellWrite[] {
+  if (depth > 6) return []
+  const { commands, nested } = tokenize(command)
+  const found: ShellWrite[] = []
+  let here = cwd
+  for (const cmd of commands) {
+    for (const w of cmd.writes) if (w !== '/dev/null' && !w.startsWith('/dev/fd/')) found.push({ path: at(here, w), via: `> ${w}` })
+    const argv = unwrap(cmd.argv)
+    if (!argv.length) continue
+    const head = base(argv[0])
+    if (head === 'cd' || head === 'pushd') {
+      const to = positional(argv.slice(1), new Set())[0]
+      if (to !== '-') here = at(here, to ?? '~')
+      continue
+    }
+    if (SHELLS.has(head)) {
+      const i = argv.findIndex((a, k) => k > 0 && /^-[a-z]*c[a-z]*$/.test(a))
+      if (i > 0 && argv[i + 1] !== undefined) {
+        found.push(...shellWrites(argv[i + 1], here, depth + 1))
+        continue
+      }
+    }
+    if (head === 'eval') {
+      found.push(...shellWrites(argv.slice(1).join(' '), here, depth + 1))
+      continue
+    }
+    if (head === 'ssh') continue
+    found.push(...simpleWrites(argv, here))
+  }
+  for (const n of nested) found.push(...shellWrites(n, here, depth + 1))
+  return found
+}
+
 export interface GuardOptions {
   /** Onde a escrita é permitida: os worktrees do trabalho (nunca as mains). */
   writableRoots: () => string[]
   /** Base dos caminhos relativos nas ferramentas de escrita (o `cwd` da sessão). */
   cwd: string
+  /**
+   * Mains dos repos NXT ("no ar"), onde o Bash não pode escrever. Default: as raízes do
+   * `nxt-domain` configuradas no boot (`NXTAG_*_REPO`), ou `~/code/<repo>` sem config.
+   */
+  protectedRoots?: () => string[]
+}
+
+function defaultProtectedRoots(): string[] {
+  try {
+    return Object.values(nxtDomainConfig().roots)
+  } catch {
+    return Object.values(defaultRoots(join(homedir(), 'code')))
+  }
+}
+
+/** Primeira escrita do comando que cai numa main protegida e fora dos worktrees, ou `null`. */
+export function deniedWrite(command: string, opts: GuardOptions): ShellWrite | null {
+  const writes = shellWrites(command, opts.cwd)
+  if (!writes.length) return null
+  const mains = (opts.protectedRoots ?? defaultProtectedRoots)()
+  const roots = opts.writableRoots()
+  return writes.find((w) => isInside(w.path, mains) && !isInside(w.path, roots)) ?? null
 }
 
 /** Motivo da negação de uma chamada de ferramenta, ou `null` (segue o fluxo normal). */
 export function checkTool(toolName: string, input: Record<string, unknown>, opts: GuardOptions): string | null {
   if (toolName === 'Bash' || toolName === 'BashOutput' || toolName === 'Monitor') {
     const cmd = typeof input.command === 'string' ? input.command : ''
-    const hit = cmd ? deniedCommand(cmd) : null
-    return hit ? `${GUARD_PREFIX}: \`${hit}\` (o operador prepara e para — quem faz push/deploy é você). Comando: ${cmd}` : null
+    if (!cmd) return null
+    const hit = deniedCommand(cmd)
+    if (hit) return `${GUARD_PREFIX}: \`${hit}\` (o operador prepara e para — quem faz push/deploy é você). Comando: ${cmd}`
+    const write = deniedWrite(cmd, opts)
+    if (write) {
+      const roots = opts.writableRoots()
+      return `${GUARD_PREFIX}: escrita na main de um repo NXT (\`${write.via}\` → ${write.path}). Edite só ${roots.length ? `nos worktrees do trabalho: ${roots.join(', ')}` : 'depois de preparar o worktree do trabalho'}. Comando: ${cmd}`
+    }
+    return null
   }
   const key = WRITE_TOOLS[toolName]
   if (key) {

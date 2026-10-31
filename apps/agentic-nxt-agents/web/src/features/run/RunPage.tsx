@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { Badge, Btn, Card, Empty, Loading, Mono, Tabs } from '~/components/ui'
 import { FeedbackPanel } from '~/features/feedback/FeedbackPanel'
 import { ago, cx, ms, usd } from '~/lib/format'
 import { PRODUCTS, type Run, type RunSummary } from '~/lib/types'
 import { useApi } from '~/lib/use-api'
-import { getRun, listRuns } from './api'
+import { getRun, listRuns, rerunAndCompare } from './api'
 import { ComparePane } from './ComparePane'
 import { InstructionsPanel } from './InstructionsPanel'
 import { sliceDay, sliceSection, weekHeader } from './markdown'
@@ -58,13 +58,16 @@ export function RunPage() {
 
 function RunView({ id }: { id: string }) {
   const navigate = useNavigate()
+  const [params] = useSearchParams()
   const { data: run, loading, error } = useApi(() => getRun(id), [id])
   const { data: all } = useApi(listRuns)
   const [day, setDay] = useState<number | null>(null)
   const [section, setSection] = useState<Section>('workouts')
   const [side, setSide] = useState<Side>('markdown')
   const [showMd, setShowMd] = useState(true)
-  const [otherId, setOtherId] = useState('')
+  // `?compare=<id>`: o rerun abre o run novo já comparando com o anterior.
+  const [otherId, setOtherId] = useState(params.get('compare') ?? '')
+  const [rerun, setRerun] = useState<{ busy: boolean; error?: string }>({ busy: false })
   const [onlySameSeed, setOnlySameSeed] = useState(true)
   const { data: other, error: otherError } = useApi(() => (otherId ? getRun(otherId) : Promise.resolve(null)), [otherId])
 
@@ -159,7 +162,24 @@ function RunView({ id }: { id: string }) {
               ✕ fechar comparação
             </Btn>
           )}
-          <Btn onClick={() => navigate('/lab')}>↻ rerun (mesma seed)</Btn>
+          <Btn
+            disabled={rerun.busy}
+            title="gera um novo run com a mesma entrada, seed, gerador e versão e abre comparando com este"
+            onClick={() => {
+              setRerun({ busy: true })
+              rerunAndCompare(run.id).then(
+                (to) => navigate(to),
+                (e: unknown) => setRerun({ busy: false, error: e instanceof Error ? e.message : String(e) }),
+              )
+            }}
+          >
+            {rerun.busy ? 'gerando…' : '↻ rerun (mesma seed)'}
+          </Btn>
+          {rerun.error && (
+            <div role="alert" className="basis-full text-right text-[11px] text-bad">
+              {rerun.error}
+            </div>
+          )}
         </div>
       </div>
 

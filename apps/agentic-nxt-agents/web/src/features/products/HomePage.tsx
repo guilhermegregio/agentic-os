@@ -29,9 +29,14 @@ export function HomePage() {
         title="Início"
         subtitle="O que está no ar (main), o que está sendo mexido (worktrees) e o que precisa de você."
         actions={
-          <Btn variant="primary" onClick={() => ask({})}>
-            💬 pedir ajuste
-          </Btn>
+          <>
+            <Link to="/products/new">
+              <Btn>📗 novo produto a partir de planilha</Btn>
+            </Link>
+            <Btn variant="primary" onClick={() => ask({})}>
+              💬 pedir ajuste
+            </Btn>
+          </>
         }
       />
       <div className="space-y-5">
@@ -58,11 +63,11 @@ export function HomePage() {
           </Card>
         )}
 
-        <div className="grid grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {(products ?? []).map((p) => {
             const active = p.works.filter((w) => w.step < 7)
             return (
-              <Link key={p.id} to={`/products/${p.id}`} className="group flex flex-col rounded-lg border border-border bg-card p-4 hover:border-primary/50">
+              <Link key={p.id} to={`/products/${p.id}`} className="group flex min-w-0 flex-col rounded-lg border border-border bg-card p-4 hover:border-primary/50">
                 <div className="flex items-center gap-3">
                   <span className="flex size-10 items-center justify-center rounded-lg bg-muted text-2xl">{p.icon}</span>
                   <div>

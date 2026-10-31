@@ -1,0 +1,1155 @@
+[
+  {
+    "name": "Supino Vertical Máquina",
+    "injuries": {
+      "joelho": {
+        "status": "livre"
+      },
+      "ombro": {
+        "status": "adaptar",
+        "note": "Pegada +larga · amp. até 90°"
+      },
+      "lombar": {
+        "status": "livre"
+      },
+      "quadril": {
+        "status": "livre"
+      }
+    }
+  },
+  {
+    "name": "Supino Inclinado Máquina",
+    "injuries": {
+      "joelho": {
+        "status": "livre"
+      },
+      "ombro": {
+        "status": "adaptar",
+        "note": "Amp. reduzida · testar antes"
+      },
+      "lombar": {
+        "status": "livre"
+      },
+      "quadril": {
+        "status": "livre"
+      }
+    }
+  },
+  {
+    "name": "Peck Deck / Fly Machine",
+    "injuries": {
+      "joelho": {
+        "status": "livre"
+      },
+      "ombro": {
+        "status": "bloqueado",
+        "note": "→ Crucifixo no Crossover"
+      },
+      "lombar": {
+        "status": "livre"
+      },
+      "quadril": {
+        "status": "livre"
+      }
+    }
+  },
+  {
+    "name": "Crucifixo no Crossover",
+    "injuries": {
+      "joelho": {
+        "status": "livre"
+      },
+      "ombro": {
+        "status": "adaptar",
+        "note": "Parar antes amp. final"
+      },
+      "lombar": {
+        "status": "livre"
+      },
+      "quadril": {
+        "status": "livre"
+      }
+    }
+  },
+  {
+    "name": "Push-up BW",
+    "injuries": {
+      "joelho": {
+        "status": "livre"
+      },
+      "ombro": {
+        "status": "adaptar",
+        "note": "Cunha no punho · Joelhos se ombro fraco"
+      },
+      "lombar": {
+        "status": "livre"
+      },
+      "quadril": {
+        "status": "livre"
+      }
+    }
+  },
+  {
+    "name": "Push-up Joelhos BW",
+    "injuries": {
+      "joelho": {
+        "status": "livre"
+      },
+      "ombro": {
+        "status": "adaptar",
+        "note": "Cunha no punho se necessário"
+      },
+      "lombar": {
+        "status": "livre"
+      },
+      "quadril": {
+        "status": "livre"
+      }
+    }
+  },
+  {
+    "name": "Mergulho no Banco BW",
+    "injuries": {
+      "joelho": {
+        "status": "livre"
+      },
+      "ombro": {
+        "status": "bloqueado",
+        "note": "→ Tríceps Pulley Inverso"
+      },
+      "lombar": {
+        "status": "livre"
+      },
+      "quadril": {
+        "status": "livre"
+      }
+    }
+  },
+  {
+    "name": "Puxada Alta Pronada",
+    "injuries": {
+      "joelho": {
+        "status": "livre"
+      },
+      "ombro": {
+        "status": "adaptar",
+        "note": "→ Triângulo (pegada neutra)"
+      },
+      "lombar": {
+        "status": "adaptar",
+        "note": "Apoio lombar · não hiperfletir"
+      },
+      "quadril": {
+        "status": "livre"
+      }
+    }
+  },
+  {
+    "name": "Puxada Alta Supinada",
+    "injuries": {
+      "joelho": {
+        "status": "livre"
+      },
+      "ombro": {
+        "status": "adaptar",
+        "note": "Testar rotação antes"
+      },
+      "lombar": {
+        "status": "adaptar",
+        "note": "Não inclinar tronco"
+      },
+      "quadril": {
+        "status": "livre"
+      }
+    }
+  },
+  {
+    "name": "Remada Baixa Triângulo",
+    "injuries": {
+      "joelho": {
+        "status": "livre"
+      },
+      "ombro": {
+        "status": "livre"
+      },
+      "lombar": {
+        "status": "adaptar",
+        "note": "Apoio abdominal obrigatório"
+      },
+      "quadril": {
+        "status": "livre"
+      }
+    }
+  },
+  {
+    "name": "Puxada Alta Triângulo",
+    "injuries": {
+      "joelho": {
+        "status": "livre"
+      },
+      "ombro": {
+        "status": "livre",
+        "note": "Pegada neutra = mais segura"
+      },
+      "lombar": {
+        "status": "adaptar",
+        "note": "Apoio lombar"
+      },
+      "quadril": {
+        "status": "livre"
+      }
+    }
+  },
+  {
+    "name": "Remada Articulada Máquina",
+    "injuries": {
+      "joelho": {
+        "status": "livre"
+      },
+      "ombro": {
+        "status": "livre"
+      },
+      "lombar": {
+        "status": "livre"
+      },
+      "quadril": {
+        "status": "livre"
+      }
+    }
+  },
+  {
+    "name": "Remada Haltere Apoiado",
+    "injuries": {
+      "joelho": {
+        "status": "livre"
+      },
+      "ombro": {
+        "status": "adaptar",
+        "note": "Cotovelo junto · não rodar ombro"
+      },
+      "lombar": {
+        "status": "adaptar",
+        "note": "Banco obrigatório · lombar neutra"
+      },
+      "quadril": {
+        "status": "livre"
+      }
+    }
+  },
+  {
+    "name": "Remada Curvada DB",
+    "injuries": {
+      "joelho": {
+        "status": "livre"
+      },
+      "ombro": {
+        "status": "adaptar",
+        "note": "Amplitude reduzida"
+      },
+      "lombar": {
+        "status": "bloqueado",
+        "note": "→ Remada Articulada Máquina"
+      },
+      "quadril": {
+        "status": "livre"
+      }
+    }
+  },
+  {
+    "name": "Crucifixo Invertido DB",
+    "injuries": {
+      "joelho": {
+        "status": "livre"
+      },
+      "ombro": {
+        "status": "adaptar",
+        "note": "Amp. reduzida · carga leve"
+      },
+      "lombar": {
+        "status": "livre"
+      },
+      "quadril": {
+        "status": "livre"
+      }
+    }
+  },
+  {
+    "name": "Pullover com Haltere",
+    "injuries": {
+      "joelho": {
+        "status": "livre"
+      },
+      "ombro": {
+        "status": "bloqueado",
+        "note": "→ Pullover no Cabo"
+      },
+      "lombar": {
+        "status": "adaptar",
+        "note": "Lombar na bancada sempre"
+      },
+      "quadril": {
+        "status": "livre"
+      }
+    }
+  },
+  {
+    "name": "Desenvolvimento Máquina",
+    "injuries": {
+      "joelho": {
+        "status": "livre"
+      },
+      "ombro": {
+        "status": "adaptar",
+        "note": "Amp. reduzida (até olhos)"
+      },
+      "lombar": {
+        "status": "livre"
+      },
+      "quadril": {
+        "status": "livre"
+      }
+    }
+  },
+  {
+    "name": "Elevação Lateral DB",
+    "injuries": {
+      "joelho": {
+        "status": "livre"
+      },
+      "ombro": {
+        "status": "adaptar",
+        "note": "Cotovelo flex. · não acima do ombro"
+      },
+      "lombar": {
+        "status": "livre"
+      },
+      "quadril": {
+        "status": "livre"
+      }
+    }
+  },
+  {
+    "name": "Elevação Lateral na Polia",
+    "injuries": {
+      "joelho": {
+        "status": "livre"
+      },
+      "ombro": {
+        "status": "adaptar",
+        "note": "Preferível ao haltere em lesão"
+      },
+      "lombar": {
+        "status": "livre"
+      },
+      "quadril": {
+        "status": "livre"
+      }
+    }
+  },
+  {
+    "name": "Face Pull na Polia",
+    "injuries": {
+      "joelho": {
+        "status": "livre"
+      },
+      "ombro": {
+        "status": "livre",
+        "note": "REABILITADOR — manter sempre"
+      },
+      "lombar": {
+        "status": "livre"
+      },
+      "quadril": {
+        "status": "livre"
+      }
+    }
+  },
+  {
+    "name": "Elevação Lateral Máquina",
+    "injuries": {
+      "joelho": {
+        "status": "livre"
+      },
+      "ombro": {
+        "status": "adaptar",
+        "note": "Amp. até 90°"
+      },
+      "lombar": {
+        "status": "livre"
+      },
+      "quadril": {
+        "status": "livre"
+      }
+    }
+  },
+  {
+    "name": "Rosca Direta DB",
+    "injuries": {
+      "joelho": {
+        "status": "livre"
+      },
+      "ombro": {
+        "status": "adaptar",
+        "note": "→ Rosca Martelo DB se dor no punho"
+      },
+      "lombar": {
+        "status": "livre"
+      },
+      "quadril": {
+        "status": "livre"
+      }
+    }
+  },
+  {
+    "name": "Rosca Alternada DB",
+    "injuries": {
+      "joelho": {
+        "status": "livre"
+      },
+      "ombro": {
+        "status": "adaptar",
+        "note": "→ Rosca Martelo DB se dor no punho"
+      },
+      "lombar": {
+        "status": "livre"
+      },
+      "quadril": {
+        "status": "livre"
+      }
+    }
+  },
+  {
+    "name": "Rosca Scott Máquina",
+    "injuries": {
+      "joelho": {
+        "status": "livre"
+      },
+      "ombro": {
+        "status": "adaptar",
+        "note": "Apoio reduz tensão no ombro"
+      },
+      "lombar": {
+        "status": "livre"
+      },
+      "quadril": {
+        "status": "livre"
+      }
+    }
+  },
+  {
+    "name": "Rosca no Cabo",
+    "injuries": {
+      "joelho": {
+        "status": "livre"
+      },
+      "ombro": {
+        "status": "livre",
+        "note": "Cabo mais seguro que haltere"
+      },
+      "lombar": {
+        "status": "livre"
+      },
+      "quadril": {
+        "status": "livre"
+      }
+    }
+  },
+  {
+    "name": "Rosca Martelo DB",
+    "injuries": {
+      "joelho": {
+        "status": "livre"
+      },
+      "ombro": {
+        "status": "livre",
+        "note": "Pegada neutra = preferível"
+      },
+      "lombar": {
+        "status": "livre"
+      },
+      "quadril": {
+        "status": "livre"
+      }
+    }
+  },
+  {
+    "name": "Tríceps Pulley Corda",
+    "injuries": {
+      "joelho": {
+        "status": "livre"
+      },
+      "ombro": {
+        "status": "adaptar",
+        "note": "Cotovelos junto ao tronco"
+      },
+      "lombar": {
+        "status": "livre"
+      },
+      "quadril": {
+        "status": "livre"
+      }
+    }
+  },
+  {
+    "name": "Tríceps Pulley Barra Reta",
+    "injuries": {
+      "joelho": {
+        "status": "livre"
+      },
+      "ombro": {
+        "status": "adaptar",
+        "note": "→ Tríceps Pulley Corda se dor no ombro"
+      },
+      "lombar": {
+        "status": "livre"
+      },
+      "quadril": {
+        "status": "livre"
+      }
+    }
+  },
+  {
+    "name": "Tríceps Pulley Inverso",
+    "injuries": {
+      "joelho": {
+        "status": "livre"
+      },
+      "ombro": {
+        "status": "adaptar",
+        "note": "Testar punho antes"
+      },
+      "lombar": {
+        "status": "livre"
+      },
+      "quadril": {
+        "status": "livre"
+      }
+    }
+  },
+  {
+    "name": "Tríceps Máquina",
+    "injuries": {
+      "joelho": {
+        "status": "livre"
+      },
+      "ombro": {
+        "status": "livre",
+        "note": "Mais seguro em lesão de ombro"
+      },
+      "lombar": {
+        "status": "livre"
+      },
+      "quadril": {
+        "status": "livre"
+      }
+    }
+  },
+  {
+    "name": "Tríceps Francês DB",
+    "injuries": {
+      "joelho": {
+        "status": "livre"
+      },
+      "ombro": {
+        "status": "bloqueado",
+        "note": "→ Tríceps Pulley Corda"
+      },
+      "lombar": {
+        "status": "livre"
+      },
+      "quadril": {
+        "status": "livre"
+      }
+    }
+  },
+  {
+    "name": "Leg Press 45°",
+    "injuries": {
+      "joelho": {
+        "status": "adaptar",
+        "note": "Máx 90° · pés paralelos"
+      },
+      "ombro": {
+        "status": "livre"
+      },
+      "lombar": {
+        "status": "livre"
+      },
+      "quadril": {
+        "status": "adaptar",
+        "note": "Amp. reduzida"
+      }
+    }
+  },
+  {
+    "name": "Leg Press Horizontal",
+    "injuries": {
+      "joelho": {
+        "status": "adaptar",
+        "note": "Amp. reduzida · preferível ao 45°"
+      },
+      "ombro": {
+        "status": "livre"
+      },
+      "lombar": {
+        "status": "livre"
+      },
+      "quadril": {
+        "status": "adaptar",
+        "note": "Amp. reduzida"
+      }
+    }
+  },
+  {
+    "name": "Agachamento Goblet DB",
+    "injuries": {
+      "joelho": {
+        "status": "adaptar",
+        "note": "Paralelo apenas · carga baixa"
+      },
+      "ombro": {
+        "status": "livre"
+      },
+      "lombar": {
+        "status": "livre"
+      },
+      "quadril": {
+        "status": "adaptar",
+        "note": "Profundidade reduzida"
+      }
+    }
+  },
+  {
+    "name": "Leg Press Pés Altos",
+    "injuries": {
+      "joelho": {
+        "status": "livre",
+        "note": "PREFERÍVEL — reduz carga nos joelhos"
+      },
+      "ombro": {
+        "status": "livre"
+      },
+      "lombar": {
+        "status": "livre"
+      },
+      "quadril": {
+        "status": "livre"
+      }
+    }
+  },
+  {
+    "name": "Passada Reversa DB",
+    "injuries": {
+      "joelho": {
+        "status": "adaptar",
+        "note": "Passada curta · joelho não passa do pé"
+      },
+      "ombro": {
+        "status": "livre"
+      },
+      "lombar": {
+        "status": "livre"
+      },
+      "quadril": {
+        "status": "adaptar",
+        "note": "Amp. reduzida"
+      }
+    }
+  },
+  {
+    "name": "Passada / Lunge DB",
+    "injuries": {
+      "joelho": {
+        "status": "bloqueado",
+        "note": "→ Passada Reversa DB ou Step-up DB"
+      },
+      "ombro": {
+        "status": "livre"
+      },
+      "lombar": {
+        "status": "livre"
+      },
+      "quadril": {
+        "status": "bloqueado",
+        "note": "→ Step-up DB"
+      }
+    }
+  },
+  {
+    "name": "Step-up DB",
+    "injuries": {
+      "joelho": {
+        "status": "adaptar",
+        "note": "Degrau 20cm · descida lenta"
+      },
+      "ombro": {
+        "status": "livre"
+      },
+      "lombar": {
+        "status": "livre"
+      },
+      "quadril": {
+        "status": "adaptar",
+        "note": "Degrau baixo"
+      }
+    }
+  },
+  {
+    "name": "Agachamento BW",
+    "injuries": {
+      "joelho": {
+        "status": "adaptar",
+        "note": "Paralelo apenas"
+      },
+      "ombro": {
+        "status": "livre"
+      },
+      "lombar": {
+        "status": "livre"
+      },
+      "quadril": {
+        "status": "adaptar",
+        "note": "Profundidade reduzida"
+      }
+    }
+  },
+  {
+    "name": "Afundo BW",
+    "injuries": {
+      "joelho": {
+        "status": "bloqueado",
+        "note": "→ Step-up BW"
+      },
+      "ombro": {
+        "status": "livre"
+      },
+      "lombar": {
+        "status": "livre"
+      },
+      "quadril": {
+        "status": "bloqueado",
+        "note": "→ Step-up BW"
+      }
+    }
+  },
+  {
+    "name": "Passada Reversa BW",
+    "injuries": {
+      "joelho": {
+        "status": "adaptar",
+        "note": "Passada curta"
+      },
+      "ombro": {
+        "status": "livre"
+      },
+      "lombar": {
+        "status": "livre"
+      },
+      "quadril": {
+        "status": "adaptar",
+        "note": "Amp. reduzida"
+      }
+    }
+  },
+  {
+    "name": "Step-up BW",
+    "injuries": {
+      "joelho": {
+        "status": "livre",
+        "note": "Degrau baixo"
+      },
+      "ombro": {
+        "status": "livre"
+      },
+      "lombar": {
+        "status": "livre"
+      },
+      "quadril": {
+        "status": "livre"
+      }
+    }
+  },
+  {
+    "name": "Cadeira Extensora",
+    "injuries": {
+      "joelho": {
+        "status": "adaptar",
+        "note": "Amp. 45–90° · carga baixa"
+      },
+      "ombro": {
+        "status": "livre"
+      },
+      "lombar": {
+        "status": "livre"
+      },
+      "quadril": {
+        "status": "livre"
+      }
+    }
+  },
+  {
+    "name": "Adução Quadril Máquina",
+    "injuries": {
+      "joelho": {
+        "status": "livre"
+      },
+      "ombro": {
+        "status": "livre"
+      },
+      "lombar": {
+        "status": "livre"
+      },
+      "quadril": {
+        "status": "adaptar",
+        "note": "Amp. reduzida"
+      }
+    }
+  },
+  {
+    "name": "RDL com Halteres",
+    "injuries": {
+      "joelho": {
+        "status": "livre"
+      },
+      "ombro": {
+        "status": "livre"
+      },
+      "lombar": {
+        "status": "bloqueado",
+        "note": "→ Cadeira Flexora Sentado"
+      },
+      "quadril": {
+        "status": "adaptar",
+        "note": "Parar na altura do joelho"
+      }
+    }
+  },
+  {
+    "name": "Cadeira Flexora Sentado",
+    "injuries": {
+      "joelho": {
+        "status": "livre"
+      },
+      "ombro": {
+        "status": "livre"
+      },
+      "lombar": {
+        "status": "livre",
+        "note": "PREFERÍVEL — apoia coluna"
+      },
+      "quadril": {
+        "status": "livre"
+      }
+    }
+  },
+  {
+    "name": "Cadeira Flexora",
+    "injuries": {
+      "joelho": {
+        "status": "livre"
+      },
+      "ombro": {
+        "status": "livre"
+      },
+      "lombar": {
+        "status": "adaptar",
+        "note": "Preferir versão sentado"
+      },
+      "quadril": {
+        "status": "livre"
+      }
+    }
+  },
+  {
+    "name": "Mesa Flexora",
+    "injuries": {
+      "joelho": {
+        "status": "livre"
+      },
+      "ombro": {
+        "status": "livre"
+      },
+      "lombar": {
+        "status": "adaptar",
+        "note": "Cuidado com lordose deitado"
+      },
+      "quadril": {
+        "status": "livre"
+      }
+    }
+  },
+  {
+    "name": "Elevação Pélvica Máquina",
+    "injuries": {
+      "joelho": {
+        "status": "adaptar",
+        "note": "Amp. reduzida se dor patelar"
+      },
+      "ombro": {
+        "status": "livre"
+      },
+      "lombar": {
+        "status": "livre"
+      },
+      "quadril": {
+        "status": "adaptar",
+        "note": "Amp. controlada"
+      }
+    }
+  },
+  {
+    "name": "Stiff DB",
+    "injuries": {
+      "joelho": {
+        "status": "livre"
+      },
+      "ombro": {
+        "status": "livre"
+      },
+      "lombar": {
+        "status": "bloqueado",
+        "note": "→ Cadeira Flexora Sentado"
+      },
+      "quadril": {
+        "status": "adaptar",
+        "note": "Parar na altura do joelho"
+      }
+    }
+  },
+  {
+    "name": "Glute Bridge BW",
+    "injuries": {
+      "joelho": {
+        "status": "livre"
+      },
+      "ombro": {
+        "status": "livre"
+      },
+      "lombar": {
+        "status": "livre",
+        "note": "REABILITADOR — manter sempre"
+      },
+      "quadril": {
+        "status": "livre"
+      }
+    }
+  },
+  {
+    "name": "Hip Thrust BW",
+    "injuries": {
+      "joelho": {
+        "status": "livre"
+      },
+      "ombro": {
+        "status": "livre"
+      },
+      "lombar": {
+        "status": "livre",
+        "note": "Ativa glúteo sem comp. lombar"
+      },
+      "quadril": {
+        "status": "adaptar",
+        "note": "Amp. reduzida"
+      }
+    }
+  },
+  {
+    "name": "Abdução Quadril Máquina",
+    "injuries": {
+      "joelho": {
+        "status": "livre"
+      },
+      "ombro": {
+        "status": "livre"
+      },
+      "lombar": {
+        "status": "livre"
+      },
+      "quadril": {
+        "status": "adaptar",
+        "note": "Amp. reduzida"
+      }
+    }
+  },
+  {
+    "name": "Gêmeos Sentado Máquina",
+    "injuries": {
+      "joelho": {
+        "status": "adaptar",
+        "note": "Amp. reduzida em tornozelo"
+      },
+      "ombro": {
+        "status": "livre"
+      },
+      "lombar": {
+        "status": "livre"
+      },
+      "quadril": {
+        "status": "livre"
+      }
+    }
+  },
+  {
+    "name": "Gêmeos em Pé (Leg Press)",
+    "injuries": {
+      "joelho": {
+        "status": "adaptar",
+        "note": "Amp. reduzida · carga baixa"
+      },
+      "ombro": {
+        "status": "livre"
+      },
+      "lombar": {
+        "status": "livre"
+      },
+      "quadril": {
+        "status": "livre"
+      }
+    }
+  },
+  {
+    "name": "Abdominal Máquina",
+    "injuries": {
+      "joelho": {
+        "status": "livre"
+      },
+      "ombro": {
+        "status": "livre"
+      },
+      "lombar": {
+        "status": "adaptar",
+        "note": "Amp. reduzida · evitar fase aguda"
+      },
+      "quadril": {
+        "status": "livre"
+      }
+    }
+  },
+  {
+    "name": "Abdominal Infra BW",
+    "injuries": {
+      "joelho": {
+        "status": "livre"
+      },
+      "ombro": {
+        "status": "livre"
+      },
+      "lombar": {
+        "status": "adaptar",
+        "note": "Lombar no chão · amp. reduzida"
+      },
+      "quadril": {
+        "status": "livre"
+      }
+    }
+  },
+  {
+    "name": "Abdominal Bicicleta BW",
+    "injuries": {
+      "joelho": {
+        "status": "livre"
+      },
+      "ombro": {
+        "status": "livre"
+      },
+      "lombar": {
+        "status": "adaptar",
+        "note": "Rotação controlada"
+      },
+      "quadril": {
+        "status": "livre"
+      }
+    }
+  },
+  {
+    "name": "Rotação no Cabo",
+    "injuries": {
+      "joelho": {
+        "status": "livre"
+      },
+      "ombro": {
+        "status": "livre"
+      },
+      "lombar": {
+        "status": "adaptar",
+        "note": "Amp. controlada · carga baixa"
+      },
+      "quadril": {
+        "status": "livre"
+      }
+    }
+  },
+  {
+    "name": "Prancha Frontal BW",
+    "injuries": {
+      "joelho": {
+        "status": "livre"
+      },
+      "ombro": {
+        "status": "livre"
+      },
+      "lombar": {
+        "status": "livre",
+        "note": "REABILITADORA — manter obrigatório"
+      },
+      "quadril": {
+        "status": "livre"
+      }
+    }
+  },
+  {
+    "name": "Dead Bug BW",
+    "injuries": {
+      "joelho": {
+        "status": "livre"
+      },
+      "ombro": {
+        "status": "livre"
+      },
+      "lombar": {
+        "status": "livre",
+        "note": "REABILITADOR — manter obrigatório"
+      },
+      "quadril": {
+        "status": "livre"
+      }
+    }
+  },
+  {
+    "name": "Prancha Lateral BW",
+    "injuries": {
+      "joelho": {
+        "status": "livre"
+      },
+      "ombro": {
+        "status": "livre"
+      },
+      "lombar": {
+        "status": "adaptar",
+        "note": "Versão joelhos em lombar"
+      },
+      "quadril": {
+        "status": "livre"
+      }
+    }
+  },
+  {
+    "name": "Bird Dog BW",
+    "injuries": {
+      "joelho": {
+        "status": "adaptar",
+        "note": "Amp. ext. quadril controlada"
+      },
+      "ombro": {
+        "status": "livre"
+      },
+      "lombar": {
+        "status": "livre",
+        "note": "REABILITADOR em lombar"
+      },
+      "quadril": {
+        "status": "livre"
+      }
+    }
+  }
+]

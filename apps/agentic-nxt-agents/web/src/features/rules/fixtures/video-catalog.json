@@ -1,0 +1,350 @@
+[
+  {
+    "name": "Ab Wheel",
+    "name_slug": "ab-wheel",
+    "name_en": "ab wheel",
+    "video_url": "https://www.youtube.com/shorts/LUOz2ooRdc4"
+  },
+  {
+    "name": "Abdominal Infra BW",
+    "name_slug": "abdominal-infra-bw",
+    "name_en": "lower crunch bodyweight",
+    "video_url": "https://www.youtube.com/shorts/In0EzoOAILw"
+  },
+  {
+    "name": "Abdominal Máquina",
+    "name_slug": "abdominal-maquina",
+    "name_en": "machine crunch",
+    "video_url": "https://www.youtube.com/shorts/uAe1Uj3Y05k"
+  },
+  {
+    "name": "Adução Quadril Máquina",
+    "name_slug": "aducao-quadril-maquina",
+    "name_en": "hip adduction machine",
+    "video_url": "https://www.youtube.com/shorts/TB4BwvHaK9o"
+  },
+  {
+    "name": "Agachamento Búlgaro Halteres",
+    "name_slug": "agachamento-bulgaro-halteres",
+    "name_en": "bulgarian squat dumbbell",
+    "video_url": "https://www.youtube.com/shorts/cCTC06-Yjqk"
+  },
+  {
+    "name": "Agachamento Smith",
+    "name_slug": "agachamento-smith",
+    "name_en": "smith squat",
+    "video_url": "https://www.youtube.com/shorts/1oipoiTpbJA"
+  },
+  {
+    "name": "Agachamento no Smith",
+    "name_slug": "agachamento-no-smith",
+    "name_en": "smith squat",
+    "video_url": "https://www.youtube.com/shorts/1oipoiTpbJA"
+  },
+  {
+    "name": "Arnold Press Halteres",
+    "name_slug": "arnold-press-halteres",
+    "name_en": "arnold press dumbbell",
+    "video_url": "https://www.youtube.com/shorts/O3nHTDcdJDo"
+  },
+  {
+    "name": "Bird Dog BW",
+    "name_slug": "bird-dog-bw",
+    "name_en": "bird dog bodyweight",
+    "video_url": "https://www.youtube.com/watch?v=vzU5xrs1gMQ"
+  },
+  {
+    "name": "Cadeira Extensora",
+    "name_slug": "cadeira-extensora",
+    "name_en": "leg extension",
+    "video_url": "https://www.youtube.com/shorts/PzIfB9MiiX8"
+  },
+  {
+    "name": "Cadeira Flexora",
+    "name_slug": "cadeira-flexora",
+    "name_en": "leg curl",
+    "video_url": "https://www.youtube.com/shorts/T46yKiz8laY"
+  },
+  {
+    "name": "Crucifixo Invertido Halteres",
+    "name_slug": "crucifixo-invertido-halteres",
+    "name_en": "reverse fly dumbbell",
+    "video_url": "https://www.youtube.com/watch?v=qGrI_BqZB0U"
+  },
+  {
+    "name": "Dead Bug BW",
+    "name_slug": "dead-bug-bw",
+    "name_en": "dead bug bodyweight",
+    "video_url": "https://www.youtube.com/watch?v=jbWmbhElf3Q"
+  },
+  {
+    "name": "Desenvolvimento Máquina",
+    "name_slug": "desenvolvimento-maquina",
+    "name_en": "shoulder press machine",
+    "video_url": "https://www.youtube.com/shorts/uh0oZorifmM"
+  },
+  {
+    "name": "Elevação Lateral Cabo",
+    "name_slug": "elevacao-lateral-cabo",
+    "name_en": "lateral raise cable",
+    "video_url": "https://www.youtube.com/shorts/dgpts8LHOLc"
+  },
+  {
+    "name": "Elevação Lateral Halteres",
+    "name_slug": "elevacao-lateral-halteres",
+    "name_en": "lateral raise dumbbell",
+    "video_url": "https://www.youtube.com/shorts/ot9nwSC1JnA"
+  },
+  {
+    "name": "Elevação Lateral Máquina",
+    "name_slug": "elevacao-lateral-maquina",
+    "name_en": "lateral raise machine",
+    "video_url": "https://www.youtube.com/shorts/-vzaGAaUDjg"
+  },
+  {
+    "name": "Elevação Lateral na Polia Baixa",
+    "name_slug": "elevacao-lateral-na-polia-baixa",
+    "name_en": "lateral raise low cable",
+    "video_url": "https://www.youtube.com/shorts/dgpts8LHOLc"
+  },
+  {
+    "name": "Elevação Pélvica Máquina",
+    "name_slug": "elevacao-pelvica-maquina",
+    "name_en": "pelvic raise machine",
+    "video_url": "https://www.youtube.com/shorts/Nuoo1XgRtGY"
+  },
+  {
+    "name": "Extensão Quadril Polia",
+    "name_slug": "extensao-quadril-polia",
+    "name_en": "hip extension cable",
+    "video_url": "https://www.youtube.com/shorts/76BzXlotFho"
+  },
+  {
+    "name": "Face Pull na Polia",
+    "name_slug": "face-pull-na-polia",
+    "name_en": "face pull cable",
+    "video_url": "https://www.youtube.com/shorts/wwBcRZgNTkk"
+  },
+  {
+    "name": "Gêmeos Sentado Máquina",
+    "name_slug": "gemeos-sentado-maquina",
+    "name_en": "seated calf raise machine",
+    "video_url": "https://www.youtube.com/shorts/ulHIn4HtjCs"
+  },
+  {
+    "name": "Gêmeos em Pé",
+    "name_slug": "gemeos-em-pe",
+    "name_en": "calf raise pe",
+    "video_url": "https://www.youtube.com/shorts/6XXSRucJWSE"
+  },
+  {
+    "name": "Gêmeos no Leg Press",
+    "name_slug": "gemeos-no-leg-press",
+    "name_en": "leg press calf raise",
+    "video_url": "https://www.youtube.com/shorts/6XXSRucJWSE"
+  },
+  {
+    "name": "Hack Squat na Máquina",
+    "name_slug": "hack-squat-na-maquina",
+    "name_en": "hack squat machine",
+    "video_url": "https://www.youtube.com/shorts/ZsAu3REJnb0"
+  },
+  {
+    "name": "Hip Thrust BW",
+    "name_slug": "hip-thrust-bw",
+    "name_en": "hip thrust bodyweight",
+    "video_url": "https://www.youtube.com/shorts/1satDE63Bwc"
+  },
+  {
+    "name": "Hollow Hold BW",
+    "name_slug": "hollow-hold-bw",
+    "name_en": "hollow hold bodyweight",
+    "video_url": "https://www.youtube.com/watch?v=4xRpGgttca8"
+  },
+  {
+    "name": "Leg Press 45°",
+    "name_slug": "leg-press-45",
+    "name_en": "leg press 45",
+    "video_url": "https://www.youtube.com/shorts/NY5fw4Zaofg"
+  },
+  {
+    "name": "Leg Press Horizontal",
+    "name_slug": "leg-press-horizontal",
+    "name_en": "horizontal leg press",
+    "video_url": "https://www.youtube.com/shorts/PBnh2I0nxmc"
+  },
+  {
+    "name": "Levantamento Terra Convencional",
+    "name_slug": "levantamento-terra-convencional",
+    "name_en": "deadlift convencional",
+    "video_url": "https://www.youtube.com/shorts/DjsLHZ4jxTU"
+  },
+  {
+    "name": "Mesa Flexora",
+    "name_slug": "mesa-flexora",
+    "name_en": "lying leg curl",
+    "video_url": "https://www.youtube.com/shorts/IXg1PQ_5gmw"
+  },
+  {
+    "name": "Mesa Flexora Deitado",
+    "name_slug": "mesa-flexora-deitado",
+    "name_en": "lying leg curl",
+    "video_url": "https://www.youtube.com/shorts/IXg1PQ_5gmw"
+  },
+  {
+    "name": "Overhead Triceps no Cabo",
+    "name_slug": "overhead-triceps-no-cabo",
+    "name_en": "overhead triceps extension cable",
+    "video_url": "https://www.youtube.com/shorts/bqqBD4f0Vn0"
+  },
+  {
+    "name": "Passada Reversa Halteres",
+    "name_slug": "passada-reversa-halteres",
+    "name_en": "reverse lunge dumbbell",
+    "video_url": "https://www.youtube.com/shorts/OKvAKMU842Q"
+  },
+  {
+    "name": "Prancha Frontal BW",
+    "name_slug": "prancha-frontal-bw",
+    "name_en": "front plank bodyweight",
+    "video_url": "https://www.youtube.com/shorts/YRyfwynqmlA"
+  },
+  {
+    "name": "Prancha Lateral BW",
+    "name_slug": "prancha-lateral-bw",
+    "name_en": "side plank bodyweight",
+    "video_url": "https://www.youtube.com/shorts/x2gzR9zzSCw"
+  },
+  {
+    "name": "Pull-Over no Cabo",
+    "name_slug": "pull-over-no-cabo",
+    "name_en": "pullover cable",
+    "video_url": "https://www.youtube.com/shorts/Lgr9JqdRp3M"
+  },
+  {
+    "name": "Puxada Unilateral no Cabo",
+    "name_slug": "puxada-unilateral-no-cabo",
+    "name_en": "unilateral pulldown cable",
+    "video_url": "https://www.youtube.com/shorts/TGjm2GZ_i8s"
+  },
+  {
+    "name": "RDL com Halteres",
+    "name_slug": "rdl-com-halteres",
+    "name_en": "rdl dumbbell",
+    "video_url": "https://www.youtube.com/shorts/KF3QpW6-jto"
+  },
+  {
+    "name": "Remada Alta no Cabo",
+    "name_slug": "remada-alta-no-cabo",
+    "name_en": "upright row cable",
+    "video_url": "https://www.youtube.com/shorts/rs56tSeqOiA"
+  },
+  {
+    "name": "Remada Baixa Triângulo",
+    "name_slug": "remada-baixa-triangulo",
+    "name_en": "v-bar seated row",
+    "video_url": "https://www.youtube.com/shorts/7lc8Ow4vIwA"
+  },
+  {
+    "name": "Remada Curvada Barra",
+    "name_slug": "remada-curvada-barra",
+    "name_en": "bent-over row barbell",
+    "video_url": "https://www.youtube.com/shorts/e53vSzibkO0"
+  },
+  {
+    "name": "Remada Curvada DB",
+    "name_slug": "remada-curvada-db",
+    "name_en": "bent-over row dumbbell",
+    "video_url": "https://www.youtube.com/shorts/r6fkfU_wnVI"
+  },
+  {
+    "name": "Rosca Alternada DB",
+    "name_slug": "rosca-alternada-db",
+    "name_en": "alternating curl dumbbell",
+    "video_url": "https://www.youtube.com/shorts/xXp3mV3OOZo"
+  },
+  {
+    "name": "Rosca Alternada com Supinação",
+    "name_slug": "rosca-alternada-com-supinacao",
+    "name_en": "alternating curl supinacao",
+    "video_url": "https://www.youtube.com/shorts/xXp3mV3OOZo"
+  },
+  {
+    "name": "Rosca Inversa no Cabo",
+    "name_slug": "rosca-inversa-no-cabo",
+    "name_en": "reverse curl cable",
+    "video_url": "https://www.youtube.com/shorts/-2IqzqP3j1Q"
+  },
+  {
+    "name": "Rosca Martelo Halteres",
+    "name_slug": "rosca-martelo-halteres",
+    "name_en": "hammer curl dumbbell",
+    "video_url": "https://www.youtube.com/shorts/0rRpv6o140o"
+  },
+  {
+    "name": "Rosca Spider Halteres",
+    "name_slug": "rosca-spider-halteres",
+    "name_en": "spider curl dumbbell",
+    "video_url": "https://www.youtube.com/shorts/B9nwdAWNzCw"
+  },
+  {
+    "name": "Rosca no Cabo em Pé",
+    "name_slug": "rosca-no-cabo-em-pe",
+    "name_en": "curl cable pe",
+    "video_url": "https://www.youtube.com/shorts/x6JCKfdzPJE"
+  },
+  {
+    "name": "Step-up DB",
+    "name_slug": "step-up-db",
+    "name_en": "step-up dumbbell",
+    "video_url": "https://www.youtube.com/shorts/juG0JBPxBFI"
+  },
+  {
+    "name": "Stiff Halteres",
+    "name_slug": "stiff-halteres",
+    "name_en": "stiff-leg deadlift dumbbell",
+    "video_url": "https://www.youtube.com/shorts/KF3QpW6-jto"
+  },
+  {
+    "name": "Supino Declinado com Halteres",
+    "name_slug": "supino-declinado-com-halteres",
+    "name_en": "decline bench press dumbbell",
+    "video_url": "https://www.youtube.com/shorts/JByJ3hwyRVE"
+  },
+  {
+    "name": "Supino Inclinado Máquina",
+    "name_slug": "supino-inclinado-maquina",
+    "name_en": "incline bench press machine",
+    "video_url": "https://www.youtube.com/shorts/KK5ZSj22h7s"
+  },
+  {
+    "name": "Supino Vertical Máquina",
+    "name_slug": "supino-vertical-maquina",
+    "name_en": "vertical chest press machine",
+    "video_url": "https://www.youtube.com/shorts/RILogqbMVzQ"
+  },
+  {
+    "name": "Tríceps Corda",
+    "name_slug": "triceps-corda",
+    "name_en": "triceps rope pushdown",
+    "video_url": "https://www.youtube.com/shorts/-QGC1cL6ETE"
+  },
+  {
+    "name": "Tríceps Pulley Inverso",
+    "name_slug": "triceps-pulley-inverso",
+    "name_en": "triceps pushdown inverso",
+    "video_url": "https://www.youtube.com/shorts/LdSnwPMP4zA"
+  },
+  {
+    "name": "Tríceps Testa Barra EZ",
+    "name_slug": "triceps-testa-barra-ez",
+    "name_en": "skullcrusher ez bar",
+    "video_url": "https://www.youtube.com/shorts/40Cx-IfJhA0"
+  },
+  {
+    "name": "Tríceps Testa com Halteres",
+    "name_slug": "triceps-testa-com-halteres",
+    "name_en": "skullcrusher dumbbell",
+    "video_url": "https://www.youtube.com/shorts/Cd0-tP9utgM"
+  }
+]

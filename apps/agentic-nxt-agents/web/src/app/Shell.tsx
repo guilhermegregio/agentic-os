@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { NavLink, Outlet, useMatches } from 'react-router'
+import { NavLink, Outlet, useLocation, useMatches } from 'react-router'
 import { Badge } from '~/components/ui'
 import { cx } from '~/lib/format'
 import { isMock, onApiError, type ApiErrorEvent } from '~/lib/http'
@@ -11,10 +11,29 @@ export function Shell({ nav }: { nav: NavItem[] }) {
   const mock = isMock()
   // rota `handle: { bare: true }` (ex.: iframe dos cards de um worktree): só o conteúdo
   const bare = useMatches().some((m) => (m.handle as { bare?: boolean } | undefined)?.bare)
+  // celular (< md): o menu lateral vira gaveta aberta pelo ☰ do topo
+  const [menu, setMenu] = useState(false)
+  const { pathname, search } = useLocation()
+  useEffect(() => setMenu(false), [pathname, search])
   if (bare) return <Outlet />
   return (
-    <div className="flex min-h-screen">
-      <aside className="sticky top-0 flex h-screen w-56 shrink-0 flex-col border-r border-border bg-[var(--brand-bg-alt)]">
+    <div className="flex min-h-screen flex-col md:flex-row">
+      <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-border bg-[var(--brand-bg-alt)] px-4 py-2.5 md:hidden">
+        <button type="button" aria-label="abrir menu" onClick={() => setMenu(true)} className="flex size-9 items-center justify-center rounded-md border border-border text-lg">
+          ☰
+        </button>
+        <div className="font-display text-lg font-bold leading-none">
+          agentic<span className="text-primary">·</span>nxt
+        </div>
+        {mock ? <Badge tone="warn">mock</Badge> : <Badge tone="ok">real</Badge>}
+      </header>
+      {menu && <div className="fixed inset-0 z-40 bg-black/60 md:hidden" onClick={() => setMenu(false)} />}
+      <aside
+        className={cx(
+          'top-0 h-screen w-64 shrink-0 flex-col overflow-y-auto border-r border-border bg-[var(--brand-bg-alt)] md:sticky md:flex md:w-56',
+          menu ? 'fixed left-0 z-50 flex' : 'hidden',
+        )}
+      >
         <div className="px-4 pt-5 pb-4">
           <div className="font-display text-xl font-bold leading-none">
             agentic<span className="text-primary">·</span>nxt
@@ -64,7 +83,7 @@ export function Shell({ nav }: { nav: NavItem[] }) {
           </div>
         </div>
       </aside>
-      <main className="min-w-0 flex-1 px-8 py-6">
+      <main className="min-w-0 flex-1 px-4 py-4 md:px-8 md:py-6">
         <Outlet />
       </main>
       <ApiErrorToasts />
@@ -84,7 +103,7 @@ function ApiErrorToasts() {
   )
   if (!items.length) return null
   return (
-    <div role="alert" className="fixed right-4 bottom-4 z-50 flex w-[380px] flex-col gap-2">
+    <div role="alert" className="fixed right-4 bottom-4 z-50 flex w-[min(380px,calc(100vw-2rem))] flex-col gap-2">
       {items.map((e) => (
         <div key={e.id} className="flex items-start gap-3 rounded-md border border-bad/40 bg-[var(--brand-bg-alt)] px-3 py-2.5 text-[13px] shadow-xl shadow-black/40">
           <span className="mt-px font-bold text-bad">✕</span>

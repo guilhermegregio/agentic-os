@@ -2,7 +2,8 @@ import { post, request } from '~/lib/http'
 import type { Run, RunSummary } from '~/lib/types'
 import { rerunSameSeed } from '~/features/feedback/api'
 import { fallbackValidation, history, runs, validations } from './mock'
-import type { CardsRoot, RunValidation } from './types'
+import { cycleMock, cycles } from './cycle.mock'
+import type { CardsRoot, Cycle, RunValidation } from './types'
 
 export const getRun = (id: string) => request<Run>(`/api/runs/${id}`, () => runs.find((r) => r.id === id) ?? runs[0])
 
@@ -33,3 +34,8 @@ export async function rerunAndCompare(runId: string): Promise<string> {
   const r = await rerunSameSeed(runId)
   return `/runs/${r.runId}?compare=${encodeURIComponent(r.previousId)}`
 }
+
+/** Ciclo completo (S1…SN, mesma seed) gerado no Lab. */
+export const getCycle = (id: string) => request<Cycle>(`/api/cycles/${encodeURIComponent(id)}`, () => cycleMock(id))
+
+export const listCycles = () => request<Pick<Cycle, 'id' | 'title' | 'createdAt'>[]>('/api/cycles', () => cycles.map(({ id, title, createdAt }) => ({ id, title, createdAt })))

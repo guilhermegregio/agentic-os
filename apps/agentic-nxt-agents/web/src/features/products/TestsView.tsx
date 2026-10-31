@@ -43,8 +43,12 @@ export function TestsView({ product: initial }: { product: Product }) {
   // semana dos testes: uma semana (S1…SN) ou o ciclo inteiro de cada gerador
   const [weekPick, setWeekPick] = useState('1')
   const { data: rules } = useApi(() => getRules(initial.id), [initial.id])
-  const maxWeeks = Math.max(1, ...(rules?.generators ?? []).map((g) => (g.weeks === 'race' ? 8 : g.weeks)))
-  const weekLabels = [...new Set((rules?.generators ?? []).map((g) => (g.weeks === 'race' ? 'até a prova' : g.weeks)))].join(' ou ')
+  // semanas do gerador: N fixo, 'race' ou faixa ({ min, max, default }) — a faixa usa o máximo/rotula min–max
+  type W = number | 'race' | { min: number; max: number; default: number }
+  const weeksOf = (w: W) => (w === 'race' ? 8 : typeof w === 'number' ? w : w.max)
+  const labelOf = (w: W) => (w === 'race' ? 'até a prova' : typeof w === 'number' ? String(w) : `${w.min}–${w.max}`)
+  const maxWeeks = Math.max(1, ...(rules?.generators ?? []).map((g) => weeksOf(g.weeks as W)))
+  const weekLabels = [...new Set((rules?.generators ?? []).map((g) => labelOf(g.weeks as W)))].join(' ou ')
 
   // atualiza enquanto houver run gerando ou run disparado que ainda não apareceu
   const seen = new Set(rows.flatMap((r) => [r.main?.runId, r.work?.runId]))

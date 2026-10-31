@@ -11,7 +11,7 @@ import { ago, cx, ms, pct, usd } from '~/lib/format'
 import { PRODUCTS, type AnamneseAnswers, type ProductId } from '~/lib/types'
 import { useApi } from '~/lib/use-api'
 import { generate, getCatalog, getCompare, getMastraStatus, listHistory, listPresets, savePreset } from './api'
-import type { CompareView, Verdict } from './types'
+import { weeksCount, type CompareView, type Verdict } from './types'
 
 type Mode = 'single' | 'batch' | 'compare'
 const toggle = <T,>(xs: T[], x: T) => (xs.includes(x) ? xs.filter((y) => y !== x) : [...xs, x])
@@ -65,7 +65,7 @@ export function LabPage() {
   const weeksN =
     target?.weeks === 'race'
       ? Math.min(24, Math.max(4, Math.ceil((new Date(raceDate).getTime() - Date.now()) / (7 * 86_400_000))))
-      : (target?.weeks ?? (answers.skillLevel === 'intermediate' ? 5 : 6))
+      : weeksCount(target?.weeks, answers.skillLevel === 'intermediate' ? 5 : 6)
   const allWeeks = Array.from({ length: weeksN }, (_, i) => i + 1)
   const perWeek = mode === 'single' ? 1 : picked.length * (mode === 'compare' ? 2 : 1)
   const total = perWeek * (cycle ? weeksN : 1)

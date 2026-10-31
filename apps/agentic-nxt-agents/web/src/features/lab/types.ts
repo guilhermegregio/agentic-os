@@ -8,7 +8,8 @@ export type TargetOption = RunTarget & {
   product: ProductId
   free?: boolean
   /** Semanas do ciclo do gerador; `race` = depende da data da prova; ausente = pelo nível da anamnese. */
-  weeks?: number | 'race'
+  /** N fixo, 'race' (pela data da prova) ou faixa (ex.: Força p/ Corredores 4–12, padrão 8). A escolha dentro da faixa é da T05. */
+  weeks?: number | 'race' | { min: number; max: number; default: number }
   /** Custo médio por semana gerada (Mastra chama LLM). */
   costPerWeekUsd?: number
 }
@@ -54,3 +55,7 @@ export type CompareView = {
   rows: CompareRow[]
   counts: Record<Verdict, number>
 }
+
+/** N de semanas a usar: faixa → padrão. */
+export const weeksCount = (w: TargetOption['weeks'] | undefined, fallback: number): number =>
+  w == null || w === 'race' ? fallback : typeof w === 'number' ? w : w.default

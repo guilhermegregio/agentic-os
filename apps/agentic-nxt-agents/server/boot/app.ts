@@ -1,9 +1,10 @@
 import { Hono } from 'hono'
-import { timingSafeEqual } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { createAccess, need, routesWithoutCap, type AppAccess } from '../access/access.js'
+import type { Role } from '../access/caps.js'
 import type { AppContext, RegisterFeature } from './context.js'
 
 /**
@@ -19,33 +20,28 @@ export async function discoverFeatures(serverDir: string): Promise<{ name: strin
     .sort((a, b) => a.name.localeCompare(b.name))
 }
 
-/** Comparação em tempo constante do token (header `x-nxtag-token` ou `?token=`). */
-const tokenOk = (expected: string, given: string | undefined) => {
-  if (!given) return false
-  const a = Buffer.from(given)
-  const b = Buffer.from(expected)
-  return a.length === b.length && timingSafeEqual(a, b)
-}
-
 export interface CreateAppOptions {
   /** Onde procurar as features (default: `server/`). */
   featuresDir: string
-  /** Token exigido em `/api/*`; sem ele, a API fica aberta (só no loopback — ver `assertSafeHost`). */
+  /** `NXTAG_TOKEN` (legado): vale como admin (`env`). Usado só se `ctx.access` não vier pronto. */
   token?: string
+  /** Papel do loopback de verdade sem token (default `operador`; `null` = precisa de token). Usado só se `ctx.access` não vier pronto. */
+  loopbackRole?: Role | null
 }
 
-/** Monta o Hono: auth por token, `/api/health` e o `register(app, ctx)` de cada feature. */
-export async function createApp(ctx: AppContext, opts: CreateAppOptions): Promise<{ app: Hono; features: string[] }> {
+/**
+ * Monta o Hono: acesso por token com capacidades em `/api/*`, `/api/health` e o
+ * `register(app, ctx)` de cada feature. Toda rota declara a capacidade (`need`) ou que
+ * é aberta (`open`); uma rota sem declaração derruba o boot.
+ */
+export async function createApp(base: AppContext, opts: CreateAppOptions): Promise<{ app: Hono; features: string[]; access: AppAccess }> {
   const app = new Hono()
-  const token = opts.token
-  if (token)
-    app.use('/api/*', async (c, next) => {
-      if (!tokenOk(token, c.req.header('x-nxtag-token')) && !tokenOk(token, c.req.query('token'))) return c.json({ error: 'não autorizado' }, 401)
-      await next()
-    })
+  const access = base.access ?? createAccess({ dataDir: base.dataDir, envToken: opts.token, loopbackRole: opts.loopbackRole === undefined ? 'operador' : opts.loopbackRole })
+  const ctx: AppContext = { ...base, access }
+  access.install(app)
 
   const features: string[] = []
-  app.get('/api/health', (c) => c.json({ ok: true, features, roots: ctx.roots, dataDir: ctx.dataDir }))
+  app.get('/api/health', need('ver'), (c) => c.json({ ok: true, features, roots: ctx.roots, dataDir: ctx.dataDir }))
 
   for (const f of await discoverFeatures(opts.featuresDir)) {
     const mod = (await import(pathToFileURL(f.file).href)) as { register?: RegisterFeature }
@@ -53,5 +49,7 @@ export async function createApp(ctx: AppContext, opts: CreateAppOptions): Promis
     await mod.register(app, ctx)
     features.push(f.name)
   }
-  return { app, features }
+  const missing = routesWithoutCap(app)
+  if (missing.length) throw new Error(`rotas sem capacidade declarada (use need(cap) ou open(...)): ${missing.join(', ')}`)
+  return { app, features, access }
 }

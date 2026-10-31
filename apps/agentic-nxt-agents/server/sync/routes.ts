@@ -8,6 +8,7 @@ import { ttlCache } from './cache.js'
 import { linkStore, openWorkFor, syncWorkDraft } from './drift-work.js'
 import { questionsReport } from './questions.js'
 import { worksClient, type WorksClient } from './works.js'
+import { need } from '../access/access.js'
 
 /** Checagem como o front recebe: com o trabalho de sync já aberto para ela, se houver. */
 export type SyncCheck = DriftCheck & { openWorkId?: string }
@@ -47,13 +48,13 @@ export function register(app: Hono, ctx: AppContext) {
     return { ...base, checks: base.checks.map((c) => withWork(c, openWorkFor(c.id, saved, list))) }
   }
 
-  app.get('/api/sync', async (c) => {
+  app.get('/api/sync', need('ver'), async (c) => {
     const root = c.req.query('root') || 'main'
     const r = await report(root)
     return r ? c.json(r) : c.json({ error: `trabalho ${root} não encontrado` }, 404)
   })
 
-  app.post('/api/sync/refresh', async (c) => {
+  app.post('/api/sync/refresh', need('ver'), async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as { root?: string }
     cache.clear()
     const root = body.root || c.req.query('root') || 'main'
@@ -61,7 +62,7 @@ export function register(app: Hono, ctx: AppContext) {
     return r ? c.json(r) : c.json({ error: `trabalho ${root} não encontrado` }, 404)
   })
 
-  app.post('/api/sync/works', async (c) => {
+  app.post('/api/sync/works', need('trabalhos:criar'), async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as { check?: DriftCheckId; root?: string }
     const r = body.check ? await report(body.root || 'main') : null
     const check = r?.checks.find((x) => x.id === body.check)
@@ -77,7 +78,7 @@ export function register(app: Hono, ctx: AppContext) {
     }
   })
 
-  app.get('/api/sync/questions/:product', async (c) => {
+  app.get('/api/sync/questions/:product', need('ver'), async (c) => {
     const product = c.req.param('product') as ProductId
     if (!PRODUCT_IDS.includes(product)) return c.json({ error: `produto desconhecido: ${product}` }, 404)
     const version = c.req.query('version') || 'main'

@@ -13,6 +13,7 @@ import type { Context, Hono } from 'hono'
 import type { RepoKey } from '@agentic-os/nxt-domain'
 import type { AppContext } from '../boot/context.js'
 import { SERVER_DIR } from '../boot/config.js'
+import { need } from '../access/access.js'
 
 /** Previews sobem na primeira porta livre a partir desta (o web principal fica fora da faixa). */
 export const PREVIEW_BASE_PORT = 5190
@@ -93,7 +94,7 @@ export async function register(app: Hono, ctx: AppContext) {
 
   const fail = (c: Context, e: unknown) => c.json({ error: e instanceof Error ? e.message : String(e) }, 422)
 
-  app.get('/api/preview/cards', async (c) => {
+  app.get('/api/preview/cards', need('ver'), async (c) => {
     const runId = c.req.query('runId')
     if (!runId) return c.json({ error: 'runId obrigatório' }, 400)
     const run = await get<RunLite>(`/api/runs/${encodeURIComponent(runId)}`)
@@ -115,12 +116,12 @@ export async function register(app: Hono, ctx: AppContext) {
     }
   })
 
-  app.get('/api/preview/procs', async (c) => {
+  app.get('/api/preview/procs', need('ver'), async (c) => {
     const all = await ctx.procs.list()
     return c.json(all.filter((p) => p.label.startsWith('preview-cards ') && ALIVE.has(String(p.status))))
   })
 
-  app.delete('/api/preview/procs/:id', async (c) => {
+  app.delete('/api/preview/procs/:id', need('lab:script'), async (c) => {
     try {
       const all = await ctx.procs.list()
       const p = all.find((x) => x.id === c.req.param('id') && x.label.startsWith('preview-cards '))

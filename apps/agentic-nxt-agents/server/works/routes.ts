@@ -6,6 +6,7 @@ import type { AppContext } from '../boot/context.js'
 import { deltaOf, messagesFromEvent } from '../operator/session.js'
 import { WorkError, WorksService, type WorksDeps } from './service.js'
 import { WorkStore } from './store.js'
+import { need } from '../access/access.js'
 
 /**
  * Feature Trabalhos: lista/detalhe (passo derivado), "pedir ajuste", preparo dos
@@ -28,7 +29,8 @@ export function depsFrom(ctx: AppContext): WorksDeps {
       dataDir: ctx.dataDir,
       roots: ctx.roots,
       apiBase: `http://${host.includes(':') ? `[${host}]` : host}:${ctx.cfg.port}`,
-      token: ctx.cfg.token,
+      // o assistente chama a API como operador (nunca admin), mesmo com NXTAG_TOKEN definido
+      token: ctx.access?.operatorToken ?? ctx.cfg.token,
       worktreesOf: (id) => store.peek(id)?.worktrees.map((w) => w.path) ?? [],
     },
     plans: async () => (await ctx.kb.harness.plans()).map((p) => ({ vault: p.vault, slug: p.slug, status: p.status, tasks: p.tasks })),
@@ -48,7 +50,7 @@ const fail = (c: Context, e: unknown) => {
 const body = async <T>(c: Context): Promise<T> => (await c.req.json().catch(() => ({}))) as T
 
 export function mount(app: Hono, svc: WorksService): void {
-  app.get('/api/works', async (c) => {
+  app.get('/api/works', need('ver'), async (c) => {
     try {
       return c.json(await svc.list({ status: c.req.query('status') || undefined, about: c.req.query('about') || undefined }))
     } catch (e) {
@@ -56,7 +58,7 @@ export function mount(app: Hono, svc: WorksService): void {
     }
   })
 
-  app.post('/api/works', async (c) => {
+  app.post('/api/works', need('trabalhos:criar'), async (c) => {
     try {
       return c.json(await svc.ask(await body(c)))
     } catch (e) {
@@ -64,7 +66,7 @@ export function mount(app: Hono, svc: WorksService): void {
     }
   })
 
-  app.get('/api/works/:id', async (c) => {
+  app.get('/api/works/:id', need('ver'), async (c) => {
     try {
       return c.json(await svc.detail(c.req.param('id')))
     } catch (e) {
@@ -72,7 +74,7 @@ export function mount(app: Hono, svc: WorksService): void {
     }
   })
 
-  app.post('/api/works/:id/prepare', async (c) => {
+  app.post('/api/works/:id/prepare', need('trabalhos:operar'), async (c) => {
     try {
       const { repos } = await body<{ repos: never[] }>(c)
       return c.json(await svc.prepare(c.req.param('id'), repos))
@@ -81,7 +83,7 @@ export function mount(app: Hono, svc: WorksService): void {
     }
   })
 
-  app.post('/api/works/:id/session/messages', async (c) => {
+  app.post('/api/works/:id/session/messages', need('trabalhos:operar'), async (c) => {
     try {
       const { text } = await body<{ text?: string }>(c)
       if (!text?.trim()) return c.json({ error: 'mensagem vazia' }, 400)
@@ -91,7 +93,7 @@ export function mount(app: Hono, svc: WorksService): void {
     }
   })
 
-  app.post('/api/works/:id/session/interrupt', async (c) => {
+  app.post('/api/works/:id/session/interrupt', need('trabalhos:operar'), async (c) => {
     try {
       return c.json({ ok: await svc.interrupt(c.req.param('id')) })
     } catch (e) {
@@ -99,7 +101,7 @@ export function mount(app: Hono, svc: WorksService): void {
     }
   })
 
-  app.post('/api/works/:id/session/permissions/:pid', async (c) => {
+  app.post('/api/works/:id/session/permissions/:pid', need('trabalhos:operar'), async (c) => {
     const { behavior } = await body<{ behavior?: string }>(c)
     if (behavior !== 'allow' && behavior !== 'deny') return c.json({ error: 'behavior deve ser allow ou deny' }, 400)
     const ok = svc.resolvePermission(c.req.param('id'), c.req.param('pid'), behavior)
@@ -109,7 +111,7 @@ export function mount(app: Hono, svc: WorksService): void {
   // Conversa ao vivo da sessão atual: replay do que ela tem em memória + o vivo (o
 // cliente deduplica pelo id). Sem sessão viva, ou quando ela fecha (ex.: reaberta
 // no worktree), o stream termina e o EventSource reconecta na próxima.
-  app.get('/api/works/:id/session/events', (c) => {
+  app.get('/api/works/:id/session/events', need('ver'), (c) => {
     const s = svc.liveSession(c.req.param('id'))
     return streamSSE(c, async (stream) => {
       if (!s) {
@@ -140,7 +142,7 @@ export function mount(app: Hono, svc: WorksService): void {
     })
   })
 
-  app.post('/api/works/:id/validate', async (c) => {
+  app.post('/api/works/:id/validate', need('trabalhos:operar'), async (c) => {
     try {
       return c.json(await svc.validate(c.req.param('id')))
     } catch (e) {
@@ -148,7 +150,8 @@ export function mount(app: Hono, svc: WorksService): void {
     }
   })
 
-  app.post('/api/works/:id/publish', async (c) => {
+  // "marcar como no ar" é do admin (o papel operador vê o botão travado com o motivo)
+  app.post('/api/works/:id/publish', need('deploy'), async (c) => {
     try {
       return c.json(await svc.publish(c.req.param('id')))
     } catch (e) {
@@ -157,7 +160,7 @@ export function mount(app: Hono, svc: WorksService): void {
   })
 
   // Encerrar: exige `{ confirm: "<id do trabalho>" }` — sem isso nada é removido.
-  app.post('/api/works/:id/close', async (c) => {
+  app.post('/api/works/:id/close', need('trabalhos:operar'), async (c) => {
     try {
       const b = await body<{ confirm?: string; force?: boolean }>(c)
       return c.json(await svc.close(c.req.param('id'), { confirm: b.confirm, force: b.force === true }))

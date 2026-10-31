@@ -2,8 +2,10 @@ import { homedir, userInfo } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { existsSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { createRuntimeConfig, type RuntimeConfig } from '@agentic-os/agent-runtime'
 import { defaultRoots, type Roots } from '@agentic-os/nxt-domain'
+import { parseLoopbackRole, type Role } from '../access/caps.js'
 
 /** `server/` (este arquivo vive em `server/boot/`): as features são as pastas irmãs. */
 export const SERVER_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -19,9 +21,12 @@ export const LOOPBACK_HOSTS = new Set(['127.0.0.1', '::1', 'localhost'])
  */
 export interface AppConfig {
   port: number
-  /** Interface de escuta; fora do loopback exige `token`. */
+  /** Interface de escuta; `tailscale` vira o IP do Tailscale no boot (`resolveHost`). Fora do loopback exige token. */
   host: string
+  /** `NXTAG_TOKEN` (legado): vale como admin, identificado como `env`. */
   token?: string
+  /** `NXTAG_LOOPBACK_ROLE` (default `operador`; `none` → `null`): papel do loopback de verdade sem token. */
+  loopbackRole: Role | null
   runtime: RuntimeConfig
   dataDir: string
   procsDir: string
@@ -60,6 +65,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     port: Number(env.NXTAG_PORT ?? 4748),
     host: env.NXTAG_HOST ?? '127.0.0.1',
     token: env.NXTAG_TOKEN || undefined,
+    loopbackRole: parseLoopbackRole(env.NXTAG_LOOPBACK_ROLE),
     runtime,
     dataDir: runtime.dataDir,
     procsDir: join(runtime.dataDir, 'procs'),
@@ -80,7 +86,35 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   }
 }
 
-/** Recusa expor a API na rede sem token (a API mexe em worktrees e sessões do Claude). */
-export function assertSafeHost(cfg: Pick<AppConfig, 'host' | 'token'>): void {
-  if (!LOOPBACK_HOSTS.has(cfg.host) && !cfg.token) throw new Error(`NXTAG_HOST=${cfg.host} expõe a API na rede; defina NXTAG_TOKEN ou volte para 127.0.0.1.`)
+/**
+ * `NXTAG_HOST=tailscale` → o IPv4 do Tailscale da máquina (`tailscale ip -4`). Sem o
+ * Tailscale ativo, falha com mensagem clara. Qualquer outro valor passa direto.
+ */
+export function resolveHost(host: string, run: () => string = () => execFileSync('tailscale', ['ip', '-4'], { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'pipe'] })): string {
+  if (host !== 'tailscale') return host
+  let out: string
+  try {
+    out = run()
+  } catch (e) {
+    const why = e instanceof Error ? e.message.split('\n')[0] : String(e)
+    throw new Error(`NXTAG_HOST=tailscale, mas \`tailscale ip -4\` falhou (${why}). Ligue o Tailscale (\`tailscale up\`) ou use NXTAG_HOST=127.0.0.1.`)
+  }
+  const ip = out
+    .split(/\s+/)
+    .map((x) => x.trim())
+    .find((x) => /^\d{1,3}(\.\d{1,3}){3}$/.test(x))
+  if (!ip) throw new Error('NXTAG_HOST=tailscale, mas o Tailscale não tem IPv4 nesta máquina. Ligue o Tailscale (`tailscale up`) ou use NXTAG_HOST=127.0.0.1.')
+  return ip
+}
+
+/**
+ * Recusa expor a API na rede sem nenhum acesso: fora do loopback precisa de pelo menos
+ * um token cadastrado (que valha) ou de `NXTAG_TOKEN` (a API mexe em worktrees e sessões do Claude).
+ */
+export function assertSafeHost(cfg: Pick<AppConfig, 'host' | 'token'> & { tokens?: number }): void {
+  if (LOOPBACK_HOSTS.has(cfg.host) || cfg.token || (cfg.tokens ?? 0) > 0) return
+  throw new Error(
+    `NXTAG_HOST=${cfg.host} expõe a API na rede e não há nenhum token cadastrado: crie um token antes ` +
+      `(pnpm nx run agentic-nxt-agents:access -- create --role admin --name "…"), defina NXTAG_TOKEN ou volte para 127.0.0.1.`,
+  )
 }

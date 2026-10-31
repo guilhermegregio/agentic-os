@@ -21,6 +21,8 @@ import { join } from 'node:path'
 import type { Context, Hono } from 'hono'
 import type { Roots } from '@agentic-os/nxt-domain'
 import type { AppContext } from '../boot/context.js'
+import { need } from '../access/access.js'
+import type { Cap } from '../access/caps.js'
 import { QualityActions, type ProcsLike } from './actions.js'
 import { emptyFeedback, hasFeedback, normalizeFeedback, operatorMessage, toEvalViewer } from './feedback.js'
 import type { Exec } from './grader.js'
@@ -61,6 +63,9 @@ async function listScripts(mastraRoot: string): Promise<{ name: string; hasVerif
   return out.sort((a, b) => a.name.localeCompare(b.name))
 }
 
+/** promote e snapshot reescrevem a base versionada (`qualidade:promover`); eval, review e verify só rodam (`lab:script`). */
+export const qualityCap = (c: Context): Cap => (['promote', 'snapshot'].includes(c.req.param('action') ?? '') ? 'qualidade:promover' : 'lab:script')
+
 export function mount(app: Hono, d: QualityDeps): void {
   const run = async (id: string) => {
     const r = await d.get<RunLite>(`/api/runs/${encodeURIComponent(id)}`)
@@ -74,7 +79,7 @@ export function mount(app: Hono, d: QualityDeps): void {
     return v
   }
 
-  app.get('/api/runs/:id/validation', async (c) => {
+  app.get('/api/runs/:id/validation', need('ver'), async (c) => {
     try {
       const cached = await d.store.getValidation(c.req.param('id'))
       if (cached) return c.json(cached)
@@ -84,7 +89,7 @@ export function mount(app: Hono, d: QualityDeps): void {
     }
   })
 
-  app.post('/api/runs/:id/validation', async (c) => {
+  app.post('/api/runs/:id/validation', need('lab:script'), async (c) => {
     try {
       return c.json(await validate(await run(c.req.param('id'))))
     } catch (e) {
@@ -92,7 +97,7 @@ export function mount(app: Hono, d: QualityDeps): void {
     }
   })
 
-  app.get('/api/runs/:id/feedback', async (c) => {
+  app.get('/api/runs/:id/feedback', need('ver'), async (c) => {
     try {
       const r = await run(c.req.param('id'))
       return c.json((await d.store.getFeedback(r.id)) ?? emptyFeedback(r.id))
@@ -101,7 +106,7 @@ export function mount(app: Hono, d: QualityDeps): void {
     }
   })
 
-  app.post('/api/runs/:id/feedback', async (c) => {
+  app.post('/api/runs/:id/feedback', need('feedback'), async (c) => {
     try {
       const r = await run(c.req.param('id'))
       const fb = normalizeFeedback(r.id, await body(c), await d.store.getFeedback(r.id))
@@ -112,7 +117,7 @@ export function mount(app: Hono, d: QualityDeps): void {
     }
   })
 
-  app.get('/api/runs/:id/feedback/export', async (c) => {
+  app.get('/api/runs/:id/feedback/export', need('ver'), async (c) => {
     try {
       const r = await run(c.req.param('id'))
       const fb = (await d.store.getFeedback(r.id)) ?? emptyFeedback(r.id)
@@ -123,7 +128,7 @@ export function mount(app: Hono, d: QualityDeps): void {
     }
   })
 
-  app.post('/api/runs/:id/feedback/send', async (c) => {
+  app.post('/api/runs/:id/feedback/send', need('feedback'), async (c) => {
     try {
       const r = await run(c.req.param('id'))
       const b = await body<{ workId?: string }>(c)
@@ -144,7 +149,13 @@ export function mount(app: Hono, d: QualityDeps): void {
     }
   })
 
-  app.post('/api/runs/:id/rerun', async (c) => {
+  // rerun gera de novo pelo mesmo alvo: Mastra pede lab:mastra
+  const rerunCap = async (c: Context): Promise<Cap> => {
+    const r = await d.get<RunLite & { target?: { kind?: string } }>(`/api/runs/${encodeURIComponent(c.req.param('id') ?? '')}`).catch(() => null)
+    return r?.target?.kind === 'mastra' ? 'lab:mastra' : 'lab:script'
+  }
+
+  app.post('/api/runs/:id/rerun', need(rerunCap), async (c) => {
     try {
       const r = await run(c.req.param('id'))
       const res = await d.post<{ runIds?: string[]; error?: string }>('/api/lab/runs?wait=1', { target: r.target, source: r.source, input: { ...r.input, seed: r.seed } })
@@ -155,7 +166,7 @@ export function mount(app: Hono, d: QualityDeps): void {
     }
   })
 
-  app.get('/api/quality', async (c) => {
+  app.get('/api/quality', need('ver'), async (c) => {
     try {
       const workId = c.req.query('workId') || undefined
       const { roots, overridden } = await rootsOfWork(workId, d.main, d.get)
@@ -195,7 +206,7 @@ export function mount(app: Hono, d: QualityDeps): void {
     }
   })
 
-  app.get('/api/quality/jobs/:id', async (c) => {
+  app.get('/api/quality/jobs/:id', need('ver'), async (c) => {
     const j = await d.store.getJob(c.req.param('id'))
     if (!j) return c.json({ error: 'job não encontrado' }, 404)
     try {
@@ -205,7 +216,7 @@ export function mount(app: Hono, d: QualityDeps): void {
     }
   })
 
-  app.get('/api/quality/review', async (c) => {
+  app.get('/api/quality/review', need('ver'), async (c) => {
     try {
       const skill = c.req.query('skill') ?? ''
       const workId = c.req.query('workId') || undefined
@@ -219,7 +230,7 @@ export function mount(app: Hono, d: QualityDeps): void {
     }
   })
 
-  app.post('/api/quality/:action', async (c) => {
+  app.post('/api/quality/:action', need(qualityCap), async (c) => {
     try {
       const action = c.req.param('action') as QualityAction
       const b = await body<{ skill?: string; script?: string; workId?: string; confirm?: string }>(c)

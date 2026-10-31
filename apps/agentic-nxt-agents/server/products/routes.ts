@@ -16,6 +16,7 @@ import { isOpen, worksClient } from '../sync/works.js'
 import { buildProducts, summaryOf, type Product, type ProductBase } from './build.js'
 import type { Scenario } from './meta.js'
 import { pickWork, readRuns, testRows, type StoredRun } from './tests.js'
+import { need } from '../access/access.js'
 
 const CACHE_MS = 30_000
 
@@ -71,15 +72,15 @@ export function register(app: Hono, ctx: AppContext) {
     return { ...p, works: mine, scenarios, tests: await testRows(p.id, scenarios, runs, { workId, score }), ...(workId ? { testsWorkId: workId } : {}) }
   }
 
-  app.get('/api/products', async (c) => c.json((await all()).map(summaryOf)))
+  app.get('/api/products', need('ver'), async (c) => c.json((await all()).map(summaryOf)))
 
-  app.get('/api/products/:id', async (c) => {
+  app.get('/api/products/:id', need('ver'), async (c) => {
     const p = await base(c.req.param('id'))
     return p ? c.json(await detail(p, c.req.query('workId') || undefined)) : c.json({ error: `produto desconhecido: ${c.req.param('id')}` }, 404)
   })
 
   /** Caminho de um cenário no fluxo do produto: `{ scenario }` (id pronto ou salvo) ou `{ answers, flags }`. */
-  app.post('/api/products/:id/simulate', async (c) => {
+  app.post('/api/products/:id/simulate', need('ver'), async (c) => {
     const p = await base(c.req.param('id'))
     if (!p) return c.json({ error: `produto desconhecido: ${c.req.param('id')}` }, 404)
     const body = (await c.req.json().catch(() => ({}))) as { scenario?: string; answers?: Record<string, string | string[]>; flags?: { includeWarmup?: boolean; includeMobility?: boolean } }
@@ -93,7 +94,7 @@ export function register(app: Hono, ctx: AppContext) {
    * simulação) e o Lab roda um lote por script — no ar × trabalho com `workId`, só a
    * main sem. Devolve já (202); a aba acompanha pelos runs.
    */
-  app.post('/api/products/:id/tests/run', async (c) => {
+  app.post('/api/products/:id/tests/run', need('lab:script'), async (c) => {
     const p = await base(c.req.param('id'))
     if (!p) return c.json({ error: `produto desconhecido: ${c.req.param('id')}` }, 404)
     const body = (await c.req.json().catch(() => ({}))) as { workId?: string; semana?: number }

@@ -1,15 +1,17 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { GuardLink } from '~/components/access'
+import { useCan } from '~/components/access'
 import { Badge, Btn } from '~/components/ui'
 import { ago } from '~/lib/format'
-import { isMock } from '~/lib/http'
 import { PRODUCTS, REPOS } from '~/lib/types'
 import { publishWork } from './api'
+import { DeployBtn, PublishLink, useDeployStatus } from './deploy-guard'
 import type { WorkDetail } from './types'
 
 /** Faixa "Pronto para produção": tudo validado, só falta você mergear e publicar. */
 export function ShipQueue({ works: all, onChange }: { works: WorkDetail[]; onChange?: () => void }) {
+  const deploy = useDeployStatus()
+  const can = useCan()
   const [live, setLive] = useState<string[]>([])
   const [msg, setMsg] = useState<Record<string, string>>({})
   const works = all.filter((w) => !live.includes(w.id))
@@ -28,7 +30,7 @@ export function ShipQueue({ works: all, onChange }: { works: WorkDetail[]; onCha
     <section className="rounded-lg border border-accent/40 bg-accent/5">
       <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-accent/20 px-4 py-2.5">
         <h2 className="text-[15px] font-semibold text-accent">🚀 Pronto para produção · {works.length}</h2>
-        <span className="text-[13px] text-muted-foreground">validados por você — esperando merge e deploy (o assistente não faz deploy)</span>
+        <span className="text-[13px] text-muted-foreground">validados — esperando merge e deploy (um admin publica pela receita; o assistente nunca)</span>
       </header>
       <div className="divide-y divide-accent/10">
         {works.map((w) => (
@@ -59,28 +61,17 @@ export function ShipQueue({ works: all, onChange }: { works: WorkDetail[]; onCha
               {msg[w.id] && <div className="text-bad">{msg[w.id]}</div>}
             </div>
             <div className="flex flex-col gap-1.5 md:w-56">
-              {isMock() ? (
-                <>
-                  <GuardLink cap="deploy" size="sm" to={`/works/${w.id}/publicar`}>
-                    🚀 publicar…
-                  </GuardLink>
-                  <Link to={`/works/${w.id}`}>
-                    <Btn size="sm" variant="ghost" className="w-full">
-                      ver trabalho
-                    </Btn>
-                  </Link>
-                </>
-              ) : (
-                <>
-                  <Link to={`/works/${w.id}`}>
-                    <Btn size="sm" variant="primary" className="w-full">
-                      ver roteiro de merge
-                    </Btn>
-                  </Link>
-                  <Btn size="sm" variant="ghost" onClick={() => void publish(w.id)}>
-                    marcar como no ar
-                  </Btn>
-                </>
+              {/* "publicar…" aqui só para quem publica, com o recurso ligado; os outros veem a receita pelo trabalho */}
+              {deploy?.enabled && (can('deploy') || !deploy.enforced) && <PublishLink id={w.id} enabled />}
+              <Link to={`/works/${w.id}`}>
+                <Btn size="sm" variant={deploy?.enabled && can('deploy') ? 'ghost' : 'primary'} className="w-full">
+                  ver roteiro de merge
+                </Btn>
+              </Link>
+              {deploy && (
+                <DeployBtn enforced={deploy.enforced} size="sm" variant="ghost" onClick={() => void publish(w.id)}>
+                  marcar como no ar
+                </DeployBtn>
               )}
             </div>
           </div>

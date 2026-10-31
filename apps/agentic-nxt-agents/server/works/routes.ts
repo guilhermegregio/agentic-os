@@ -15,9 +15,20 @@ import { need } from '../access/access.js'
 
 const LOOPBACK = new Set(['127.0.0.1', '::1', 'localhost', '0.0.0.0', '::'])
 
+/**
+ * Um `WorkStore` por `dataDir`: Trabalhos e Publicar (feature `deploy`) leem e gravam o
+ * mesmo `works.json` pelo mesmo cache e pela mesma fila de escrita.
+ */
+const stores = new Map<string, WorkStore>()
+export function storeFor(dataDir: string): WorkStore {
+  let s = stores.get(dataDir)
+  if (!s) stores.set(dataDir, (s = new WorkStore(dataDir)))
+  return s
+}
+
 /** Dependências reais a partir do contexto do boot. */
 export function depsFrom(ctx: AppContext): WorksDeps {
-  const store = new WorkStore(ctx.dataDir)
+  const store = storeFor(ctx.dataDir)
   const host = LOOPBACK.has(ctx.cfg.host) ? '127.0.0.1' : ctx.cfg.host
   return {
     store,

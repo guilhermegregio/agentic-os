@@ -45,11 +45,21 @@ export type Generator = {
   passRate?: number
 }
 
+export type RunStatus = 'running' | 'ok' | 'failed'
+export type Verdict = 'melhorou' | 'piorou' | 'igual' | 'diferente' | 'pendente' | 'falhou'
+
+/** Um lado do par: o run e a nota (pass-rate da validação; `null` sem validação). */
+export type TestSide = { runId: string; status: RunStatus; score: number | null; semana?: number }
+
+/** Linha da aba "Testar e comparar": todo cenário aparece, com ou sem run. */
 export type TestRow = {
   scenario: Scenario
-  main: { runId: string; score: number }
-  work?: { runId: string; score: number; workId: string }
+  main?: TestSide
+  work?: TestSide & { workId: string }
+  verdict?: Verdict
 }
+
+export type RunTestsResponse = { runIds: string[]; workId?: string; scripts: string[]; skipped: { scenario: string; reason: string }[]; errors?: string[] }
 
 export type ProductSummary = {
   id: ProductId
@@ -70,4 +80,6 @@ export type Product = ProductSummary & {
   generators: Generator[]
   scenarios: Scenario[]
   tests: TestRow[]
+  /** Trabalho comparado nos testes (o pedido ou o do run de trabalho mais novo). */
+  testsWorkId?: string
 }

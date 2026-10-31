@@ -6,7 +6,43 @@ import { filesImpact, pairing as defaultPairing, type PairingInput } from './imp
 import { inferKind, inferProduct, slugOf, titleOf } from './infer.js'
 import { deriveStep, fallbackMessage, type KbTaskLike } from './steps.js'
 import type { WorkStore } from './store.js'
-import type { Impact, Ship, Work, WorkDetail, WorkKind, WorkRecord } from './types.js'
+import type { Impact, SessionMessage, Ship, Work, WorkDetail, WorkKind, WorkRecord } from './types.js'
+
+/** Item da lista com `need`: a frase do "Precisa de você" (o que falta do seu lado). */
+export type WorkListItem = Work & { need?: string }
+
+/** Perguntas no fim da última fala do operador ("…? …?"), sem o resto do texto. */
+function pendingQuestion(messages: SessionMessage[]): string | undefined {
+  const last = messages.filter((m) => m.role === 'operator').at(-1)?.text.trim()
+  if (!last?.endsWith('?')) return undefined
+  const sentences = last.split(/(?<=[.!?:])\s+|\n+/).filter(Boolean)
+  const tail: string[] = []
+  for (let i = sentences.length - 1; i >= 0 && sentences[i].trim().endsWith('?'); i--) tail.unshift(sentences[i].trim())
+  const q = tail.join(' ')
+  return q.length > 220 ? `${q.slice(0, 219)}…` : q
+}
+
+/**
+ * O que falta do seu lado, em linguagem simples, a partir do passo e do checklist (não da
+ * última fala crua): permissão ou pergunta pendente do operador, ou o resumo do que já
+ * fechou para você validar. `undefined` quando não depende de você.
+ */
+export function needOf(d: WorkDetail): string | undefined {
+  const permission = d.session.messages.filter((m) => m.permission?.pending).at(-1)
+  if (permission) return `O assistente pede permissão: ${permission.text.replace(/^pede permissão:\s*/, '')}`
+  if (d.status === 'waiting-human') {
+    const q = pendingQuestion(d.session.messages)
+    return q ? `O assistente pergunta: ${q}` : 'O assistente está esperando sua resposta.'
+  }
+  if (d.status !== 'ready-to-validate') return undefined
+  const done = d.ready.filter((r) => r.done).length
+  const parts = [`checklist ${done}/${d.ready.length}`]
+  if (d.plan.tasksTotal) parts.push(`tasks ${d.plan.tasksDone}/${d.plan.tasksTotal}`)
+  if (d.tests?.scenarios) parts.push(`cenários: ${d.tests.better} melhorou, ${d.tests.worse} piorou, ${d.tests.same} igual`)
+  const places = [...new Set(d.impact.filter((i) => i.state === 'done').map((i) => i.label.split(':')[0].toLowerCase()))]
+  if (places.length) parts.push(`muda ${places.join(', ')}`)
+  return `Pronto para você validar: ${parts.join(' · ')}`
+}
 
 /** Erro com status HTTP e texto em linguagem simples. */
 export class WorkError extends Error {
@@ -214,10 +250,13 @@ export class WorksService {
 
   // --- leitura: passo, status, impacto, checklist ---------------------------------
 
-  async list(filter?: { status?: string; about?: string }): Promise<Work[] | WorkDetail[]> {
+  async list(filter?: { status?: string; about?: string }): Promise<WorkListItem[] | (WorkDetail & { need?: string })[]> {
     const plans = await this.d.plans()
     const all = (await this.d.store.list()).filter((w) => (!w.closedAt || w.publishedAt) && (!filter?.about || w.about === filter.about))
-    const details = await Promise.all(all.map((w) => this.build(w, plans)))
+    const details = (await Promise.all(all.map((w) => this.build(w, plans)))).map((d) => {
+      const need = needOf(d)
+      return need ? { ...d, need } : d
+    })
     const rows = filter?.status ? details.filter((w) => w.status === filter.status) : details
     if (filter?.status) return rows
     return rows.map(({ impact: _i, tests: _t, ship: _s, worktrees: _w, tasks: _ta, session: _se, ready: _r, runs: _ru, blockers: _b, ...w }) => w)

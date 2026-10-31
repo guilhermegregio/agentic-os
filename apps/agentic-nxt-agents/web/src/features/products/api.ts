@@ -1,7 +1,7 @@
-import { request } from '~/lib/http'
+import { post, request } from '~/lib/http'
 import type { ProductId } from '~/lib/types'
 import { product, productIds } from './mock'
-import type { Product, ProductSummary } from './types'
+import type { Product, ProductSummary, RunTestsResponse } from './types'
 
 export const listProducts = () =>
   request<ProductSummary[]>('/api/products', () =>
@@ -11,4 +11,8 @@ export const listProducts = () =>
     }),
   )
 
-export const getProduct = (id: ProductId) => request<Product>(`/api/products/${id}`, () => product(id))
+export const getProduct = (id: ProductId, workId?: string) => request<Product>(`/api/products/${id}${workId ? `?workId=${encodeURIComponent(workId)}` : ''}`, () => product(id))
+
+/** "Gerar todos": os cenários do produto no Lab, no ar × trabalho com `workId`. */
+export const runTests = (id: ProductId, workId?: string) =>
+  post<RunTestsResponse>(`/api/products/${id}/tests/run`, workId ? { workId } : {}, () => ({ runIds: [], scripts: [], skipped: [], ...(workId ? { workId } : {}) }))

@@ -1,41 +1,133 @@
 // Feature Produtos: Início (um card por produto) e a página do produto. HYROX não entra
 // (não tem gerador). Lê a main dos repos NXT, os trabalhos pela API de Trabalhos e os
-// runs gravados pelo Lab.
+// runs gravados pelo Lab; cenários salvos, geração e nota dos runs vêm das APIs do Lab
+// (`/api/lab/presets`, `/api/lab/targets`, `POST /api/lab/runs`) e da Qualidade
+// (`GET /api/runs/:id/validation`), sempre em processo — sem importar as features.
+//
+//   GET  /api/products
+//   GET  /api/products/:id[?workId=]        produto + cenários (prontos e salvos) + testes
+//   POST /api/products/:id/simulate         caminho de um cenário no fluxo
+//   POST /api/products/:id/tests/run        "gerar todos": { workId?, semana? } → Lab
 import type { Hono } from 'hono'
 import { PRODUCT_IDS, simulate, type ProductId } from '@agentic-os/nxt-domain'
 import type { AppContext } from '../boot/context.js'
 import { ttlCache } from '../sync/cache.js'
-import { worksClient } from '../sync/works.js'
-import { buildProducts, summaryOf } from './build.js'
-import { readRuns } from './tests.js'
+import { isOpen, worksClient } from '../sync/works.js'
+import { buildProducts, summaryOf, type Product, type ProductBase } from './build.js'
+import type { Scenario } from './meta.js'
+import { pickWork, readRuns, testRows, type StoredRun } from './tests.js'
 
 const CACHE_MS = 30_000
+
+type Preset = Scenario & { product?: string; source?: 'spec' | 'saved' }
+type Target = { kind: 'script' | 'mastra'; id: string }
+
+/** Respostas do preset no shape do cenário (o Lab aceita número/booleano; o fluxo lê texto). */
+const toScenario = (p: Preset): Scenario => ({
+  id: p.id,
+  label: p.label,
+  answers: Object.fromEntries(Object.entries(p.answers ?? {}).map(([k, v]) => [k, Array.isArray(v) ? v.map(String) : String(v)])),
+  flags: p.flags ?? {},
+})
 
 export function register(app: Hono, ctx: AppContext) {
   const cache = ttlCache(CACHE_MS)
   const works = worksClient(app, ctx, cache)
+  const token = ctx.cfg?.token
+  const call = async (path: string, init: RequestInit = {}) => app.request(path, { ...init, headers: { 'content-type': 'application/json', ...(token ? { 'x-nxtag-token': token } : {}) } })
+  const json = async <T>(path: string, init?: RequestInit): Promise<{ status: number; body: T | null }> => {
+    const res = await call(path, init).catch(() => null)
+    if (!res) return { status: 502, body: null }
+    return { status: res.status, body: res.headers.get('content-type')?.includes('application/json') ? ((await res.json().catch(() => null)) as T | null) : null }
+  }
 
-  const all = () =>
-    cache.get('products', async () => {
-      const [open, runs] = await Promise.all([works.openWithChanges(), readRuns(ctx.dataDir)])
-      return buildProducts({ roots: ctx.roots, works: open, runs })
-    })
-  const one = async (id: string) => (PRODUCT_IDS.includes(id as ProductId) ? (await all()).find((p) => p.id === id) : undefined)
+  const all = () => cache.get('products', async () => buildProducts({ roots: ctx.roots, works: await works.openWithChanges() }))
+  const base = async (id: string) => (PRODUCT_IDS.includes(id as ProductId) ? (await all()).find((p) => p.id === id) : undefined)
+
+  /** Cenários prontos + os salvos pelo "+ cenário" (presets do Lab), sem cache: o novo aparece na hora. */
+  const scenariosOf = async (p: ProductBase): Promise<Scenario[]> => {
+    const { body } = await json<Preset[]>(`/api/lab/presets?product=${p.id}`)
+    const saved = (Array.isArray(body) ? body : []).filter((x) => x.source === 'saved' && x.product === p.id && !p.scenarios.some((s) => s.id === x.id))
+    return [...p.scenarios, ...saved.map(toScenario)]
+  }
+
+  // nota pela validação da Qualidade; um run validando por vez (o grader é um subprocesso)
+  const scoring = new Map<string, Promise<number | null>>()
+  const score = (r: StoredRun) => {
+    const hit = scoring.get(r.id)
+    if (hit) return hit
+    const p = json<{ passRate?: number }>(`/api/runs/${encodeURIComponent(r.id)}/validation`)
+      .then(({ status, body }) => (status === 200 && typeof body?.passRate === 'number' ? body.passRate : null))
+      .finally(() => scoring.delete(r.id))
+    scoring.set(r.id, p)
+    return p
+  }
+
+  const detail = async (p: ProductBase, wanted?: string): Promise<Product> => {
+    // trabalhos sem cache: um trabalho aberto agora já entra na comparação
+    const [scenarios, runs, list] = await Promise.all([scenariosOf(p), readRuns(ctx.dataDir), works.list()])
+    const mine = list.filter((w) => w.product === p.id && isOpen(w)).map((w) => ({ id: w.id, title: w.title, step: w.step, status: w.status ?? 'idle' }))
+    const workId = pickWork(p.id, runs, mine.map((w) => w.id), wanted)
+    return { ...p, works: mine, scenarios, tests: await testRows(p.id, scenarios, runs, { workId, score }), ...(workId ? { testsWorkId: workId } : {}) }
+  }
 
   app.get('/api/products', async (c) => c.json((await all()).map(summaryOf)))
 
   app.get('/api/products/:id', async (c) => {
-    const p = await one(c.req.param('id'))
-    return p ? c.json(p) : c.json({ error: `produto desconhecido: ${c.req.param('id')}` }, 404)
+    const p = await base(c.req.param('id'))
+    return p ? c.json(await detail(p, c.req.query('workId') || undefined)) : c.json({ error: `produto desconhecido: ${c.req.param('id')}` }, 404)
   })
 
-  /** Caminho de um cenário no fluxo do produto: `{ scenario }` (id pronto) ou `{ answers, flags }`. */
+  /** Caminho de um cenário no fluxo do produto: `{ scenario }` (id pronto ou salvo) ou `{ answers, flags }`. */
   app.post('/api/products/:id/simulate', async (c) => {
-    const p = await one(c.req.param('id'))
+    const p = await base(c.req.param('id'))
     if (!p) return c.json({ error: `produto desconhecido: ${c.req.param('id')}` }, 404)
     const body = (await c.req.json().catch(() => ({}))) as { scenario?: string; answers?: Record<string, string | string[]>; flags?: { includeWarmup?: boolean; includeMobility?: boolean } }
-    const s = body.scenario ? p.scenarios.find((x) => x.id === body.scenario) : { answers: body.answers ?? {}, flags: body.flags ?? {} }
+    const s = body.scenario ? (await scenariosOf(p)).find((x) => x.id === body.scenario) : { answers: body.answers ?? {}, flags: body.flags ?? {} }
     if (!s) return c.json({ error: `cenário desconhecido: ${body.scenario}` }, 404)
     return c.json(simulate(p.flow, s.answers, s.flags))
+  })
+
+  /**
+   * "Gerar todos": cada cenário vai para o script que o fluxo escolhe para ele (o ramo da
+   * simulação) e o Lab roda um lote por script — no ar × trabalho com `workId`, só a
+   * main sem. Devolve já (202); a aba acompanha pelos runs.
+   */
+  app.post('/api/products/:id/tests/run', async (c) => {
+    const p = await base(c.req.param('id'))
+    if (!p) return c.json({ error: `produto desconhecido: ${c.req.param('id')}` }, 404)
+    const body = (await c.req.json().catch(() => ({}))) as { workId?: string; semana?: number }
+    const workId = body.workId || undefined
+    if (workId && !(await works.list()).some((w) => w.id === workId && w.product === p.id && isOpen(w))) return c.json({ error: `trabalho ${workId} não está em andamento em ${p.name}` }, 400)
+    const semana = Number(body.semana ?? 1)
+
+    const { body: targets } = await json<Target[]>(`/api/lab/targets?product=${p.id}`)
+    const scripts = new Set((targets ?? []).filter((t) => t.kind === 'script').map((t) => t.id))
+    const groups = new Map<string, string[]>()
+    const skipped: { scenario: string; reason: string }[] = []
+    for (const s of await scenariosOf(p)) {
+      const script = simulate(p.flow, s.answers, s.flags)
+        .path.map((step) => step.split(' · ')[0])
+        .find((x) => scripts.has(x))
+      if (!script) skipped.push({ scenario: s.id, reason: 'nenhum script gerador no caminho deste cenário' })
+      else groups.set(script, [...(groups.get(script) ?? []), s.id])
+    }
+    if (!groups.size) return c.json({ error: `nenhum cenário de ${p.name} tem script para gerar`, skipped }, 422)
+
+    const runIds: string[] = []
+    const errors: string[] = []
+    for (const [script, ids] of groups) {
+      const req = {
+        target: { kind: 'script', id: script },
+        source: workId ? { kind: 'worktree', workId } : { kind: 'main' },
+        input: { product: p.id, anamnese: {}, semana },
+        batch: { scenarios: ids, semanas: [semana], compareWithMain: !!workId },
+      }
+      const r = await json<{ runIds?: string[]; error?: string }>('/api/lab/runs?wait=0', { method: 'POST', body: JSON.stringify(req) })
+      if (r.body?.runIds?.length && r.status < 300) runIds.push(...r.body.runIds)
+      else errors.push(`${script}: ${r.body?.error ?? `Lab respondeu ${r.status}`}`)
+    }
+    if (!runIds.length) return c.json({ error: errors.join('; '), skipped }, 422)
+    return c.json({ runIds, ...(workId ? { workId } : {}), scripts: [...groups.keys()], skipped, ...(errors.length ? { errors } : {}) }, 202)
   })
 }

@@ -1,5 +1,6 @@
 // Fluxo ponta a ponta (T07): pedir ajuste → trabalho criado (guard nega deploy e escrita
 // na main) → worktrees → gerar cenários no ar × trabalho → piorou/pedir correção → cards
+// → aba "Testar e comparar" do Produto (+ cenário, gerar todos, pares e veredito) → cards
 // → feedback → enviar ao agent → rerun do topo comparando → validar → "Pronto para
 // produção" no Início → pareamento das perguntas → checagens técnicas com drift.
 // As mains REAIS dos repos NXT não podem mudar (conferido no fim).
@@ -12,6 +13,8 @@ const SCENARIOS = ['Avançado · lesão ativa no ombro · aquecimento + mobilida
 test.describe.configure({ mode: 'serial' })
 
 let workId = ''
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 const api = async <T>(request: APIRequestContext, method: 'GET' | 'POST', path: string, data?: unknown): Promise<T> => {
   const r = method === 'GET' ? await request.get(`${API}${path}`) : await request.post(`${API}${path}`, { data: data ?? {} })
@@ -68,9 +71,12 @@ test('Início: "Precisa de você" com a pergunta do operador e o trabalho em val
   await page.goto('/')
   const need = page.locator('div, section').filter({ has: page.getByText(/^Precisa de você · 2$/) }).last()
   await expect(need).toBeVisible()
-  await expect(need.getByText(/tiro o desenvolvimento de vez ou só reduzo a carga\?/)).toBeVisible()
-  await expect(need.getByText(workId).first()).toBeVisible()
-  await expect(need.getByText('Sua validação').first()).toBeVisible()
+  // a frase é o que falta, derivada do passo/checklist — não a última fala crua do operador
+  await expect(need.getByText(/^O assistente pergunta: .*tiro o desenvolvimento de vez ou só reduzo a carga\?$/)).toBeVisible()
+  const mine = need.getByRole('link').filter({ hasText: workId })
+  await expect(mine.getByText(/^Pronto para você validar: checklist 5\/5 · /)).toBeVisible()
+  await expect(mine.getByText('Sua validação').first()).toBeVisible()
+  await expect(need.getByText(/Entendi o pedido|Seguindo dentro do worktree/)).toHaveCount(0)
 })
 
 test('Testar: no ar × trabalho por cenário, com piorou e pedir correção', async ({ page, request }) => {
@@ -111,6 +117,39 @@ test('Testar: no ar × trabalho por cenário, com piorou e pedir correção', as
   await expect(table).toBeVisible({ timeout: 120_000 })
   for (const s of SCENARIOS) await expect(table.locator('tr', { hasText: s }).getByText('▼ piorou')).toBeVisible({ timeout: 120_000 })
   await expect(table.getByRole('button', { name: 'pedir correção' }).first()).toBeVisible()
+})
+
+test('Produto · Testar e comparar: + cenário, gerar todos e veredito por cenário', async ({ page }) => {
+  const NEW = 'Avançado · 3x · sem lesão (e2e)'
+  await page.goto('/products/weight-training?tab=testar')
+  const card = page.locator('section').filter({ has: page.getByRole('heading', { name: /^Cenários: no ar \(main\)/ }) })
+  // os pares que o Lab já gerou (S3) aparecem antes de qualquer clique
+  await expect(card.getByText(`Cenários: no ar (main) × trabalho ${workId}`)).toBeVisible()
+  await expect(card.locator('tr', { hasText: SCENARIOS[0] }).getByText('▼ piorou')).toBeVisible({ timeout: 60_000 })
+
+  // "+ cenário": salva um preset com as respostas guiadas pelas perguntas e entra na lista
+  await card.getByRole('button', { name: '+ cenário' }).click()
+  await card.getByLabel('partir das respostas de').selectOption({ label: 'Avançado · 4x · sem lesão' })
+  await card.getByLabel('nome do cenário').fill(NEW)
+  await card.getByRole('button', { name: 'salvar cenário' }).click()
+  await expect(card.locator('tr', { hasText: NEW })).toBeVisible()
+
+  // "gerar todos": cada cenário no script do seu ramo, no ar × trabalho
+  await expect(card.getByLabel('comparar com o trabalho')).toHaveValue(workId)
+  await card.getByRole('button', { name: 'gerar todos (main + trabalho)' }).click()
+  await expect(card.getByRole('status')).toContainText(/16 treino\(s\) gerando · .*nxt-lift-advanced-lesao-script/)
+  await expect(card.getByRole('button', { name: 'gerar todos (main + trabalho)' })).toBeEnabled({ timeout: 170_000 })
+  const row = (label: string) => card.locator('tr', { hasText: label })
+  for (const s of SCENARIOS) await expect(row(s).getByText('▼ piorou')).toBeVisible()
+  for (const s of ['Iniciante · 3x · 45-60 min', 'Avançado · 4x · sem lesão', NEW]) await expect(row(s).getByText('= igual')).toBeVisible()
+  await expect(card.locator('tbody tr').getByText(/gerando…|falhou/)).toHaveCount(0)
+  await expect(card.getByText('2 piorou', { exact: true })).toBeVisible()
+
+  // pedir correção a partir do cenário que piorou: o assistente abre com o contexto
+  await row(SCENARIOS[0]).getByRole('button', { name: 'pedir correção' }).click()
+  const dialog = page.locator('aside').filter({ has: page.getByPlaceholder(/Ex\.: na musculação/) })
+  await expect(dialog.getByPlaceholder(/Ex\.: na musculação/)).toHaveValue(new RegExp(`O cenário “${escapeRe(SCENARIOS[0])}” piorou no ${workId}: no ar \\d+% → trabalho \\d+%`))
+  await dialog.getByRole('button', { name: 'cancelar' }).click()
 })
 
 test('Run: cards do app por dia, markdown, feedback enviado ao agent e rerun do topo comparando', async ({ page, request }) => {

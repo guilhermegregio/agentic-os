@@ -7,7 +7,7 @@ import { lastCommit } from '../sync/git.js'
 import { questionPaths } from '../sync/questions.js'
 import { touches, type WorkChanges, type WorkRef } from '../sync/works.js'
 import { appPaths, DESCRIPTIONS, prettyGenerator, SCENARIOS, type Scenario } from './meta.js'
-import { testRows, type StoredRun, type TestRow } from './tests.js'
+import type { TestRow } from './tests.js'
 
 export type Generator = {
   id: string
@@ -35,7 +35,9 @@ export type ProductSummary = {
   works: { id: string; title: string; step: number; status: string }[]
 }
 
-export type Product = ProductSummary & { flow: Flow; generators: Generator[]; scenarios: Scenario[]; tests: TestRow[] }
+/** O que fica em cache (main dos repos + trabalhos); cenários salvos e testes entram a cada leitura. */
+export type ProductBase = ProductSummary & { flow: Flow; generators: Generator[]; scenarios: Scenario[] }
+export type Product = ProductBase & { tests: TestRow[]; testsWorkId?: string }
 
 type Touch = { repo: RepoKey; paths: string[] }
 type OpenWork = { work: WorkRef; changes: WorkChanges }
@@ -43,7 +45,6 @@ type OpenWork = { work: WorkRef; changes: WorkChanges }
 export interface BuildDeps {
   roots: Roots
   works: OpenWork[]
-  runs: StoredRun[]
 }
 
 const pkgOf = (target: string) => target.split(' · ')[0]
@@ -144,12 +145,12 @@ async function publishedAt(product: ProductId, cat: Catalog, roots: Roots): Prom
   return dates.sort().pop() ?? ''
 }
 
-/** Os 3 produtos a partir da main (`roots`), com os trabalhos em aberto e os runs do Lab. */
-export async function buildProducts(deps: BuildDeps): Promise<Product[]> {
-  const { roots, works, runs } = deps
+/** Os 3 produtos a partir da main (`roots`), com os trabalhos em aberto. */
+export async function buildProducts(deps: BuildDeps): Promise<ProductBase[]> {
+  const { roots, works } = deps
   const [cat, snap] = await Promise.all([catalog(roots), snapshot(roots)])
   return Promise.all(
-    PRODUCT_IDS.map(async (id): Promise<Product> => {
+    PRODUCT_IDS.map(async (id): Promise<ProductBase> => {
       const spec = PRODUCTS[id]
       const [f, qs, gens, at] = await Promise.all([flow(id, roots), questions(id, roots, { snapshot: snap }), generators(id, cat, roots, works), publishedAt(id, cat, roots)])
       const row = cat.matrix.find((m) => m.product === id)
@@ -168,10 +169,9 @@ export async function buildProducts(deps: BuildDeps): Promise<Product[]> {
         flow: annotateFlow(f, id, cat, works),
         generators: gens,
         scenarios: SCENARIOS[id],
-        tests: testRows(id, SCENARIOS[id], runs),
       }
     }),
   )
 }
 
-export const summaryOf = ({ flow: _f, generators: _g, scenarios: _s, tests: _t, ...summary }: Product): ProductSummary => summary
+export const summaryOf = ({ flow: _f, generators: _g, scenarios: _s, ...summary }: ProductBase): ProductSummary => summary

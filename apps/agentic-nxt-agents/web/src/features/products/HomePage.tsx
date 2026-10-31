@@ -5,17 +5,23 @@ import { listShipQueue, listWorks } from '~/features/works/api'
 import { statusMeta } from '~/features/works/meta'
 import { ShipQueue } from '~/features/works/ShipQueue'
 import { WorkStepChip } from '~/features/works/WorkStepChip'
+import type { Work } from '~/features/works/types'
 import { ago, pct } from '~/lib/format'
 import { PRODUCTS } from '~/lib/types'
 import { useApi } from '~/lib/use-api'
 import { listProducts } from './api'
+
+/** `need`: o que falta do seu lado, derivado pelo server do passo e do checklist (`GET /api/works`). */
+type NeedWork = Work & { need?: string }
+
+const needText = (w: NeedWork) => w.need ?? (w.status === 'waiting-human' ? 'O assistente está esperando sua resposta.' : 'Pronto para você validar.')
 
 export function HomePage() {
   const { data: products } = useApi(listProducts)
   const { data: works } = useApi(listWorks)
   const { data: ship } = useApi(listShipQueue)
   const ask = useAsk()
-  const needYou = (works ?? []).filter((w) => w.status === 'waiting-human' || w.status === 'ready-to-validate')
+  const needYou = ((works ?? []) as NeedWork[]).filter((w) => w.status === 'waiting-human' || w.status === 'ready-to-validate')
 
   return (
     <>
@@ -41,7 +47,7 @@ export function HomePage() {
                     <span className="mr-2 font-mono text-xs text-muted-foreground">{w.id}</span>
                     {w.title}
                   </div>
-                  <div className="truncate text-xs text-warn">{w.lastMessage}</div>
+                  <div className="truncate text-xs text-warn">{needText(w)}</div>
                 </div>
                 <Badge>
                   {PRODUCTS[w.product].icon} {PRODUCTS[w.product].short}

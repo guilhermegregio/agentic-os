@@ -14,9 +14,10 @@ import { messagesFromEvents } from '../operator/session.js'
 import { pairingImpact, placeOfFile } from './impact.js'
 import { inferKind, inferProduct } from './infer.js'
 import { mount } from './routes.js'
-import { deploySteps, WorkError, WorksService, type PlanLike } from './service.js'
+import { deploySteps, needOf, WorkError, WorksService, type PlanLike, type WorkListItem } from './service.js'
 import { deriveStep, type StepInput } from './steps.js'
 import { WorkStore } from './store.js'
+import type { WorkDetail } from './types.js'
 
 // --- derivação dos 7 passos -----------------------------------------------------
 
@@ -54,6 +55,33 @@ test('situação: esperando você, trabalhando, parado', () => {
   assert.equal(deriveStep({ ...baseStep, session: { state: 'running', pendingPermissions: 0 } }).status, 'working')
   assert.equal(deriveStep({ ...baseStep, session: { state: 'idle', pendingPermissions: 0, lastOperatorText: 'Bloqueia ou só reduz carga?' } }).status, 'waiting-human')
   assert.equal(deriveStep({ ...baseStep, session: null, activity: 'stale' }).status, 'stale')
+})
+
+// Cenário: "Faixa Precisa de você"
+test('Precisa de você: pergunta pendente, permissão pendente e resumo para validar', () => {
+  const msg = (role: 'operator' | 'tool' | 'user', text: string, pending?: boolean) => ({ id: text, role, text, at: 'x', ...(pending != null ? { permission: { id: 'p1', pending } } : {}) })
+  const base = {
+    status: 'waiting-human',
+    step: 3,
+    plan: { id: 'p', vault: 'nxt', tasksDone: 0, tasksTotal: 2 },
+    ready: [],
+    impact: [],
+    session: { id: 's', model: 'm', state: 'idle', messages: [msg('operator', 'Li o pedido e o script. Antes de mexer: tiro o desenvolvimento de vez? Ou só reduzo a carga?')] },
+  } as unknown as WorkDetail
+  assert.equal(needOf(base), 'O assistente pergunta: tiro o desenvolvimento de vez? Ou só reduzo a carga?')
+  assert.equal(needOf({ ...base, session: { ...base.session, messages: [msg('operator', 'Vou mexer no worktree.')] } }), 'O assistente está esperando sua resposta.')
+  assert.equal(needOf({ ...base, session: { ...base.session, messages: [msg('tool', 'pede permissão: `rm -rf dist`', true)] } }), 'O assistente pede permissão: `rm -rf dist`')
+  const ready = {
+    ...base,
+    status: 'ready-to-validate',
+    step: 5,
+    plan: { ...base.plan, tasksDone: 2, tasksTotal: 2 },
+    ready: [{ id: 'a', label: 'a', done: true }, { id: 'b', label: 'b', done: true }],
+    impact: [{ place: 'skill', label: 'Skill: 1 arquivo(s) alterado(s)', state: 'done' }, { place: 'script', label: 'Script: 2 arquivo(s) alterado(s)', state: 'done' }],
+    tests: { scenarios: 7, better: 1, worse: 2, same: 4 },
+  } as WorkDetail
+  assert.equal(needOf(ready), 'Pronto para você validar: checklist 2/2 · tasks 2/2 · cenários: 1 melhorou, 2 piorou, 4 igual · muda skill, script')
+  assert.equal(needOf({ ...ready, status: 'working' }), undefined, 'trabalhando: não depende de você')
 })
 
 test('impacto: lugares das perguntas mexidas e dos arquivos', () => {
@@ -234,6 +262,9 @@ test('trabalho ponta a ponta: pedir, preparar, validar, no ar, encerrar', async 
   assert.equal(d.step, 5)
   assert.equal(d.status, 'ready-to-validate')
   assert.ok(d.ready.every((r) => r.done))
+  // Cenário: "Faixa Precisa de você" — frase do passo e do checklist, não a última fala
+  const item = ((await t.svc.list()) as WorkListItem[]).find((w) => w.id === id)!
+  assert.match(item.need ?? '', /^Pronto para você validar: checklist 5\/5 · tasks 1\/1/)
 
   // Cenário: "Validar leva a pronto para produção"
   d = await t.svc.validate(id)

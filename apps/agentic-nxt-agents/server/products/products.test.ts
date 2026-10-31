@@ -85,23 +85,89 @@ test('trabalho que altera o script de mobilidade: passo Mobilidade e gerador "em
   assert.ok(p.generators.some((x) => x.kind === 'workflow' && x.id === 'generate-microcycle-weight-training-free'))
 })
 
-test('testes no ar × trabalho lidos dos runs do Lab; vazio sem runs com nota', async () => {
+test('testes no ar × trabalho: par pelo pairId, nota pela validação e veredito por cenário', async () => {
   const t = await setup()
-  assert.deepEqual((await t.json<Product>('/api/products/weight-training')).body.tests, [])
+  const validated: string[] = []
+  t.app.get('/api/runs/:id/validation', (c) => {
+    validated.push(c.req.param('id'))
+    const rates: Record<string, number> = { 'run-a1': 0.9, 'run-a2': 0.6, 'run-b1': 1 }
+    return rates[c.req.param('id')] != null ? c.json({ passRate: rates[c.req.param('id')], expectations: [] }) : c.json({ error: 'ainda está gerando' }, 409)
+  })
 
-  const t2 = await setup()
-  const runs = join(t2.dataDir, 'runs')
+  const empty = (await t.json<Product>('/api/products/weight-training')).body
+  assert.equal(empty.tests.length, empty.scenarios.length, 'uma linha por cenário, mesmo sem run')
+  assert.ok(empty.tests.every((r) => !r.main && !r.work && !r.verdict))
+
+  const runs = join(t.dataDir, 'runs')
   await mkdir(runs, { recursive: true })
-  const anamnese = { skillLevel: 'advanced', injury: 'active', jointLimitation: ['shoulder'], weeklyDays: '4', availableDays: ['mon', 'tue', 'thu', 'fri'], sessionTime: 'over-60' }
-  const input = { product: 'weight-training', anamnese, includeWarmup: true, includeMobility: true }
-  await writeFile(join(runs, 'run-1.json'), JSON.stringify({ id: 'run-1', source: { kind: 'main' }, input, passRate: 0.81, createdAt: '2026-10-29T10:00:00Z' }))
-  await writeFile(join(runs, 'run-2.json'), JSON.stringify({ id: 'run-2', source: { kind: 'worktree', workId: 'w-012' }, input, passRate: 0.94, createdAt: '2026-10-29T10:01:00Z' }))
-  await writeFile(join(runs, 'run-3.json'), JSON.stringify({ id: 'run-3', source: { kind: 'main' }, scenarioId: 'wt-ini-3x', input: { product: 'weight-training' }, createdAt: '2026-10-29T10:02:00Z' }))
-  const { body: p } = await t2.json<Product>('/api/products/weight-training')
-  assert.deepEqual(
-    p.tests.map((r) => ({ id: r.scenario.id, main: r.main, work: r.work })),
-    [{ id: 'wt-adv-ombro', main: { runId: 'run-1', score: 0.81 }, work: { runId: 'run-2', score: 0.94, workId: 'w-012' } }],
+  const put = (r: Record<string, unknown>) => writeFile(join(runs, `${r.id as string}.json`), JSON.stringify({ product: 'weight-training', input: { product: 'weight-training', semana: 1 }, ...r }))
+  // par do Lab (no ar × trabalho) com a nota só na validação da Qualidade
+  await put({ id: 'run-a1', status: 'ok', scenarioId: 'wt-adv-ombro', pairId: 'pair-1', compareId: 'cmp-1', source: { kind: 'main' }, createdAt: '2026-10-29T10:00:00Z' })
+  await put({ id: 'run-a2', status: 'ok', scenarioId: 'wt-adv-ombro', pairId: 'pair-1', compareId: 'cmp-1', source: { kind: 'worktree', workId: 'w-012' }, workId: 'w-012', verdict: 'piorou', createdAt: '2026-10-29T10:00:01Z' })
+  // main avulsa mais nova do mesmo cenário: não desfaz o par
+  await put({ id: 'run-a3', status: 'ok', scenarioId: 'wt-adv-ombro', source: { kind: 'main' }, createdAt: '2026-10-29T11:00:00Z' })
+  // par ainda gerando
+  await put({ id: 'run-b1', status: 'ok', scenarioId: 'wt-ini-3x', pairId: 'pair-2', source: { kind: 'main' }, createdAt: '2026-10-29T10:00:02Z' })
+  await put({ id: 'run-b2', status: 'running', scenarioId: 'wt-ini-3x', pairId: 'pair-2', source: { kind: 'worktree', workId: 'w-012' }, workId: 'w-012', createdAt: '2026-10-29T10:00:03Z' })
+  // run antigo sem scenarioId, achado pelas respostas, com nota gravada
+  const anamnese = { skillLevel: 'advanced', injury: 'none', weeklyDays: '4', availableDays: ['mon', 'tue', 'thu', 'fri'], sessionTime: 'over-60' }
+  await put({ id: 'run-c1', source: { kind: 'main' }, input: { product: 'weight-training', anamnese }, passRate: 0.9, createdAt: '2026-10-29T09:00:00Z' })
+  const { body: p } = await t.json<Product>('/api/products/weight-training')
+  assert.equal(p.testsWorkId, 'w-012', 'o trabalho em aberto do run de trabalho mais novo')
+  const row = (id: string) => p.tests.find((r) => r.scenario.id === id)!
+  assert.deepEqual(row('wt-adv-ombro').main, { runId: 'run-a1', status: 'ok', score: 0.9, semana: 1 })
+  assert.deepEqual(row('wt-adv-ombro').work, { runId: 'run-a2', status: 'ok', score: 0.6, semana: 1, workId: 'w-012' })
+  assert.equal(row('wt-adv-ombro').verdict, 'piorou')
+  assert.equal(row('wt-ini-3x').verdict, 'pendente')
+  assert.equal(row('wt-ini-3x').work?.score, null)
+  assert.deepEqual(row('wt-adv-4x').main, { runId: 'run-c1', status: 'ok', score: 0.9 })
+  assert.equal(row('wt-adv-4x').verdict, undefined, 'sem run do trabalho não há veredito')
+  assert.ok(!validated.includes('run-b2') && !validated.includes('run-c1'), 'não valida run gerando nem run com nota gravada')
+
+  // trabalho que não está em andamento: só a main
+  const other = (await t.json<Product>('/api/products/weight-training?workId=w-999')).body
+  assert.equal(other.testsWorkId, undefined)
+  assert.ok(other.tests.every((r) => !r.work))
+})
+
+test('"+ cenário" salvo no Lab entra na lista; "gerar todos" manda um lote por script ao Lab', async () => {
+  const t = await setup()
+  const presets = [
+    { id: 'spec-anamnese', label: 'spec', product: 'weight-training', answers: {}, flags: {}, source: 'spec' },
+    { id: 'preset-x', label: 'Iniciante · 4x · com aquecimento', product: 'weight-training', answers: { skillLevel: 'beginner', injury: 'none', weeklyDays: 4 }, flags: { includeWarmup: true }, source: 'saved' },
+  ]
+  const lab: unknown[] = []
+  t.app.get('/api/lab/presets', (c) => c.json(presets.filter((x) => x.product === c.req.query('product'))))
+  t.app.get('/api/lab/targets', (c) =>
+    c.json(['nxt-lift-beginer-script', 'nxt-lift-intermediate-script', 'nxt-lift-advanced-script', 'nxt-lift-advanced-lesao-script'].map((id) => ({ kind: 'script', id, product: c.req.query('product') }))),
   )
+  t.app.post('/api/lab/runs', async (c) => {
+    const body = (await c.req.json()) as { batch: { scenarios: string[] } }
+    lab.push(body)
+    return c.json({ runIds: body.batch.scenarios.flatMap((s) => [`run-${s}-main`, `run-${s}-work`]) }, 202)
+  })
+
+  const { body: p } = await t.json<Product>('/api/products/weight-training')
+  const saved = p.scenarios.find((s) => s.id === 'preset-x')!
+  assert.deepEqual(saved.answers, { skillLevel: 'beginner', injury: 'none', weeklyDays: '4' })
+  assert.ok(!p.scenarios.some((s) => s.id === 'spec-anamnese'), 'o exemplo do spec não é cenário do produto')
+  assert.ok(p.tests.some((r) => r.scenario.id === 'preset-x'))
+
+  const r = await t.post<{ runIds: string[]; scripts: string[]; workId?: string }>('/api/products/weight-training/tests/run', { workId: 'w-012' })
+  assert.equal(r.status, 202)
+  assert.equal(r.body.workId, 'w-012')
+  const batches = lab as { target: { id: string }; source: { kind: string; workId?: string }; batch: { scenarios: string[]; semanas: number[]; compareWithMain: boolean } }[]
+  const of = (script: string) => batches.find((b) => b.target.id === script)?.batch.scenarios
+  assert.deepEqual(of('nxt-lift-advanced-lesao-script'), ['wt-adv-ombro', 'wt-adv-joelho'])
+  assert.deepEqual(of('nxt-lift-beginer-script'), ['wt-ini-3x', 'wt-ini-curada', 'preset-x'])
+  assert.ok(batches.every((b) => b.batch.compareWithMain && b.source.kind === 'worktree' && b.source.workId === 'w-012' && b.batch.semanas[0] === 1))
+  assert.equal(r.body.runIds.length, 2 * p.scenarios.length)
+
+  // sem trabalho: só a main; trabalho de outro produto é recusado
+  lab.length = 0
+  assert.equal((await t.post('/api/products/weight-training/tests/run', {})).status, 202)
+  assert.ok(batches.every((b) => !b.batch.compareWithMain && b.source.kind === 'main'))
+  assert.equal((await t.post('/api/products/weight-training/tests/run', { workId: 'w-016' })).status, 400)
 })
 
 test('produto desconhecido → 404', async () => {

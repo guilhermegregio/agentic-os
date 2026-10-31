@@ -124,8 +124,8 @@ function tests(p: ProductId): TestRow[] {
     const [m, w] = t.rows[i]
     return {
       scenario,
-      main: { runId: runFor(i), score: m },
-      ...(t.workId && w != null ? { work: { runId: 'run-0142', score: w, workId: t.workId } } : {}),
+      main: { runId: runFor(i), status: 'ok' as const, score: m },
+      ...(t.workId && w != null ? { work: { runId: 'run-0142', status: 'ok' as const, score: w, workId: t.workId }, verdict: w - m > 0.005 ? ('melhorou' as const) : w - m < -0.005 ? ('piorou' as const) : ('igual' as const) } : {}),
     }
   })
 }
@@ -174,6 +174,7 @@ export function product(id: ProductId): Product {
     generators: generators[id],
     scenarios: scenarios[id],
     tests: tests(id),
+    ...(testScores[id].workId ? { testsWorkId: testScores[id].workId } : {}),
   }
 }
 

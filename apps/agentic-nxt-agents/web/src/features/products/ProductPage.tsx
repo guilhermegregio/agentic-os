@@ -62,7 +62,7 @@ export function ProductPage() {
 
       {tab === 'perguntas' && <QuestionsView product={p.id} />}
       {tab === 'fluxo' && <FlowView flow={p.flow} scenarios={p.scenarios} />}
-      {tab === 'testar' && <TestsView product={p.id} rows={p.tests} />}
+      {tab === 'testar' && <TestsView product={p} />}
       {tab === 'geradores' && <Generators p={p} />}
       {tab === 'trabalhos' && <ProductWorks p={p} />}
     </>

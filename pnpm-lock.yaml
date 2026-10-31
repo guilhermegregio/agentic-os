@@ -311,6 +311,12 @@ importers:
         specifier: ^4.13.7
         version: 4.13.7
 
+  packages/access:
+    devDependencies:
+      hono:
+        specifier: ^4.13.7
+        version: 4.13.7
+
   packages/agent-runtime:
     dependencies:
       '@anthropic-ai/claude-agent-sdk':

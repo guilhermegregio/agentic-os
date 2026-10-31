@@ -1,0 +1,22 @@
+{
+  "name": "@agentic-os/access",
+  "version": "0.0.1",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "Acesso por token com capacidades: token com hash scrypt, store JSON atômico, papéis → capacidades, middleware Hono e auditoria JSONL",
+  "exports": "./src/index.ts",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test src/*.test.ts"
+  },
+  "peerDependencies": {
+    "hono": "^4.13.7"
+  },
+  "devDependencies": {
+    "hono": "^4.13.7"
+  }
+}

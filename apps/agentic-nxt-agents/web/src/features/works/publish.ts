@@ -1,6 +1,7 @@
 // Publicar (deploy) por RECEITA FIXA por repo. Espelha `server/deploy/service.ts` (shapes da
 // API) e, só para o mock, `server/deploy/recipes.ts` (as receitas reais): mudou lá, muda aqui.
 // Quem executa é sempre o servidor; o assistente nunca publica.
+import { post } from '~/lib/http'
 import { REPOS, type RepoKey } from '~/lib/types'
 import type { WorkDetail } from './types'
 
@@ -46,6 +47,8 @@ export type PlanView = {
   busy: { workId: string; kind: 'publish' | 'rollback' } | null
   last: RunView | null
   lastPublish: RunView | null
+  /** Trabalho toca nxt-training-agents: aviso fixo de sincronização no nxtapp-vps depois de publicar. */
+  syncNotice?: string
 }
 
 export type CheckResult = StepView & { ok: boolean; why?: string; value?: string; output: string; ms: number }
@@ -57,6 +60,33 @@ export type LogEvent = { seq: number; at: string; kind: 'start' | 'recipe' | 'cm
 export type DeployStatus = { enabled: boolean; enforced: boolean; busy: { workId: string; kind: 'publish' | 'rollback' } | null }
 
 export const DISABLED = 'publicar está desligado neste servidor'
+
+/** Mesmo texto de `AGENTS_SYNC_NOTICE` (`server/deploy/recipes.ts`), para o mock. */
+export const AGENTS_SYNC_NOTICE =
+  'As skills só valem em produção depois de empacotar (scripts/package-skills.sh → dist/), copiar para nxtapp-vps/specs/ e publicar a receita Skills.'
+
+/**
+ * "abrir trabalho de sincronização": um trabalho `sync` no nxtapp-vps, pelo serviço de
+ * trabalhos que já existe (`POST /api/works`), com o contexto do que foi publicado.
+ */
+export const openAgentsSyncWork = (plan: Pick<PlanView, 'workId' | 'product' | 'productName' | 'branch' | 'syncNotice'>) =>
+  post<{ id?: string; workId?: string }>(
+    '/api/works',
+    {
+      kind: 'sync',
+      product: plan.product,
+      repos: ['mastra'],
+      title: `Sincronizar as skills de ${plan.workId} no nxtapp-vps`,
+      about: `publicar:sync-agents:${plan.workId}`,
+      text: `Levar para produção as skills que ${plan.workId} (${plan.productName}) publicou em nxt-training-agents.`,
+      context: [
+        `${plan.workId} foi publicado em nxt-training-agents (branch ${plan.branch}, push para o GitHub).`,
+        plan.syncNotice ?? AGENTS_SYNC_NOTICE,
+        'Passos: rodar scripts/package-skills.sh no nxt-training-agents (gera dist/), copiar os .skill de dist/ para nxtapp-vps/specs/ no worktree deste trabalho e, depois de validado, publicar a receita Skills.',
+      ].join('\n'),
+    },
+    () => ({ workId: 'w-021' }),
+  )
 
 /** Argv para mostrar (quem roda é o servidor, sem shell). */
 export const printable = (argv: string[]) =>
@@ -105,13 +135,13 @@ const RECIPES: Record<'mastra' | 'skills' | 'app' | 'agents', Recipe> = {
     checks: [clean('app'), origin('app'), ff('app')],
   },
   agents: {
-    id: 'agents-merge-only',
-    label: 'nxt-training-agents (só merge)',
+    id: 'agents',
+    label: 'Agents',
     repo: 'agents',
-    target: 'main local',
-    note: 'Sem passo de produção: só o merge --ff-only na main local.',
-    steps: [clean('agents'), merge('agents')],
-    checks: [clean('agents'), ff('agents')],
+    target: 'GitHub guilhermegregio/nxt-training-agents',
+    note: `O push só chega ao GitHub. ${AGENTS_SYNC_NOTICE}`,
+    steps: [clean('agents'), origin('agents'), merge('agents'), { id: 'agents-push', label: 'Enviar a main para o GitHub', argv: ['git', 'push', 'origin', 'main'], prod: true }],
+    checks: [clean('agents'), origin('agents'), ff('agents')],
   },
 }
 
@@ -129,17 +159,17 @@ const view = (r: Recipe, branch: string, t?: string): RecipeView => ({
   ...(r.rollback ? { rollback: r.rollback.map((c) => stepView(r, c, branch, t)) } : {}),
 })
 
-/** Mock: Mastra para mudança no Mastra, Skills se o trabalho mexe em skill, o App depois. */
+/** Mock: Agents primeiro, Mastra para mudança no Mastra, Skills se o trabalho mexe em skill, o App depois. */
 function mockRecipes(w: WorkDetail): Recipe[] {
   const repos = w.ship?.merges.map((m) => m.repo) ?? w.repos
   const out: Recipe[] = []
+  if (repos.includes('agents')) out.push(RECIPES.agents)
   if (repos.includes('mastra')) {
     const skills = w.impact.some((i) => i.place === 'skill' && i.state === 'done')
     const mastra = w.impact.some((i) => i.place === 'mastra' && i.state === 'done') || !skills
     if (mastra) out.push(RECIPES.mastra)
     if (skills) out.push(mastra ? { ...RECIPES.skills, steps: RECIPES.skills.steps.slice(2) } : RECIPES.skills)
   }
-  if (repos.includes('agents')) out.push(RECIPES.agents)
   if (repos.includes('app')) out.push(RECIPES.app)
   return out
 }
@@ -162,6 +192,7 @@ export function mockPlan(w: WorkDetail, names: Record<string, string>): PlanView
     busy: null,
     last: null,
     lastPublish: null,
+    ...(recipes.some((r) => r.repo === 'agents') ? { syncNotice: AGENTS_SYNC_NOTICE } : {}),
   }
 }
 
@@ -201,6 +232,7 @@ export function mockLog(plan: PlanView, kind: 'publish' | 'rollback'): { at: num
       if (s.id === 'mastra-tag') push(300, { kind: 'out', text: `mastra-prod:${MOCK_TAG}\n`, step: s.key })
       if (s.id === 'mastra-deploy') push(900, { kind: 'out', text: '🔨 Build local…\n📦 Transferindo imagem…\nAguardando healthcheck do mastra-prod...\n✅ Deploy concluído. Tag: 8d41e07-20261031T101500Z\n', step: s.key })
       if (s.id === 'app-push') push(600, { kind: 'out', text: 'To github.com:guilhermegregio/nxt-app-workouts.git\n   3f9c2a1..8d41e07  main -> main\n', step: s.key })
+      if (s.id === 'agents-push') push(600, { kind: 'out', text: 'To github.com:guilhermegregio/nxt-training-agents.git\n   5b21c0e..a93d4f2  main -> main\n', step: s.key })
       push(300, { kind: 'ok', text: `✓ ${s.label}${s.id === 'mastra-tag' ? `: ${MOCK_TAG}` : ''}`, step: s.key })
     }
   }

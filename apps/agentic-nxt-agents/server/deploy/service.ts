@@ -6,7 +6,7 @@ import type { AuditInput } from '@agentic-os/access'
 import { PRODUCTS, type RepoKey, type Roots } from '@agentic-os/nxt-domain'
 import { git } from '../works/git.js'
 import type { WorkDetail, WorkRecord } from '../works/types.js'
-import { fill, REPO_LABEL, REPO_ORDER, show, type Cmd, type Recipe, type RecipeSource, type Vars } from './recipes.js'
+import { AGENTS_SYNC_NOTICE, fill, REPO_LABEL, REPO_ORDER, show, type Cmd, type Recipe, type RecipeSource, type Vars } from './recipes.js'
 
 /**
  * Publicar: executa as receitas (`recipes.ts`) passo a passo, sem shell, com log ao vivo,
@@ -193,6 +193,8 @@ export interface PlanView {
   last: RunView | null
   /** Último publish deste trabalho. */
   lastPublish: RunView | null
+  /** Trabalho toca nxt-training-agents: aviso fixo de sincronização no nxtapp-vps depois de publicar. */
+  syncNotice?: string
 }
 
 export interface CheckResult extends StepView {
@@ -305,6 +307,7 @@ export class DeployService {
       busy: this.status().busy,
       last: last ? this.runView(last) : null,
       lastPublish: lastPublish ? this.runView(lastPublish) : null,
+      ...(recipes.some((r) => r.repo === 'agents') ? { syncNotice: AGENTS_SYNC_NOTICE } : {}),
     }
   }
 

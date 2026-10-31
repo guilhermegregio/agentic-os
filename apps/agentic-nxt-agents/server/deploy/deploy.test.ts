@@ -11,7 +11,7 @@ import type { Role } from '../access/caps.js'
 import { mount as mountWorks } from '../works/routes.js'
 import type { WorksService } from '../works/service.js'
 import type { WorkDetail, WorkRecord } from '../works/types.js'
-import { appRecipe, deployEnabled, mastraRecipe, mastraSshHost, mergeOnlyRecipe, realRecipes, skillsRecipe, type Cmd, type Recipe } from './recipes.js'
+import { AGENTS_SYNC_NOTICE, agentsRecipe, appRecipe, deployEnabled, mastraRecipe, mastraSshHost, mergeOnlyRecipe, realRecipes, REPO_ORDER, skillsRecipe, type Cmd, type Recipe } from './recipes.js'
 import { mount } from './routes.js'
 import { DeployService, type WorksPort } from './service.js'
 
@@ -185,7 +185,18 @@ test('receitas reais têm exatamente os argv do contrato (sem executar)', async 
   assert.deepEqual(a.steps[1].expect, { kind: 'sameAs', argv: ['git', 'rev-parse', 'HEAD'] })
   assert.ok(!argvs([...a.steps, ...a.dryRunChecks]).some((x) => x.includes('fetch')), 'dry-run e receita do app não fazem git fetch')
 
-  assert.deepEqual(argvs(mergeOnlyRecipe('agents').steps), ['git --no-optional-locks status --porcelain --branch', 'git merge --ff-only <branch>'])
+  const ag = agentsRecipe()
+  assert.deepEqual([ag.id, ag.label, ag.repo], ['agents', 'Agents', 'agents'])
+  assert.deepEqual(argvs(ag.steps), ['git --no-optional-locks status --porcelain --branch', 'git ls-remote origin refs/heads/main', 'git merge --ff-only <branch>', 'git push origin main'])
+  assert.deepEqual(ag.steps.map((c) => [c.id, !!c.prod]), [['agents-clean', false], ['agents-origin', false], ['agents-merge', false], ['agents-push', true]])
+  assert.deepEqual(ag.steps[1].expect, { kind: 'sameAs', argv: ['git', 'rev-parse', 'HEAD'] })
+  assert.equal(ag.rollback, undefined, 'a receita Agents não tem rollback')
+  assert.deepEqual(argvs(ag.dryRunChecks), ['git --no-optional-locks status --porcelain --branch', 'git ls-remote origin refs/heads/main', 'git merge-base --is-ancestor main <branch>'])
+  assert.ok(!argvs([...ag.steps, ...ag.dryRunChecks]).some((x) => x.includes('fetch')), 'dry-run e receita do Agents não fazem git fetch')
+  assert.ok(ag.note?.includes(AGENTS_SYNC_NOTICE))
+  assert.match(AGENTS_SYNC_NOTICE, /scripts\/package-skills\.sh → dist\/.*nxtapp-vps\/specs\/.*receita Skills/)
+
+  assert.deepEqual(argvs(mergeOnlyRecipe('mastra').steps), ['git --no-optional-locks status --porcelain --branch', 'git merge --ff-only <branch>'])
 
   // escolha no nxtapp-vps pelo diff da branch e ordem Mastra/Skills antes do App
   const pick = async (files: string[], repos: RepoKey[] = ['app', 'mastra']) =>
@@ -194,13 +205,19 @@ test('receitas reais têm exatamente os argv do contrato (sem executar)', async 
   assert.deepEqual(await pick(['packages/nxt-lift-advanced-lesao-script/src/render.ts'], ['mastra']), ['mastra'])
   assert.deepEqual(await pick(['specs/nxt-lift-iniciante.skill'], ['mastra']), ['skills'])
   assert.deepEqual(await pick(['workflows/x.json'], ['mastra']), ['mastra-merge-only'])
-  assert.deepEqual(await pick([], ['agents']), ['agents-merge-only'])
+  // trabalho só em nxt-training-agents ganha a receita Agents (não pergunta mais)
+  assert.deepEqual(await pick([], ['agents']), ['agents'])
+  // ordem: Agents → Mastra/Skills → App, qualquer que seja a ordem do `repos`
+  assert.deepEqual(REPO_ORDER, ['agents', 'mastra', 'app'])
+  assert.deepEqual(await pick(['apps/nxt-agents/a.ts', 'specs/a.skill'], ['app', 'mastra', 'agents']), ['agents', 'mastra', 'skills', 'app'])
+  assert.deepEqual(await pick(['specs/a.skill'], ['mastra', 'agents']), ['agents', 'skills'])
+  assert.deepEqual(await pick([], ['app', 'agents']), ['agents', 'app'])
   const both = await realRecipes(o)({ branch: BRANCH, repos: ['mastra'], changedFiles: async () => ['apps/nxt-agents/a.ts', 'specs/a.skill'] })
   assert.deepEqual(both.map((r) => r.id), ['mastra', 'skills'])
   assert.equal(both.flatMap((r) => argvs(r.steps)).filter((x) => x === 'git merge --ff-only <branch>').length, 1, 'merge uma vez só')
 
   // fora de qualquer receita
-  const all = [m, s, a, mergeOnlyRecipe('agents'), mergeOnlyRecipe('mastra')].flatMap((r) => [...argvs(r.steps), ...argvs(r.rollback), ...argvs(r.dryRunChecks)])
+  const all = [m, s, a, ag, mergeOnlyRecipe('agents'), mergeOnlyRecipe('mastra')].flatMap((r) => [...argvs(r.steps), ...argvs(r.rollback), ...argvs(r.dryRunChecks)])
   for (const banned of ['supabase', 'sync-vps-env', 'n8n', 'deploy-workflow', 'make prod', 'update-prod', 'deploy.sh', 'fly '])
     assert.ok(!all.some((x) => x.includes(banned)), `${banned} não pode estar em receita`)
   for (const x of all.filter((y) => y.startsWith('ssh '))) assert.ok(x.includes('BatchMode=yes'), x)
@@ -268,6 +285,17 @@ test('receita visível com ver: por repo, na ordem, com hasRollback e o cwd da m
   assert.equal(plan.recipes[0].steps[0].cwd, s.sb.roots.mastra)
   assert.deepEqual(plan.recipes[0].steps[1].argv, ['git', 'merge', '--ff-only', BRANCH])
   assert.deepEqual(plan.recipes[0].rollback[0].argv.at(-1), 'TAG=<tag anotada>')
+})
+
+test('plano: trabalho em nxt-training-agents traz o aviso de sincronização; sem agents, não', async () => {
+  const s = await setup({ recipes: (sb) => [fakeRecipe(sb, 'agents', { rollback: false })], repos: { 'w-001': ['agents'], 'w-002': ['mastra'], 'w-003': ['mastra'] } })
+  const plan = await (await req(s, 'GET', '/api/works/w-001/publish/plan', 'leitura')).json()
+  assert.deepEqual(plan.recipes.map((x: { repo: string }) => x.repo), ['agents'])
+  assert.deepEqual(plan.noRollback, ['Falsa agents'])
+  assert.equal(plan.syncNotice, AGENTS_SYNC_NOTICE)
+  const m = await setup()
+  const other = await (await req(m, 'GET', '/api/works/w-001/publish/plan', 'leitura')).json()
+  assert.equal(other.syncNotice, undefined)
 })
 
 test('dry-run: operador 200, validador e leitura 403; não muda nenhum repo', async () => {

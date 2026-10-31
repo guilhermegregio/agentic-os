@@ -1,11 +1,13 @@
 // "Pedir ajuste": abre de qualquer tela com o contexto preenchido (produto, pergunta,
-// gerador…). No real, `POST /api/works` com `{ product?, about?, text, workId? }`: sem
-// `workId` cria o trabalho e o texto vira a primeira mensagem do operador.
+// gerador…). No real, `POST /api/works` com `{ product?, about?, text, workId?, attachments? }`:
+// sem `workId` cria o trabalho e o texto vira a primeira mensagem do operador. Os anexos
+// (`attachments`: ids do upload) exigem `anexos:enviar`; sem ela, o texto continua enviável.
 import { createContext, useContext, useState, type ComponentProps, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { post } from '~/lib/http'
 import { PRODUCTS, type ProductId } from '~/lib/types'
 import { DenyNote, GuardBtn, useCan } from './access'
+import { AttachmentPicker, useAttachments } from './AssistantAttachments'
 import { Btn } from './ui'
 
 type AskContext = { product?: ProductId; about?: string; draft?: string; workId?: string }
@@ -42,20 +44,23 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null)
   const navigate = useNavigate()
   const can = useCan()
+  const files = useAttachments()
   const allowed = (c: AskContext | null) => can(c?.workId ? 'trabalhos:operar' : 'trabalhos:criar')
 
   const open = (c: AskContext) => {
     setCtx(c)
     setText(c.draft ?? '')
     setError(null)
+    files.clear()
   }
   const send = async () => {
     setSending(true)
     setError(null)
     try {
-      const body = { product: ctx?.product, about: ctx?.about, text: text.trim(), workId: ctx?.workId }
+      const body = { product: ctx?.product, about: ctx?.about, text: text.trim(), workId: ctx?.workId, ...(files.ids.length ? { attachments: files.ids } : {}) }
       const r = await post<{ id?: string; workId?: string }>('/api/works', body, () => ({ workId: ctx?.workId ?? 'w-017' }))
       setCtx(null)
+      files.clear()
       navigate(`/works/${r.workId ?? r.id}`)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
@@ -95,6 +100,7 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
                 placeholder="Ex.: na musculação, quem marca dor no punho não deveria receber barra pronada…"
                 className="w-full resize-none rounded-md border border-input bg-background px-3 py-2 text-[15px] outline-none focus:border-ring"
               />
+              <AttachmentPicker state={files} hint="Planilha, PDF ou foto do coach: o assistente lê, diz de qual anexo veio cada coisa e pergunta o que não entender." />
               <div>
                 <div className="mb-1.5 text-[13px] text-muted-foreground">Ideias</div>
                 <div className="flex flex-col gap-1.5">
@@ -114,7 +120,7 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
               {error && <span className="mr-auto text-[13px] text-bad">{error}</span>}
               {!allowed(ctx) && <DenyNote cap={ctx.workId ? 'trabalhos:operar' : 'trabalhos:criar'} className="mr-auto" />}
               <Btn onClick={() => setCtx(null)}>cancelar</Btn>
-              <Btn variant="primary" disabled={!text.trim() || sending || !allowed(ctx)} onClick={() => void send()}>
+              <Btn variant="primary" disabled={!text.trim() || sending || files.uploading || !allowed(ctx)} onClick={() => void send()}>
                 {ctx.workId ? 'enviar' : 'abrir trabalho'} →
               </Btn>
             </footer>

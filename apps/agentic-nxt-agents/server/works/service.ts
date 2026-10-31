@@ -2,14 +2,19 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { AgentSession, UiEvent } from '@agentic-os/agent-runtime'
 import { GENERATORS, PRODUCT_IDS, REPO_KEYS, REPO_NAMES, resolveRoots, type ProductId, type RepoKey, type Roots } from '@agentic-os/nxt-domain'
+import { AttachmentError } from '@agentic-os/nxt-domain'
+import { attachToWork, attachmentsBlock, checkStaged, type StagedMeta, type WorkAttachment } from '../attachments/store.js'
 import { liveOperator, messagesFromEvents, guardDenials, lastOperatorText, startOperator, workHome, type OperatorDeps } from '../operator/session.js'
+import { describeChange } from '../rules/changes.js'
+import { newProductBrief, playbookPath } from './drafts.js'
+import { checkProposal, defaultRulesCheck, proposalBrief, type ProposalInput, type RulesCheckFn } from './proposal.js'
 import { commitsAhead, git, isMerged, mainStatus, worktreeInfo, worktreeOn } from './git.js'
 import { filesImpact, pairing as defaultPairing, type PairingInput } from './impact.js'
 import { inferKind, inferProduct, slugOf, titleOf } from './infer.js'
 import { checklistState, defaultRulesGate, rulesBrief, rulesCopies, type RulesGateFn } from './rules.js'
 import { deriveStep, fallbackMessage, type KbTaskLike } from './steps.js'
 import type { WorkStore } from './store.js'
-import type { Impact, RulesGate, SessionMessage, Ship, Work, WorkDetail, WorkKind, WorkRecord, WorkRules } from './types.js'
+import type { Impact, Proposal, RulesGate, SessionMessage, Ship, Work, WorkDetail, WorkKind, WorkRecord, WorkRules } from './types.js'
 
 /** Item da lista com `need`: a frase do "Precisa de você" (o que falta do seu lado). */
 export type WorkListItem = Work & { need?: string }
@@ -33,6 +38,10 @@ function pendingQuestion(messages: SessionMessage[]): string | undefined {
 export function needOf(d: WorkDetail): string | undefined {
   const permission = d.session.messages.filter((m) => m.permission?.pending).at(-1)
   if (permission) return `O assistente pede permissão: ${permission.text.replace(/^pede permissão:\s*/, '')}`
+  if (d.proposal?.status === 'proposed') {
+    const q = d.proposal.questions.length
+    return `Proposta de mudança pronta para você revisar: ${d.proposal.items.length} ${d.proposal.items.length === 1 ? 'item' : 'itens'}${q ? ` e ${q} ${q === 1 ? 'pergunta' : 'perguntas'}` : ''}`
+  }
   if (d.status === 'waiting-human') {
     const q = pendingQuestion(d.session.messages)
     return q ? `O assistente pergunta: ${q}` : 'O assistente está esperando sua resposta.'
@@ -86,6 +95,10 @@ export interface WorksDeps {
   pairing?: (i: PairingInput) => Promise<{ impact: Impact[]; blockers: string[] }>
   /** rules-parity dos geradores tocados numa raiz (trabalho `regras`); default: o leitor do nxt-domain sem o vault. */
   rulesGate?: RulesGateFn
+  /** Regra da main + catálogo para validar a proposta do operador; default: o leitor do nxt-domain. */
+  rulesCheck?: RulesCheckFn
+  /** Caminho do playbook de produto novo (default: no vault-nxt). */
+  playbook?: string
 }
 
 /**
@@ -108,6 +121,8 @@ export interface AskInput {
    * trabalho — nunca num repo.
    */
   rules?: Omit<WorkRules, 'draft'> & { draftJson?: unknown }
+  /** Ids do staging (`POST /api/attachments`): presos ao trabalho e listados ao operador. */
+  attachments?: unknown
 }
 
 const KINDS: WorkKind[] = ['novo-agent', 'atualizar-agent', 'anamnese', 'skill→script', 'sync', 'regras']
@@ -133,7 +148,7 @@ const now = () => new Date().toISOString()
 export class WorksService {
   private gates = new Map<string, { at: number; value: Promise<RulesGate[]> }>()
 
-  constructor(private d: WorksDeps) {}
+  constructor(readonly d: WorksDeps) {}
 
   private async record(id: string): Promise<WorkRecord> {
     const w = await this.d.store.get(id)
@@ -141,24 +156,65 @@ export class WorksService {
     return w
   }
 
+  // --- anexos ---------------------------------------------------------------------
+
+  /** Ids do staging do pedido, conferidos (lista, ≤ 10, existentes). Recusa = 400 com a mensagem. */
+  async staged(ids: unknown): Promise<StagedMeta[]> {
+    try {
+      return await checkStaged(this.d.operator.dataDir, ids)
+    } catch (e) {
+      if (e instanceof AttachmentError) throw new WorkError(400, e.message, { code: e.code })
+      throw e
+    }
+  }
+
+  /** Prende os anexos ao trabalho: move para `DATA_DIR/works/<id>/attachments/` e grava no registro. */
+  async bindAttachments(id: string, staged: StagedMeta[]): Promise<WorkAttachment[]> {
+    if (!staged.length) return []
+    const w = await this.record(id)
+    const bound = await attachToWork(this.d.operator.dataDir, id, staged, w.attachments?.length ?? 0)
+    await this.d.store.update(id, (r) => ({ ...r, attachments: [...(r.attachments ?? []), ...bound] }))
+    return bound
+  }
+
+  private check(generator: string) {
+    return (this.d.rulesCheck ?? defaultRulesCheck(this.d.roots))(generator)
+  }
+
+  private auth() {
+    return this.d.operator.token ? ` x-nxtag-token:${this.d.operator.token}` : ''
+  }
+
+  /** Contexto extra do operador pelo tipo do trabalho (regras com change-set, produto novo). */
+  private briefOf(w: WorkRecord): string {
+    if (w.kind === 'novo-produto' && w.newProduct && !w.draft) return newProductBrief(w, this.d.playbook ?? playbookPath(this.d.roots))
+    if (w.rules && (!w.proposal || w.proposal.status === 'accepted')) return rulesBrief({ id: w.id, rules: w.rules })
+    return ''
+  }
+
   // --- pedir ajuste ---------------------------------------------------------------
 
   /** "Pedir ajuste": sem `workId` cria o trabalho (passo Pedido) e o texto vira a 1ª mensagem do operador. */
   async ask(input: AskInput): Promise<{ id: string; workId: string; created: boolean }> {
-    const text = (typeof input.text === 'string' ? input.text : '').trim() || (typeof input.title === 'string' ? input.title.trim() : '')
+    const staged = await this.staged(input.attachments)
+    const text = (typeof input.text === 'string' ? input.text : '').trim() || (typeof input.title === 'string' ? input.title.trim() : '') || (staged.length ? 'Veja os anexos.' : '')
     if (!text) throw new WorkError(400, 'escreva o pedido')
+    if ((input.kind as string) === 'novo-produto') throw new WorkError(400, 'produto novo nasce em POST /api/products/drafts')
     const hint = [
       input.context ? `Contexto técnico:\n${input.context}` : '',
       input.repos?.length ? `Repos que provavelmente mudam: ${input.repos.join(', ')}` : '',
     ].filter(Boolean)
     if (input.workId) {
-      await this.send(input.workId, [text, ...hint].join('\n\n'))
+      await this.send(input.workId, [text, ...hint].join('\n\n'), staged)
       return { id: input.workId, workId: input.workId, created: false }
     }
     if (input.product && !PRODUCT_IDS.includes(input.product)) throw new WorkError(400, `produto desconhecido: ${input.product}`)
     if (input.kind && !KINDS.includes(input.kind)) throw new WorkError(400, `tipo desconhecido: ${input.kind}`)
     if (input.repos && (!Array.isArray(input.repos) || input.repos.some((r) => !REPO_KEYS.includes(r as RepoKey)))) throw new WorkError(400, `repos deve ser uma lista de ${REPO_KEYS.join(', ')}`)
     checkRules(input.kind, input.rules)
+    // mudar regras com anexos: o operador propõe; o change-set só existe depois do aceite
+    const proposing = input.kind === 'regras' && input.rules?.mode === 'mudar' && staged.length > 0
+    const manual = proposing ? (input.rules!.changes as unknown[]).map(safeDescribe) : []
     const product = input.product ?? inferProduct(`${input.about ?? ''} ${text}`)
     const created = await this.d.store.create((id) => {
       const title = input.title?.trim() ? titleOf(input.title) : titleOf(text)
@@ -176,12 +232,14 @@ export class WorksService {
         worktrees: [],
         sessions: [],
         runs: [],
-        ...(input.rules ? { rules: rulesRecord(input.rules) } : {}),
+        ...(input.rules ? { rules: proposing ? { ...rulesRecord(input.rules), changes: [] } : rulesRecord(input.rules) } : {}),
+        ...(proposing ? { proposal: { status: 'waiting', items: [], questions: [], revisions: [] } satisfies Proposal } : {}),
         createdAt: now(),
         updatedAt: now(),
       }
     })
-    let work = created
+    const bound = await this.bindAttachments(created.id, staged)
+    let work = bound.length ? await this.record(created.id) : created
     if (input.rules?.draftJson !== undefined && created.rules) {
       // rascunho do rules.json na pasta do trabalho (fora dos repos): o operador copia para o worktree
       const dir = join(workHome(this.d.operator.dataDir, created.id), 'rules-draft')
@@ -190,25 +248,99 @@ export class WorksService {
       await writeFile(file, `${JSON.stringify(input.rules.draftJson, null, 2)}\n`, 'utf8')
       work = await this.d.store.update(created.id, (w) => ({ ...w, rules: { ...w.rules!, draft: file } }))
     }
-    const brief = work.rules ? rulesBrief({ id: work.id, rules: work.rules }) : ''
-    const first = [text, input.about ? `(sobre: ${input.about})` : '', ...hint, brief].filter(Boolean).join('\n\n')
+    const brief = proposing ? proposalBrief({ id: work.id, rules: work.rules! }, this.d.operator.apiBase, this.auth(), manual) : this.briefOf(work)
+    const first = [text, input.about ? `(sobre: ${input.about})` : '', ...hint, attachmentsBlock(bound), brief].filter(Boolean).join('\n\n')
     const s = startOperator(work, this.d.operator, first)
     await this.d.store.update(created.id, (w) => ({ ...w, sessions: [...w.sessions, s.id] }))
     return { id: created.id, workId: created.id, created: true }
   }
 
-  /** Mensagem para o operador do trabalho (revive a sessão gravada ou abre outra). */
-  async send(id: string, text: string): Promise<{ ok: true; sessionId: string }> {
-    const w = await this.record(id)
+  /**
+   * Mensagem para o operador do trabalho (revive a sessão gravada ou abre outra), com os
+   * anexos novos presos ao trabalho e listados no texto. Sessão viva no worktree sem a
+   * pasta de anexos nas `additionalDirectories`: reabre com o resumo da conversa.
+   */
+  async send(id: string, text: string, staged: StagedMeta[] = []): Promise<{ ok: true; sessionId: string }> {
+    let w = await this.record(id)
     if (w.closedAt) throw new WorkError(409, 'trabalho encerrado')
+    const hadAttachments = (w.attachments?.length ?? 0) > 0
+    const bound = await this.bindAttachments(id, staged)
+    if (bound.length) w = await this.record(id)
+    const msg = [text, attachmentsBlock(bound)].filter(Boolean).join('\n\n')
     let s = liveOperator(w, this.d.operator)
+    if (s && bound.length && !hadAttachments && s.cwd !== workHome(this.d.operator.dataDir, id)) {
+      const recap = await this.recap(s.id)
+      this.d.operator.sessions.close(s.id)
+      s = startOperator(w, this.d.operator, `${recap ? `Resumo do que foi conversado:\n\n${recap}\n\n` : ''}${msg}`)
+      const sid = s.id
+      await this.d.store.update(id, (r) => ({ ...r, sessions: [...r.sessions, sid] }))
+      return { ok: true, sessionId: sid }
+    }
     if (!s) {
       s = startOperator(w, this.d.operator)
       const sid = s.id
       await this.d.store.update(id, (r) => ({ ...r, sessions: [...r.sessions, sid] }))
     }
-    await s.send(text)
+    await s.send(msg)
     return { ok: true, sessionId: s.id }
+  }
+
+  /** As últimas falas da sessão (pessoa e operador), para reabrir a conversa em outro lugar. */
+  private async recap(sessionId: string): Promise<string> {
+    const prev = await this.d.readEvents(sessionId).catch(() => [] as UiEvent[])
+    return messagesFromEvents(prev)
+      .filter((m) => m.role === 'user' || m.role === 'operator')
+      .slice(-8)
+      .map((m) => `${m.role === 'user' ? 'Pessoa' : 'Você'}: ${m.text.slice(0, 600)}`)
+      .join('\n\n')
+  }
+
+  // --- proposta de mudança de regras (anexos) --------------------------------------
+
+  private async proposalWork(id: string): Promise<WorkRecord & { rules: WorkRules; proposal: Proposal }> {
+    const w = await this.record(id)
+    if (w.closedAt) throw new WorkError(409, 'trabalho encerrado')
+    if (w.kind !== 'regras' || !w.rules || !w.proposal) throw new WorkError(409, 'proposta de regras só vale para trabalho de regras aberto com anexos')
+    return w as WorkRecord & { rules: WorkRules; proposal: Proposal }
+  }
+
+  /** O operador manda a proposta: cada item com a origem e validado contra a main. Nada vai ao worktree. */
+  async propose(id: string, input: ProposalInput): Promise<Proposal> {
+    const w = await this.proposalWork(id)
+    if (w.proposal.status === 'accepted') throw new WorkError(409, 'a proposta já foi aceita: o change-set está no trabalho')
+    const r = checkProposal(w, await this.check(w.rules.generator), input)
+    if (!r.proposal) throw new WorkError(400, `proposta recusada: ${r.rejected.map((x) => x.reason).join('; ')}`, { rejected: r.rejected })
+    const next = await this.d.store.update(id, (x) => ({ ...x, proposal: { ...x.proposal!, ...r.proposal!, status: 'proposed', at: now() } }))
+    return next.proposal!
+  }
+
+  /** Aceitar (`regras:editar`): a proposta vira o change-set do trabalho e o operador começa no worktree. */
+  async acceptProposal(id: string): Promise<WorkDetail> {
+    const w = await this.proposalWork(id)
+    if (w.proposal.status === 'accepted') throw new WorkError(409, 'a proposta já foi aceita')
+    if (w.proposal.status !== 'proposed' || !w.proposal.items.length) throw new WorkError(409, w.proposal.status === 'revising' ? 'você pediu correções: espere a proposta corrigida' : 'o assistente ainda não mandou uma proposta com itens')
+    // revalida contra a main de agora (pode ter mudado desde a proposta)
+    const chk = await this.check(w.rules.generator)
+    const r = checkProposal(w, chk, { items: w.proposal.items.map((i) => ({ change: i.change, from: i.from })), questions: w.proposal.questions })
+    if (!r.proposal) throw new WorkError(409, `a main mudou e a proposta não vale mais: ${r.rejected.map((x) => x.reason).join('; ')}`, { rejected: r.rejected })
+    const next = await this.d.store.update(id, (x) => ({
+      ...x,
+      rules: { ...x.rules!, changes: r.proposal!.items.map((i) => i.change), hasSource: chk.hasSource },
+      proposal: { ...x.proposal!, items: r.proposal!.items, status: 'accepted', acceptedAt: now() },
+    }))
+    await this.send(id, `A pessoa aceitou a proposta (${next.rules!.changes.length} ${next.rules!.changes.length === 1 ? 'item' : 'itens'}). Agora sim, aplique no worktree:\n\n${rulesBrief({ id, rules: next.rules! })}`)
+    return this.detail(id)
+  }
+
+  /** "Pedir correções": o texto vai ao operador; a proposta fica esperando a versão corrigida. */
+  async reviseProposal(id: string, text: string): Promise<WorkDetail> {
+    const w = await this.proposalWork(id)
+    if (w.proposal.status === 'accepted') throw new WorkError(409, 'a proposta já foi aceita')
+    const t = text.trim()
+    if (!t) throw new WorkError(400, 'escreva o que corrigir')
+    await this.d.store.update(id, (x) => ({ ...x, proposal: { ...x.proposal!, status: 'revising', revisions: [...x.proposal!.revisions, { text: t, at: now() }] } }))
+    await this.send(id, `Pedidos de correção da proposta:\n\n${t}\n\nCorrija e mande a proposta inteira de novo com POST /api/works/${id}/proposal.`)
+    return this.detail(id)
   }
 
   // --- preparar: worktrees só nos repos tocados ------------------------------------
@@ -219,8 +351,17 @@ export class WorksService {
    * conversa dentro do worktree principal assim que o turno atual termina.
    */
   async prepare(id: string, repos: RepoKey[]): Promise<{ worktrees: WorkRecord['worktrees']; plan: string; log: string[] }> {
+    const { next, log } = await this.ensureWorktrees(id, repos)
+    this.moveIntoWorktree(next)
+    return { worktrees: next.worktrees, plan: next.kbPlan.slug, log }
+  }
+
+  /** Cria os worktrees que faltam e o plano kb (sem mexer na conversa). */
+  async ensureWorktrees(id: string, repos: RepoKey[]): Promise<{ next: WorkRecord; log: string[] }> {
     const w = await this.record(id)
     if (w.closedAt) throw new WorkError(409, 'trabalho encerrado')
+    if (w.draft) throw new WorkError(409, 'rascunho de produto novo: aceite as regras propostas antes (nada de worktree antes disso)')
+    if (w.proposal && w.proposal.status !== 'accepted') throw new WorkError(409, 'aceite a proposta antes: nada vai ao worktree antes da revisão e do aceite')
     if (!Array.isArray(repos) || !repos.length || repos.some((r) => !REPO_KEYS.includes(r))) throw new WorkError(400, `repos deve ser uma lista de ${REPO_KEYS.join(', ')}`)
     const log: string[] = []
     const added: WorkRecord['worktrees'] = []
@@ -255,25 +396,19 @@ export class WorksService {
       const r = await this.d.kbDev(['start', next.kbPlan.slug, '--vault', next.kbPlan.vault, '--project', REPO_NAMES[next.worktrees[0].repo], '--title', next.title])
       log.push(r.ok ? `plano kb ${next.kbPlan.slug} criado` : `kb dev start falhou: ${r.output.slice(0, 300)}`)
     }
-
-    this.moveIntoWorktree(next)
-    return { worktrees: next.worktrees, plan: next.kbPlan.slug, log }
+    return { next, log }
   }
 
   /** Operador rodando fora de worktree: quando o turno acabar, abre a conversa no worktree principal. */
-  private moveIntoWorktree(w: WorkRecord) {
+  moveIntoWorktree(w: WorkRecord) {
     const cur = liveOperator(w, this.d.operator)
     if (!w.worktrees.length || (cur && cur.cwd === w.worktrees[0].path)) return
     const rotate = async () => {
-      const prev = cur ? (await this.d.readEvents(cur.id)) : []
+      const recap = cur ? await this.recap(cur.id) : ''
       if (cur) this.d.operator.sessions.close(cur.id)
       const fresh = (await this.d.store.get(w.id)) ?? w
-      const recap = messagesFromEvents(prev)
-        .filter((m) => m.role === 'user' || m.role === 'operator')
-        .slice(-8)
-        .map((m) => `${m.role === 'user' ? 'Pessoa' : 'Você'}: ${m.text.slice(0, 600)}`)
-        .join('\n\n')
-      const brief = fresh.rules ? `\n\n${rulesBrief({ id: fresh.id, rules: fresh.rules })}` : ''
+      const b = this.briefOf(fresh)
+      const brief = b ? `\n\n${b}` : ''
       const prompt = `Os worktrees deste trabalho estão prontos (${fresh.worktrees.map((x) => `${x.repo}: ${x.path}`).join(', ')}). Esta conversa continua agora dentro do worktree principal. Siga de onde parou.${recap ? `\n\nResumo do que foi conversado:\n\n${recap}` : ''}${brief}`
       const s = startOperator(fresh, this.d.operator, prompt)
       await this.d.store.update(w.id, (r) => ({ ...r, sessions: [...r.sessions, s.id] }))
@@ -294,18 +429,20 @@ export class WorksService {
 
   async list(filter?: { status?: string; about?: string }): Promise<WorkListItem[] | (WorkDetail & { need?: string })[]> {
     const plans = await this.d.plans()
-    const all = (await this.d.store.list()).filter((w) => (!w.closedAt || w.publishedAt) && (!filter?.about || w.about === filter.about))
+    const all = (await this.d.store.list()).filter((w) => !w.draft && (!w.closedAt || w.publishedAt) && (!filter?.about || w.about === filter.about))
     const details = (await Promise.all(all.map((w) => this.build(w, plans)))).map((d) => {
       const need = needOf(d)
       return need ? { ...d, need } : d
     })
     const rows = filter?.status ? details.filter((w) => w.status === filter.status) : details
     if (filter?.status) return rows
-    return rows.map(({ impact: _i, tests: _t, ship: _s, worktrees: _w, tasks: _ta, session: _se, ready: _r, runs: _ru, blockers: _b, rules: _rl, ...w }) => w)
+    return rows.map(({ impact: _i, tests: _t, ship: _s, worktrees: _w, tasks: _ta, session: _se, ready: _r, runs: _ru, blockers: _b, rules: _rl, attachments: _a, proposal: _p, newProductRules: _n, ...w }) => w)
   }
 
   async detail(id: string): Promise<WorkDetail> {
-    return this.build(await this.record(id), await this.d.plans())
+    const w = await this.record(id)
+    if (w.draft) throw new WorkError(404, `trabalho não encontrado: ${id} (é um rascunho de produto novo: GET /api/products/drafts/${id})`)
+    return this.build(w, await this.d.plans())
   }
 
   private async build(w: WorkRecord, plans: PlanLike[]): Promise<WorkDetail> {
@@ -392,6 +529,10 @@ export class WorksService {
       runs: w.runs,
       blockers: r.blockers,
       ...(rules ? { rules } : {}),
+      ...(w.attachments?.length ? { attachments: w.attachments.map(({ n, name, size, kind, warnings }) => ({ n, name, size, kind, warnings })) } : {}),
+      ...(w.proposal ? { proposal: w.proposal } : {}),
+      ...(w.newProduct?.name && w.newProduct.slug ? { newProduct: { name: w.newProduct.name, slug: w.newProduct.slug, ...(w.newProduct.modality ? { modality: w.newProduct.modality } : {}), ...(w.newProduct.baseFamily ? { baseFamily: w.newProduct.baseFamily } : {}) } } : {}),
+      ...(w.newProduct?.rules && !w.draft ? { newProductRules: { rules: w.newProduct.rules, gaps: w.newProduct.gaps } } : {}),
     }
   }
 
@@ -511,6 +652,15 @@ export class WorksService {
     const w = this.d.store.peek(id)
     const sid = w?.sessions.at(-1)
     return sid ? this.d.operator.sessions.get(sid) : undefined
+  }
+}
+
+/** Linha de uma mudança que a pessoa marcou na tela (ainda não validada). */
+function safeDescribe(c: unknown): string {
+  try {
+    return describeChange(c as never)
+  } catch {
+    return JSON.stringify(c)
   }
 }
 

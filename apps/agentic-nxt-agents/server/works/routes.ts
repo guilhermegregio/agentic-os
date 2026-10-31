@@ -4,13 +4,16 @@ import { store as sessionStore, type UiEvent } from '@agentic-os/agent-runtime'
 import { worktrees } from '@agentic-os/devtools'
 import type { AppContext } from '../boot/context.js'
 import { deltaOf, messagesFromEvent } from '../operator/session.js'
+import { DraftsService, playbookPath, type DraftInput } from './drafts.js'
 import { WorkError, WorksService, type AskInput, type WorksDeps } from './service.js'
 import { WorkStore } from './store.js'
 import { accessOf, need } from '../access/access.js'
 
 /**
- * Feature Trabalhos: lista/detalhe (passo derivado), "pedir ajuste", preparo dos
- * worktrees, conversa com o operador (SSE), validar, marcar como no ar e encerrar.
+ * Feature Trabalhos: lista/detalhe (passo derivado), "pedir ajuste" (com anexos),
+ * preparo dos worktrees, conversa com o operador (SSE), proposta de regras a partir de
+ * anexos, rascunho de produto novo (`/api/products/drafts`: o rascunho é um trabalho
+ * que ainda não aparece), validar, marcar como no ar e encerrar.
  */
 
 const LOOPBACK = new Set(['127.0.0.1', '::1', 'localhost', '0.0.0.0', '::'])
@@ -49,7 +52,15 @@ export function depsFrom(ctx: AppContext): WorksDeps {
     kbDev: (args) => ctx.kb.planops.kbDev(args),
     readEvents: (id) => sessionStore.readEvents(id, 0) as Promise<UiEvent[]>,
     worktrees: { create: (i) => worktrees.create(i), remove: (r, p, o) => worktrees.remove(r, p, o) },
+    playbook: playbookPath(ctx.roots),
   }
+}
+
+/** Pedido com anexos exige `anexos:enviar` (o texto sozinho não). */
+const withAttachments = (b: { attachments?: unknown }) => Array.isArray(b.attachments) && b.attachments.length > 0
+const lacks = (c: Context, cap: 'anexos:enviar' | 'regras:editar') => {
+  const a = accessOf(c)
+  return a && !a.mw.principal(c)?.caps.includes(cap) ? a.mw.forbidden(c, cap) : null
 }
 
 const fail = (c: Context, e: unknown) => {
@@ -73,8 +84,10 @@ export function mount(app: Hono, svc: WorksService): void {
     try {
       const input = await body<AskInput>(c)
       // trabalho de regras também exige `regras:editar` (a feature Regras chama em processo, como interno)
-      const a = accessOf(c)
-      if (input.kind === 'regras' && a && !a.mw.principal(c)?.caps.includes('regras:editar')) return a.mw.forbidden(c, 'regras:editar')
+      const noRules = input.kind === 'regras' ? lacks(c, 'regras:editar') : null
+      if (noRules) return noRules
+      const noAtt = withAttachments(input) ? lacks(c, 'anexos:enviar') : null
+      if (noAtt) return noAtt
       return c.json(await svc.ask(input))
     } catch (e) {
       return fail(c, e)
@@ -100,9 +113,13 @@ export function mount(app: Hono, svc: WorksService): void {
 
   app.post('/api/works/:id/session/messages', need('trabalhos:operar'), async (c) => {
     try {
-      const { text } = await body<{ text?: string }>(c)
-      if (!text?.trim()) return c.json({ error: 'mensagem vazia' }, 400)
-      return c.json(await svc.send(c.req.param('id'), text.trim()))
+      const b = await body<{ text?: string; attachments?: unknown }>(c)
+      const noAtt = withAttachments(b) ? lacks(c, 'anexos:enviar') : null
+      if (noAtt) return noAtt
+      const staged = await svc.staged(b.attachments)
+      const text = typeof b.text === 'string' ? b.text.trim() : ''
+      if (!text && !staged.length) return c.json({ error: 'mensagem vazia' }, 400)
+      return c.json(await svc.send(c.req.param('id'), text || 'Veja os anexos.', staged))
     } catch (e) {
       return fail(c, e)
     }
@@ -155,6 +172,86 @@ export function mount(app: Hono, svc: WorksService): void {
       clearInterval(ping)
       unsub()
     })
+  })
+
+  // proposta de mudança de regras (o operador manda; a pessoa revisa e decide)
+  app.post('/api/works/:id/proposal', need('trabalhos:operar'), async (c) => {
+    try {
+      return c.json(await svc.propose(c.req.param('id'), await body(c)))
+    } catch (e) {
+      return fail(c, e)
+    }
+  })
+
+  app.post('/api/works/:id/proposal/accept', need('regras:editar'), async (c) => {
+    try {
+      return c.json(await svc.acceptProposal(c.req.param('id')))
+    } catch (e) {
+      return fail(c, e)
+    }
+  })
+
+  app.post('/api/works/:id/proposal/revise', need('trabalhos:operar'), async (c) => {
+    try {
+      const { text } = await body<{ text?: unknown }>(c)
+      return c.json(await svc.reviseProposal(c.req.param('id'), typeof text === 'string' ? text : ''))
+    } catch (e) {
+      return fail(c, e)
+    }
+  })
+
+  // produto novo: rascunho → regras propostas → aceite (trabalho novo-produto)
+  const drafts = new DraftsService(svc)
+  app.post('/api/products/drafts', need('produtos:criar'), async (c) => {
+    try {
+      const input = await body<DraftInput>(c)
+      const noAtt = withAttachments(input) ? lacks(c, 'anexos:enviar') : null
+      if (noAtt) return noAtt
+      return c.json(await drafts.create(input), 201)
+    } catch (e) {
+      return fail(c, e)
+    }
+  })
+
+  app.get('/api/products/drafts/:id', need('ver'), async (c) => {
+    try {
+      return c.json(await drafts.view(c.req.param('id')))
+    } catch (e) {
+      return fail(c, e)
+    }
+  })
+
+  app.post('/api/products/drafts/:id/recognized', need('trabalhos:operar'), async (c) => {
+    try {
+      return c.json(await drafts.recognized(c.req.param('id'), await body(c)))
+    } catch (e) {
+      return fail(c, e)
+    }
+  })
+
+  app.post('/api/products/drafts/:id/rules', need('trabalhos:operar'), async (c) => {
+    try {
+      return c.json(await drafts.rules(c.req.param('id'), await body(c)))
+    } catch (e) {
+      return fail(c, e)
+    }
+  })
+
+  app.post('/api/products/drafts/:id/revise', need('produtos:criar'), async (c) => {
+    try {
+      const { text } = await body<{ text?: unknown }>(c)
+      return c.json(await drafts.revise(c.req.param('id'), typeof text === 'string' ? text : ''))
+    } catch (e) {
+      return fail(c, e)
+    }
+  })
+
+  app.post('/api/products/drafts/:id/accept', need('produtos:criar'), async (c) => {
+    try {
+      return c.json(await drafts.accept(c.req.param('id'), await body<DraftInput>(c)))
+    } catch (e) {
+      return fail(c, e)
+    }
   })
 
   app.post('/api/works/:id/validate', need('trabalhos:operar'), async (c) => {

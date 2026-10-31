@@ -19,6 +19,7 @@ export const kindMeta: Record<WorkKind, { label: string; tone: Tone }> = {
   'skill→script': { label: 'skill → script', tone: 'ok' },
   sync: { label: 'conserto', tone: 'muted' },
   regras: { label: 'regras', tone: 'accent' },
+  'novo-produto': { label: 'produto novo', tone: 'accent' },
 }
 
 export const placeLabel: Record<ImpactPlace, string> = {

@@ -81,6 +81,24 @@ export type ProductSummary = {
   works: { id: string; title: string; step: number; status: string }[]
 }
 
+/** Produto que só existe num trabalho `novo-produto`: "Em andamento", nunca "no ar". */
+export type InProgressProduct = {
+  id: string
+  name: string
+  icon: string
+  description: string
+  appPaths: string[]
+  generatorSummary: string
+  status: 'em-andamento'
+  workId: string
+  works: { id: string; title: string; step: number; status: string }[]
+}
+
+/** `GET /api/products`: os produtos no ar (main) e os que estão nascendo. */
+export type ProductListItem = (ProductSummary & { status?: 'no-ar' }) | InProgressProduct
+
+export const isInProgress = (p: ProductListItem): p is InProgressProduct => p.status === 'em-andamento'
+
 export type Product = ProductSummary & {
   flow: Flow
   generators: Generator[]

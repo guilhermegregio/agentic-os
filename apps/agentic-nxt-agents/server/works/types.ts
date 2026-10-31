@@ -1,9 +1,11 @@
 // Shapes que a API de Trabalhos devolve: espelham `web/src/features/works/types.ts`
 // (mudou lá, muda aqui). `WorkRecord` é o que fica gravado em `DATA_DIR/works.json`.
 import type { ProductId, RepoKey } from '@agentic-os/nxt-domain'
+import type { AttachmentKind } from '@agentic-os/nxt-domain'
+import type { WorkAttachment } from '../attachments/store.js'
 import type { CopyItem, RuleChange, RulesWorkMode } from '../rules/types.js'
 
-export type WorkKind = 'novo-agent' | 'atualizar-agent' | 'anamnese' | 'skill→script' | 'sync' | 'regras'
+export type WorkKind = 'novo-agent' | 'atualizar-agent' | 'anamnese' | 'skill→script' | 'sync' | 'regras' | 'novo-produto'
 export type WorkStatus = 'working' | 'waiting-human' | 'idle' | 'stale' | 'ready-to-validate' | 'ready-to-ship' | 'published'
 export type ImpactPlace = 'anamnese' | 'preferencias' | 'resumo' | 'mastra' | 'skill' | 'script' | 'cards'
 
@@ -34,6 +36,49 @@ export type WorkRules = {
   draft?: string
 }
 
+/** Origem de um item da proposta: nome de um anexo do trabalho, o pedido ou as regras atuais. */
+export type ProposalFrom = string
+
+/**
+ * Proposta de mudança de regras montada pelo operador a partir dos anexos e do pedido.
+ * Nada vai ao worktree antes do aceite: aceitar vira o change-set (`rules.changes`).
+ */
+export type Proposal = {
+  /** `waiting`: o operador ainda não mandou; `revising`: a pessoa pediu correções. */
+  status: 'waiting' | 'proposed' | 'revising' | 'accepted'
+  items: { change: RuleChange; from: ProposalFrom; summary: string }[]
+  questions: string[]
+  at?: string
+  acceptedAt?: string
+  revisions: { text: string; at: string }[]
+}
+
+export const BASE_FAMILIES = ['nxt-lift', 'nxt-strength-runners', 'nxt-run', 'nenhuma'] as const
+export type BaseFamily = (typeof BASE_FAMILIES)[number]
+
+/** Lacuna das regras propostas: o campo fica de fora (a tela mostra —) e a pergunta vai para a pessoa. */
+export type RulesGap = { field: string; question: string }
+
+/** Regras propostas de um produto novo: o `ProductRules` com tudo opcional. */
+export type ProductRulesDraft = Record<string, unknown>
+
+/** Produto novo: rascunho (sem worktree) e, depois do aceite, o trabalho `novo-produto`. */
+export type NewProduct = {
+  text: string
+  name?: string
+  slug?: string
+  modality?: string
+  baseFamily?: BaseFamily
+  recognized?: { name: string; recognized: string[]; unrecognized: string[] }[]
+  rules?: ProductRulesDraft
+  gaps: RulesGap[]
+  /** O operador mandou as regras e a pessoa pediu correções depois. */
+  revising?: boolean
+  acceptedAt?: string
+  /** Cópia das regras aceitas na pasta do trabalho (fora dos repos). */
+  rulesFile?: string
+}
+
 /** Uma cópia do checklist com o estado no worktree. */
 export type RulesCopyState = CopyItem & { state: 'done' | 'todo' | 'after-merge' }
 
@@ -58,6 +103,14 @@ export type WorkRecord = {
   sessions: string[]
   runs: string[]
   rules?: WorkRules
+  /** Anexos presos ao trabalho (em `DATA_DIR/works/<id>/attachments/`, nunca num repo). */
+  attachments?: WorkAttachment[]
+  /** Trabalho `regras` aberto com anexos: a proposta do operador, revisada pela pessoa. */
+  proposal?: Proposal
+  /** Rascunho de produto novo: não aparece em Trabalhos nem no Início e não tem worktree. */
+  draft?: boolean
+  /** Rascunho ou trabalho `novo-produto`. */
+  newProduct?: NewProduct
   ship?: Ship
   publishedAt?: string
   closedAt?: string
@@ -80,7 +133,12 @@ export type Work = {
   plan: { id: string; vault: string; tasksDone: number; tasksTotal: number }
   updatedAt: string
   lastMessage?: string
+  /** Trabalho `novo-produto`: o produto que está nascendo. */
+  newProduct?: { name: string; slug: string; modality?: string; baseFamily?: BaseFamily }
 }
+
+/** Anexo no detalhe do trabalho (sem caminho). */
+export type AttachmentView = { n: number; name: string; size: number; kind: AttachmentKind; warnings: string[] }
 
 export type DiffFile = { path: string; insertions: number; deletions: number; status: 'M' | 'A' | 'D' }
 
@@ -124,4 +182,27 @@ export type WorkDetail = Work & {
   blockers: string[]
   /** Trabalho `regras`: o change-set, o checklist de cópias e o rules-parity do worktree. */
   rules?: Omit<WorkRules, 'draft'> & { checklist: RulesCopyState[]; parity: RulesGate[] }
+  attachments?: AttachmentView[]
+  proposal?: Proposal
+  /** `novo-produto`: as regras aceitas e as lacunas que ficaram. */
+  newProductRules?: { rules: ProductRulesDraft; gaps: RulesGap[] }
+}
+
+/** `GET /api/products/drafts/:id`: o rascunho de produto novo para a tela do assistente. */
+export type DraftView = {
+  id: string
+  state: 'reading' | 'proposed' | 'revising' | 'accepted'
+  text: string
+  name?: string
+  slug?: string
+  modality?: string
+  baseFamily?: BaseFamily
+  attachments: AttachmentView[]
+  recognized: { name: string; recognized: string[]; unrecognized: string[] }[]
+  rules?: ProductRulesDraft
+  gaps: RulesGap[]
+  /** Falas do assistente do rascunho (e da pessoa), para a tela mostrar o que ele pergunta. */
+  messages: SessionMessage[]
+  session: 'streaming' | 'idle' | 'waiting'
+  workId?: string
 }

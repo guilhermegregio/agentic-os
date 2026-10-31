@@ -1,4 +1,5 @@
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
+import { GuardBtn } from '~/components/access'
 import { AskBtn } from '~/components/Assistant'
 import { Badge, Card, Dot, PageHeader } from '~/components/ui'
 import { listShipQueue, listWorks } from '~/features/works/api'
@@ -10,6 +11,7 @@ import { ago, pct } from '~/lib/format'
 import { PRODUCTS } from '~/lib/types'
 import { useApi } from '~/lib/use-api'
 import { listProducts } from './api'
+import { isInProgress, type InProgressProduct } from './types'
 
 /** `need`: o que falta do seu lado, derivado pelo server do passo e do checklist (`GET /api/works`). */
 type NeedWork = Work & { need?: string }
@@ -21,6 +23,9 @@ export function HomePage() {
   const { data: works } = useApi(listWorks)
   const { data: ship } = useApi(listShipQueue)
   const needYou = ((works ?? []) as NeedWork[]).filter((w) => w.status === 'waiting-human' || w.status === 'ready-to-validate')
+  const navigate = useNavigate()
+  const live = (products ?? []).filter((p) => !isInProgress(p))
+  const born = (products ?? []).filter(isInProgress)
 
   return (
     <>
@@ -28,10 +33,14 @@ export function HomePage() {
         title="Início"
         subtitle="O que está no ar (main), o que está sendo mexido (worktrees) e o que precisa de você."
         actions={
-          // "novo produto" volta com a T07 (prompt e/ou anexos).
-          <AskBtn variant="primary" ctx={{}}>
-            💬 pedir ajuste
-          </AskBtn>
+          <div className="flex flex-wrap items-start gap-2">
+            <GuardBtn cap="produtos:criar" onClick={() => navigate('/products/new')}>
+              🆕 novo produto
+            </GuardBtn>
+            <AskBtn variant="primary" ctx={{}}>
+              💬 pedir ajuste
+            </AskBtn>
+          </div>
         }
       />
       <div className="space-y-5">
@@ -59,7 +68,8 @@ export function HomePage() {
         )}
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {(products ?? []).map((p) => {
+          {live.map((p) => {
+            if (isInProgress(p)) return null
             const active = p.works.filter((w) => w.step < 7)
             return (
               <Link key={p.id} to={`/products/${p.id}`} className="group flex min-w-0 flex-col rounded-lg border border-border bg-card p-4 hover:border-primary/50">
@@ -113,6 +123,9 @@ export function HomePage() {
               </Link>
             )
           })}
+          {born.map((p) => (
+            <BornCard key={p.id} p={p} />
+          ))}
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-border px-4 py-3 text-[13px] text-muted-foreground">
@@ -123,5 +136,40 @@ export function HomePage() {
         </div>
       </div>
     </>
+  )
+}
+
+/** Produto que só existe num trabalho `novo-produto`: em andamento, nunca "no ar". */
+function BornCard({ p }: { p: InProgressProduct }) {
+  return (
+    <Link to={`/works/${p.workId}`} className="group flex min-w-0 flex-col rounded-lg border border-dashed border-warn/50 bg-card p-4 hover:border-primary/50">
+      <div className="flex items-center gap-3">
+        <span className="flex size-10 items-center justify-center rounded-lg bg-muted text-2xl">{p.icon}</span>
+        <div className="min-w-0">
+          <div className="font-display text-xl font-bold group-hover:text-primary">{p.name}</div>
+          <div className="text-[13px] text-muted-foreground">
+            <span className="font-mono">{p.id}</span> · {p.generatorSummary}
+          </div>
+        </div>
+        <Badge tone="warn" className="ml-auto shrink-0">
+          em andamento
+        </Badge>
+      </div>
+      <p className="mt-3 text-[13px] text-muted-foreground">{p.description} Ainda não está no ar: só existe no trabalho, até você validar e publicar.</p>
+      <div className="mt-4 border-t border-border pt-3">
+        <div className="mb-2 text-[13px] uppercase tracking-wider text-muted-foreground">Em andamento</div>
+        <ul className="space-y-2.5">
+          {p.works.map((w) => (
+            <li key={w.id} className="flex items-center justify-between gap-3 text-[13px]">
+              <span className="min-w-0 truncate">
+                <span className="mr-1 font-mono text-muted-foreground">{w.id}</span>
+                {w.title}
+              </span>
+              <WorkStepChip step={w.step} className="w-32 shrink-0" />
+            </li>
+          ))}
+        </ul>
+      </div>
+    </Link>
   )
 }

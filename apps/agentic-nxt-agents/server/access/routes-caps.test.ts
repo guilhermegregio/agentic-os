@@ -46,6 +46,8 @@ const EXPECTED: Record<string, string> = {
   'POST /api/lab/runs': 'dinâmica', // lab:script ou lab:mastra pelo alvo
   'GET /api/lab/compares': 'ver',
   'GET /api/lab/compares/:id': 'ver',
+  'GET /api/cycles': 'ver',
+  'GET /api/cycles/:id': 'ver',
   'GET /api/runs': 'ver',
   'GET /api/runs/:id': 'ver',
   // preview

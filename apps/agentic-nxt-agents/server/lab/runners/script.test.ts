@@ -6,18 +6,24 @@ import { test } from 'node:test'
 import type { Roots } from '@agentic-os/nxt-domain'
 import type { RunInput, TargetOption } from '../types.js'
 import { generateWithScript } from './script.js'
-import { liftPackageLevel, liftScriptInputs, weeksUntil } from './script-worker.js'
+import { continuousPeriod, liftPackageLevel, liftScriptInputs, weeksLeft, weeksUntil } from './script-worker.js'
 
-test('adaptador da musculação: nível do pacote, tempo/semana no limite, dias e lesões', () => {
+test('adaptador da musculação: nível do pacote, dias e lesões; fora da regra é erro, nunca ajuste', () => {
   assert.deepEqual(liftPackageLevel('nxt-lift-advanced-lesao-script'), { base: 'avancado', lesao: true })
   assert.throws(() => liftPackageLevel('nxt-lift-warmup-script'), /desconhecido/)
   const warn: string[] = []
-  const out = liftScriptInputs({ freq: 3, tempo: 45, days: ['Segunda', 'Quarta', 'Sexta'], joints: ['ombro', 'lombar/coluna', 'outra articulação'] }, 'nxt-lift-advanced-lesao-script', 6, 7, warn)
+  const days = { freq: 3, days: ['Segunda', 'Quarta', 'Sexta'], joints: ['ombro', 'lombar/coluna', 'outra articulação'] }
+  const out = liftScriptInputs({ ...days, tempo: 60 }, 'nxt-lift-advanced-lesao-script', 6, 7, warn, { weeks: 6, durations: [60, 75, 90] })
   assert.deepEqual(out, { freq: 3, tempo: 60, semana: 6, seed: 7, dias: [1, 3, 5], lesoes: ['ombro', 'lombar'] })
-  assert.match(warn[0], /tempo 45 min ajustado para 60/)
-  const inter = liftScriptInputs({ freq: 2, tempo: 60, days: [], joints: ['joelho'] }, 'nxt-lift-intermediate-script', 6, 1)
+  assert.deepEqual(warn, [])
+  // antes: tempo 45 virava 60 e a S6 do intermediário virava S5 em silêncio
+  assert.throws(() => liftScriptInputs({ ...days, tempo: 45 }, 'nxt-lift-advanced-script', 1, 7, [], { durations: [60, 75, 90] }), /o avancado aceita sessões de 60, 75, 90 min \(pedido: 45\)/)
+  assert.throws(() => liftScriptInputs({ freq: 2, tempo: 60, days: [], joints: [] }, 'nxt-lift-intermediate-script', 6, 1, [], { weeks: 5 }), /o ciclo do intermediario tem 5 semanas/)
+  const inter = liftScriptInputs({ freq: 2, tempo: 60, days: [], joints: ['joelho'] }, 'nxt-lift-intermediate-script', 5, 1, [], { weeks: 5 })
   assert.deepEqual(inter, { freq: 2, tempo: 60, semana: 5, seed: 1 }) // sem -lesao: lesões não passam
   assert.equal(weeksUntil('2026-11-30', '2026-10-30'), 5)
+  assert.equal(weeksLeft('2026-11-30', '2026-10-30', 3), 3)
+  assert.equal(continuousPeriod((s) => ['base', 'base', 'base', 'deload', 'especifico', 'deload'][(s - 1) % 6]), 6)
 })
 
 // Cenário "Gerar com o script determinístico": roda o gerador real do nxtapp-vps (só leitura).

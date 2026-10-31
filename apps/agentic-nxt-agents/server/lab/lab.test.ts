@@ -11,6 +11,7 @@ import { specToAnswers } from './presets.js'
 import { register } from './routes.js'
 import type { FeatureGet } from './sources.js'
 import { LabStore, Queue } from './store.js'
+import { fakePlan, fakeRules } from './test-kit.js'
 import type { GenerateRequest, RunInput, Runner, TargetOption } from './types.js'
 
 const tmp = mkdtempSync(join(tmpdir(), 'lab-'))
@@ -44,7 +45,7 @@ const fakeScript: Runner = async (input, _t, roots) => {
 
 function makeLab(over: Partial<LabDeps> = {}) {
   const store = new LabStore(dir())
-  const lab = new Lab({ store, queue: new Queue(2), main, dataDir: tmp, get: fakeGet, runners: { script: fakeScript, mastra: fakeScript }, listTargets: targets, ...over })
+  const lab = new Lab({ store, queue: new Queue(2), main, dataDir: tmp, get: fakeGet, runners: { script: fakeScript, mastra: fakeScript }, listTargets: targets, rules: fakeRules, plan: fakePlan, ...over })
   return { store, lab }
 }
 
@@ -172,7 +173,7 @@ test('lote respeita o limite de concorrência da fila', async () => {
 test('entrada inválida e run interrompido', async () => {
   const { store, lab } = makeLab()
   await assert.rejects(lab.generate({ target: { kind: 'script', id: 'x' }, source: { kind: 'main' }, input }), /não existe nesta versão/)
-  await assert.rejects(lab.generate({ target: { kind: 'script', id: 'nxt-lift-advanced-script' }, source: { kind: 'main' }, input: { ...input, semana: 9 } }), /semana deve ser 1–6/)
+  await assert.rejects(lab.generate({ target: { kind: 'script', id: 'nxt-lift-advanced-script' }, source: { kind: 'main' }, input: { ...input, semana: 9 } }), /o ciclo do avançado tem 6 semanas \(pedido: S9\)/)
   const base = { target: { kind: 'script' as const, id: 's' }, source: { kind: 'main' as const }, input: input as RunInput, markdown: '', json: null, seed: 1, durationMs: 0, shas: {}, product: 'weight-training' as const }
   await store.saveRun({ ...base, id: 'run-old', status: 'running', createdAt: '2026-01-01T00:00:00Z' })
   assert.equal(await lab.recoverInterrupted(), 1)

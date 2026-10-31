@@ -40,10 +40,10 @@ function LatestRun() {
 function RunError({ id, error }: { id: string; error: string }) {
   return (
     <Card title={`Não deu para abrir o run ${id}`}>
-      <div role="alert" className="text-sm text-bad">
+      <div role="alert" className="text-[15px] text-bad">
         {error}
       </div>
-      <Link to="/lab" className="mt-3 inline-block text-xs text-primary">
+      <Link to="/lab" className="mt-3 inline-block text-[13px] text-primary">
         ← voltar para Testar
       </Link>
     </Card>
@@ -93,14 +93,14 @@ function RunView({ id }: { id: string }) {
     <>
       <div className="mb-4 flex flex-wrap items-start justify-between gap-4">
         <div>
-          <Link to="/lab" className="text-xs text-muted-foreground hover:text-foreground">
+          <Link to="/lab" className="text-[13px] text-muted-foreground hover:text-foreground">
             ← Testar
           </Link>
-          <h1 className="mt-1 font-display text-2xl font-bold">
-            <span className="mr-2 font-mono text-base text-muted-foreground">{run.id}</span>
+          <h1 className="mt-1 font-display text-[28px] font-bold">
+            <span className="mr-2 font-mono text-[17px] text-muted-foreground">{run.id}</span>
             {m ? `Semana ${m.semana} · ${m.fase}` : 'Run'}
           </h1>
-          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
             {product && (
               <Link to={`/products/${run.input.product}`}>
                 <Badge tone="info">
@@ -141,16 +141,16 @@ function RunView({ id }: { id: string }) {
             </span>
             <span>· {ago(run.createdAt)}</span>
           </div>
-          {record.status === 'failed' && <div className="mt-2 text-xs text-bad">run falhou: {record.error}</div>}
+          {record.status === 'failed' && <div className="mt-2 text-[13px] text-bad">run falhou: {record.error}</div>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <label className="flex items-center gap-1 text-[11px] text-muted-foreground">
+          <label className="flex items-center gap-1 text-[13px] text-muted-foreground">
             <input type="checkbox" checked={onlySameSeed} onChange={(e) => setOnlySameSeed(e.target.checked)} /> só mesma seed
           </label>
           <select
             value={otherId}
             onChange={(e) => setOtherId(e.target.value)}
-            className="h-9 max-w-[22rem] rounded-md border border-input bg-secondary px-2 text-sm"
+            className="h-9 max-w-[22rem] rounded-md border border-input bg-secondary px-2 text-[15px]"
             aria-label="comparar com"
           >
             <option value="">comparar com…</option>
@@ -176,7 +176,7 @@ function RunView({ id }: { id: string }) {
             {rerun.busy ? 'gerando…' : '↻ rerun (mesma seed)'}
           </Btn>
           {rerun.error && (
-            <div role="alert" className="basis-full text-right text-[11px] text-bad">
+            <div role="alert" className="basis-full text-right text-[13px] text-bad">
               {rerun.error}
             </div>
           )}
@@ -193,12 +193,12 @@ function RunView({ id }: { id: string }) {
               aria-selected={w.sessionDay === current}
               onClick={() => setDay(w.sessionDay)}
               className={cx(
-                'rounded-md border px-3 py-1.5 text-left text-xs transition-colors',
+                'rounded-md border px-3 py-1.5 text-left text-[13px] transition-colors',
                 w.sessionDay === current ? 'border-primary bg-primary/15 text-primary' : 'border-border text-muted-foreground hover:text-foreground',
                 plan.byDay.has(w.sessionDay) && 'border-bad/50',
               )}
             >
-              <span className="font-display text-sm font-bold">DIA {dayLetter(w.name, w.sessionDay)}</span>
+              <span className="font-display text-[15px] font-bold">DIA {dayLetter(w.name, w.sessionDay)}</span>
               <span className="ml-2">{w.name.split(' - ').slice(1, 3).join(' · ')}</span>
               {plan.byDay.has(w.sessionDay) && <span className="ml-1 text-bad">⚠</span>}
             </button>
@@ -211,11 +211,11 @@ function RunView({ id }: { id: string }) {
       {comparing ? (
         <div className="grid grid-cols-[390px_390px_minmax(0,1fr)] items-start gap-5">
           <div>
-            <div className="mb-1 truncate text-center font-mono text-[11px] text-bad">− {run.id}</div>
+            <div className="mb-1 truncate text-center font-mono text-[13px] text-bad">− {run.id}</div>
             <RunCards run={run} plan={plan} section={sec} day={current} />
           </div>
           <div>
-            <div className="mb-1 truncate text-center font-mono text-[11px] text-ok">+ {otherId}</div>
+            <div className="mb-1 truncate text-center font-mono text-[13px] text-ok">+ {otherId}</div>
             {otherError ? (
               <RunError id={otherId} error={otherError} />
             ) : other ? (
@@ -243,7 +243,7 @@ function RunView({ id }: { id: string }) {
                     { value: 'week', label: 'semana inteira' },
                   ]}
                 />
-                <span className="flex items-center gap-2 font-mono text-[10px] text-muted-foreground">
+                <span className="flex items-center gap-2 font-mono text-xs text-muted-foreground">
                   {run.markdown.split('\n').length} linhas
                   <Btn size="sm" variant="ghost" onClick={() => setShowMd(false)} title="ocultar markdown">
                     ⇥

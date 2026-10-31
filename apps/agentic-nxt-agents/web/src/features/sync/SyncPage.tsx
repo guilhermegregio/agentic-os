@@ -52,9 +52,9 @@ function Matrix({ rows }: { rows: MatrixRow[] }) {
   const list = (xs: string[]) => (xs.length ? xs.join(', ') : '—')
   return (
     <div className="mt-5 overflow-hidden rounded-lg border border-border bg-card">
-      <div className="border-b border-border px-4 py-2 text-sm font-medium">Catálogo: produto × anamnese, workflow, scripts, skills e agents</div>
-      <table className="w-full table-fixed text-xs">
-        <thead className="text-left text-[11px] uppercase tracking-wider text-muted-foreground">
+      <div className="border-b border-border px-4 py-2 text-[15px] font-medium">Catálogo: produto × anamnese, workflow, scripts, skills e agents</div>
+      <table className="w-full table-fixed text-[13px]">
+        <thead className="text-left text-[13px] uppercase tracking-wider text-muted-foreground">
           <tr className="border-b border-border">
             <th className="w-40 px-4 py-2 font-medium">produto</th>
             <th className="px-2 py-2 font-medium">anamnese</th>
@@ -64,10 +64,10 @@ function Matrix({ rows }: { rows: MatrixRow[] }) {
             <th className="px-2 py-2 font-medium">agents</th>
           </tr>
         </thead>
-        <tbody className="align-top font-mono text-[11px] text-muted-foreground">
+        <tbody className="align-top font-mono text-[13px] text-muted-foreground">
           {rows.map((r) => (
             <tr key={r.product} className="border-b border-border/60 last:border-0">
-              <td className="px-4 py-2 font-sans text-sm text-foreground">
+              <td className="px-4 py-2 font-sans text-[15px] text-foreground">
                 {PRODUCTS[r.product].icon} {PRODUCTS[r.product].short}
               </td>
               <td className="px-2 py-2 break-words">{r.anamnese}</td>
@@ -91,25 +91,25 @@ function CheckCard({ check: c }: { check: DriftCheck }) {
   return (
     <div className={cx('rounded-lg border bg-card', c.ok ? 'border-border' : 'border-bad/40')}>
       <button type="button" onClick={() => setOpen(!open)} className="flex w-full items-start gap-3 px-4 py-3 text-left">
-        <span className={cx('mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full text-xs font-bold', c.ok ? 'bg-ok/20 text-ok' : 'bg-bad/20 text-bad')}>{c.ok ? '✓' : '✕'}</span>
+        <span className={cx('mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full text-[13px] font-bold', c.ok ? 'bg-ok/20 text-ok' : 'bg-bad/20 text-bad')}>{c.ok ? '✓' : '✕'}</span>
         <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-2 text-xs text-muted-foreground">
+          <span className="flex items-center gap-2 text-[13px] text-muted-foreground">
             <span className="font-mono">{c.id}</span>
             {c.product && <Badge>{PRODUCTS[c.product].short}</Badge>}
           </span>
-          <span className="block text-sm font-medium">{c.title}</span>
-          <span className={cx('block text-xs', c.ok ? 'text-muted-foreground' : 'text-bad')}>{c.summary}</span>
+          <span className="block text-[15px] font-medium">{c.title}</span>
+          <span className={cx('block text-[13px]', c.ok ? 'text-muted-foreground' : 'text-bad')}>{c.summary}</span>
         </span>
-        <span className="text-xs text-muted-foreground">{open ? '▾' : '▸'}</span>
+        <span className="text-[13px] text-muted-foreground">{open ? '▾' : '▸'}</span>
       </button>
       {open && (
         <div className="border-t border-border px-4 py-3">
-          <ul className="space-y-1 font-mono text-[11px] text-muted-foreground">
+          <ul className="space-y-1 font-mono text-[13px] text-muted-foreground">
             {c.details.map((d) => (
               <li key={d}>• {d}</li>
             ))}
           </ul>
-          {error && <div className="mt-2 text-xs text-bad">não deu para abrir o trabalho: {error}</div>}
+          {error && <div className="mt-2 text-[13px] text-bad">não deu para abrir o trabalho: {error}</div>}
           <div className="mt-3 flex justify-end gap-2">
             {c.product && (
               <Link to={`/products/${c.product}?tab=perguntas`}>

@@ -54,8 +54,8 @@ export function WorksPage() {
           {loading ? (
             <Loading />
           ) : (
-            <table className="w-full text-sm">
-              <thead className="text-left text-[11px] uppercase tracking-wider text-muted-foreground">
+            <table className="w-full text-[15px]">
+              <thead className="text-left text-[13px] uppercase tracking-wider text-muted-foreground">
                 <tr className="border-b border-border">
                   <th className="px-4 py-2 font-medium">trabalho</th>
                   <th className="px-2 py-2 font-medium">produto</th>
@@ -69,31 +69,31 @@ export function WorksPage() {
                   <tr key={w.id} className="border-b border-border/60 last:border-0 hover:bg-muted/40">
                     <td className="max-w-[520px] px-4 py-3">
                       <Link to={`/works/${w.id}`} className="font-medium text-foreground hover:text-primary">
-                        <span className="mr-2 font-mono text-xs text-muted-foreground">{w.id}</span>
+                        <span className="mr-2 font-mono text-[13px] text-muted-foreground">{w.id}</span>
                         {w.title}
                       </Link>
-                      <div className="mt-1 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                      <div className="mt-1 flex items-center gap-1.5 text-[13px] text-muted-foreground">
                         <Badge tone={kindMeta[w.kind].tone}>{kindMeta[w.kind].label}</Badge>
                         {w.repos.map((r) => (
                           <Badge key={r}>{r}</Badge>
                         ))}
                         <span className="font-mono">{w.branch}</span>
                       </div>
-                      {w.lastMessage && <div className="mt-1 truncate text-xs text-muted-foreground">↳ {w.lastMessage}</div>}
+                      {w.lastMessage && <div className="mt-1 truncate text-[13px] text-muted-foreground">↳ {w.lastMessage}</div>}
                     </td>
-                    <td className="px-2 py-3 text-xs whitespace-nowrap">
+                    <td className="px-2 py-3 text-[13px] whitespace-nowrap">
                       {PRODUCTS[w.product].icon} {PRODUCTS[w.product].short}
                     </td>
                     <td className="px-2 py-3">
                       <WorkStepChip step={w.step} />
                     </td>
                     <td className="px-2 py-3">
-                      <span className="inline-flex items-center gap-2 text-xs whitespace-nowrap" title={w.status}>
+                      <span className="inline-flex items-center gap-2 text-[13px] whitespace-nowrap" title={w.status}>
                         <Dot tone={statusMeta[w.status].tone} pulse={statusMeta[w.status].pulse} />
                         {statusMeta[w.status].label}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-right text-xs text-muted-foreground">{ago(w.updatedAt)}</td>
+                    <td className="px-4 py-3 text-right text-[13px] text-muted-foreground">{ago(w.updatedAt)}</td>
                   </tr>
                 ))}
               </tbody>

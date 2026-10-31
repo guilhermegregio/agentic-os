@@ -27,11 +27,11 @@ export function ProductPage() {
     <>
       <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
         <div className="flex items-start gap-3">
-          <span className="flex size-12 items-center justify-center rounded-xl bg-muted text-2xl">{p.icon}</span>
+          <span className="flex size-12 items-center justify-center rounded-xl bg-muted text-[28px]">{p.icon}</span>
           <div>
-            <h1 className="font-display text-2xl font-bold">{p.name}</h1>
-            <p className="text-sm text-muted-foreground">{p.description}</p>
-            <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
+            <h1 className="font-display text-[28px] font-bold">{p.name}</h1>
+            <p className="text-[15px] text-muted-foreground">{p.description}</p>
+            <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[13px]">
               <Badge tone="ok">● no ar (main){p.publishedAt && ` · atualizado ${ago(p.publishedAt)}`}</Badge>
               {active.length > 0 && <Badge tone="warn">{active.length} trabalho(s) em andamento</Badge>}
               {p.appPaths.map((a) => (
@@ -72,8 +72,8 @@ export function ProductPage() {
 function Generators({ p }: { p: Product }) {
   return (
     <Card pad={false} title="Skills, scripts e workflow deste produto">
-      <table className="w-full text-sm">
-        <thead className="text-left text-[11px] uppercase tracking-wider text-muted-foreground">
+      <table className="w-full text-[15px]">
+        <thead className="text-left text-[13px] uppercase tracking-wider text-muted-foreground">
           <tr className="border-b border-border">
             <th className="px-4 py-2 font-medium">o quê</th>
             <th className="px-2 py-2 font-medium">tipo</th>
@@ -87,14 +87,14 @@ function Generators({ p }: { p: Product }) {
             <tr key={g.id} className="border-b border-border/60 last:border-0">
               <td className="px-4 py-2.5">
                 <div>{g.label}</div>
-                <div className="font-mono text-[10px] text-muted-foreground">
+                <div className="font-mono text-xs text-muted-foreground">
                   {REPOS[g.repo].label} · {g.id}
                 </div>
               </td>
               <td className="px-2 py-2.5">
                 <Badge tone={g.kind === 'skill' ? 'accent' : g.kind === 'workflow' ? 'muted' : 'info'}>{g.kind}</Badge>
               </td>
-              <td className="px-2 py-2.5 text-xs text-muted-foreground">
+              <td className="px-2 py-2.5 text-[13px] text-muted-foreground">
                 <span className="font-mono">@{g.publishedSha}</span>
                 {g.publishedAt && ` · ${ago(g.publishedAt)}`}
               </td>
@@ -104,10 +104,10 @@ function Generators({ p }: { p: Product }) {
                     <Badge tone="warn">🔧 {g.workId}</Badge>
                   </Link>
                 ) : (
-                  <span className="text-xs text-muted-foreground">—</span>
+                  <span className="text-[13px] text-muted-foreground">—</span>
                 )}
               </td>
-              <td className={cx('px-4 py-2.5 text-right font-mono text-xs', (g.passRate ?? 1) < 0.9 ? 'text-warn' : 'text-ok')}>{g.passRate != null ? pct(g.passRate) : '—'}</td>
+              <td className={cx('px-4 py-2.5 text-right font-mono text-[13px]', (g.passRate ?? 1) < 0.9 ? 'text-warn' : 'text-ok')}>{g.passRate != null ? pct(g.passRate) : '—'}</td>
             </tr>
           ))}
         </tbody>
@@ -119,11 +119,11 @@ function Generators({ p }: { p: Product }) {
 function ProductWorks({ p }: { p: Product }) {
   return (
     <Card pad={false} title="Trabalhos deste produto">
-      {p.works.length === 0 && <div className="px-4 py-3 text-xs text-muted-foreground">nada sendo mexido neste produto</div>}
+      {p.works.length === 0 && <div className="px-4 py-3 text-[13px] text-muted-foreground">nada sendo mexido neste produto</div>}
       {p.works.map((w) => (
         <Link key={w.id} to={`/works/${w.id}`} className="flex items-center gap-4 border-b border-border/60 px-4 py-3 last:border-0 hover:bg-muted/30">
-          <span className="font-mono text-xs text-muted-foreground">{w.id}</span>
-          <span className="flex-1 text-sm">{w.title}</span>
+          <span className="font-mono text-[13px] text-muted-foreground">{w.id}</span>
+          <span className="flex-1 text-[15px]">{w.title}</span>
           <WorkStepChip step={w.step} />
         </Link>
       ))}

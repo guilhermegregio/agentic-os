@@ -16,34 +16,34 @@ export function Shell({ nav }: { nav: NavItem[] }) {
     <div className="flex min-h-screen">
       <aside className="sticky top-0 flex h-screen w-56 shrink-0 flex-col border-r border-border bg-[var(--brand-bg-alt)]">
         <div className="px-4 pt-5 pb-4">
-          <div className="font-display text-lg font-bold leading-none">
+          <div className="font-display text-xl font-bold leading-none">
             agentic<span className="text-primary">·</span>nxt
           </div>
-          <div className="mt-1 text-[11px] text-muted-foreground">agents de geração de treino</div>
+          <div className="mt-1 text-[13px] text-muted-foreground">agents de geração de treino</div>
         </div>
         <nav className="flex flex-col gap-0.5 px-2">
           {nav.map((n, i) => (
             <div key={n.to}>
-              {n.group && nav[i - 1]?.group !== n.group && <div className="mt-3 mb-1 px-2.5 text-[10px] uppercase tracking-wider text-muted-foreground">{n.group}</div>}
+              {n.group && nav[i - 1]?.group !== n.group && <div className="mt-3 mb-1 px-2.5 text-xs uppercase tracking-wider text-muted-foreground">{n.group}</div>}
               {!n.group && nav[i - 1]?.group && <div className="mt-3" />}
               <NavLink
                 to={n.to}
                 end={n.end}
                 className={({ isActive }) =>
                   cx(
-                    'flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm transition-colors',
+                    'flex items-center gap-2.5 rounded-md px-2.5 py-2 text-[15px] transition-colors',
                     isActive ? 'bg-primary/15 text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
                   )
                 }
               >
-                <span className="w-4 text-center text-xs">{n.icon}</span>
+                <span className="w-4 text-center text-[13px]">{n.icon}</span>
                 <span className="flex-1">{n.label}</span>
-                {n.hint && <span className="text-[10px] text-muted-foreground">{n.hint}</span>}
+                {n.hint && <span className="text-xs text-muted-foreground">{n.hint}</span>}
               </NavLink>
             </div>
           ))}
         </nav>
-        <div className="mt-auto space-y-3 border-t border-border p-4 text-[11px] text-muted-foreground">
+        <div className="mt-auto space-y-3 border-t border-border p-4 text-[13px] text-muted-foreground">
           <div className="rounded-md border border-bad/30 bg-bad/10 px-2 py-1.5 text-bad">
             ⛔ deploy bloqueado — só <span className="font-mono">wtree</span>
           </div>
@@ -86,7 +86,7 @@ function ApiErrorToasts() {
   return (
     <div role="alert" className="fixed right-4 bottom-4 z-50 flex w-[380px] flex-col gap-2">
       {items.map((e) => (
-        <div key={e.id} className="flex items-start gap-3 rounded-md border border-bad/40 bg-[var(--brand-bg-alt)] px-3 py-2.5 text-xs shadow-xl shadow-black/40">
+        <div key={e.id} className="flex items-start gap-3 rounded-md border border-bad/40 bg-[var(--brand-bg-alt)] px-3 py-2.5 text-[13px] shadow-xl shadow-black/40">
           <span className="mt-px font-bold text-bad">✕</span>
           <div className="min-w-0 flex-1">
             <div className="font-semibold text-bad">{e.status ? `Falha na API (${e.status})` : 'API fora do ar'}</div>

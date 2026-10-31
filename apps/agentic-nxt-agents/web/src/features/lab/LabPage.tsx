@@ -86,7 +86,7 @@ export function LabPage() {
             key={id}
             type="button"
             onClick={() => setParams({ product: id })}
-            className={cx('rounded-lg border px-4 py-2 text-sm', id === productId ? 'border-primary bg-primary/15 text-primary' : 'border-border text-muted-foreground hover:text-foreground')}
+            className={cx('rounded-lg border px-4 py-2 text-[15px]', id === productId ? 'border-primary bg-primary/15 text-primary' : 'border-border text-muted-foreground hover:text-foreground')}
           >
             {PRODUCTS[id].icon} {PRODUCTS[id].name}
           </button>
@@ -126,7 +126,7 @@ export function LabPage() {
             <div className="space-y-4">
               {sections.map((sec) => (
                 <div key={sec}>
-                  <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{sec}</div>
+                  <div className="mb-2 text-[13px] font-semibold uppercase tracking-wider text-muted-foreground">{sec}</div>
                   <div className="grid grid-cols-2 gap-x-6 gap-y-3">
                     {qs.questions
                       .filter((q) => q.section === sec)
@@ -154,12 +154,12 @@ export function LabPage() {
               </Field>
               {target?.addons ? (
                 <div className="space-y-2">
-                  <label className="flex items-center gap-2 text-sm">
+                  <label className="flex items-center gap-2 text-[15px]">
                     <input type="checkbox" checked={!!flags.includeWarmup} onChange={(e) => setFlags({ ...flags, includeWarmup: e.target.checked })} className="accent-[var(--primary)]" />
                     incluir aquecimento
                   </label>
                   <div className="flex items-center gap-3">
-                    <label className="flex items-center gap-2 text-sm">
+                    <label className="flex items-center gap-2 text-[15px]">
                       <input type="checkbox" checked={!!flags.includeMobility} onChange={(e) => setFlags({ ...flags, includeMobility: e.target.checked })} className="accent-[var(--primary)]" />
                       incluir mobilidade
                     </label>
@@ -169,14 +169,14 @@ export function LabPage() {
                   </div>
                 </div>
               ) : (
-                <span className="text-xs text-muted-foreground">Este gerador não tem aquecimento/mobilidade opcionais.</span>
+                <span className="text-[13px] text-muted-foreground">Este gerador não tem aquecimento/mobilidade opcionais.</span>
               )}
             </div>
           </Card>
         </div>
 
         <div className="space-y-5">
-          <Card title="Cenários prontos" actions={<Link to={`/products/${productId}?tab=testar`} className="text-xs text-primary">ver resultados →</Link>}>
+          <Card title="Cenários prontos" actions={<Link to={`/products/${productId}?tab=testar`} className="text-[13px] text-primary">ver resultados →</Link>}>
             <div className="flex flex-col gap-1.5">
               {prod.scenarios.map((s) => (
                 <div key={s.id} className="flex items-center gap-2">
@@ -184,7 +184,7 @@ export function LabPage() {
                   <button
                     type="button"
                     onClick={() => applyScenario(s)}
-                    className={cx('flex-1 rounded-md border px-3 py-2 text-left text-sm', scenarioId === s.id ? 'border-primary bg-primary/10 text-primary' : 'border-border hover:border-primary/40')}
+                    className={cx('flex-1 rounded-md border px-3 py-2 text-left text-[15px]', scenarioId === s.id ? 'border-primary bg-primary/10 text-primary' : 'border-border hover:border-primary/40')}
                   >
                     {s.label}
                   </button>
@@ -195,9 +195,9 @@ export function LabPage() {
                   key={p.id}
                   type="button"
                   onClick={() => applyScenario({ id: p.id, answers: p.answers as AnamneseAnswers, flags: p.flags })}
-                  className={cx('rounded-md border border-dashed px-3 py-2 text-left text-sm', scenarioId === p.id ? 'border-primary bg-primary/10 text-primary' : 'border-border hover:border-primary/40')}
+                  className={cx('rounded-md border border-dashed px-3 py-2 text-left text-[15px]', scenarioId === p.id ? 'border-primary bg-primary/10 text-primary' : 'border-border hover:border-primary/40')}
                 >
-                  {p.label} <span className="text-[10px] text-muted-foreground">{p.source === 'spec' ? 'spec' : 'salvo'}</span>
+                  {p.label} <span className="text-xs text-muted-foreground">{p.source === 'spec' ? 'spec' : 'salvo'}</span>
                 </button>
               ))}
               <Btn
@@ -229,12 +229,12 @@ export function LabPage() {
               />
             }
           >
-            <p className="mb-2 text-xs text-muted-foreground">
+            <p className="mb-2 text-[13px] text-muted-foreground">
               {mode === 'single' && 'Gera um treino com as respostas acima.'}
               {mode === 'batch' && `Gera os ${picked.length} cenários marcados na versão escolhida.`}
               {mode === 'compare' && `Gera os ${picked.length} cenários no ar e na versão escolhida, e diz o que melhorou ou piorou.`}
             </p>
-            <details className="text-[10px]">
+            <details className="text-xs">
               <summary className="cursor-pointer text-muted-foreground">ver pedido técnico</summary>
               <pre className="mt-1 max-h-48 overflow-auto rounded-md bg-background p-2 font-mono leading-snug text-muted-foreground">{JSON.stringify(request, null, 1)}</pre>
             </details>
@@ -262,9 +262,9 @@ export function LabPage() {
             >
               {busy ? 'gerando…' : total > 1 ? `gerar ${total} treinos` : 'gerar treino'}
             </Btn>
-            {mode === 'compare' && sourceKey === 'main' && <p className="mt-1 text-[11px] text-warn">escolha a versão de um trabalho para comparar com o que está no ar</p>}
+            {mode === 'compare' && sourceKey === 'main' && <p className="mt-1 text-[13px] text-warn">escolha a versão de um trabalho para comparar com o que está no ar</p>}
             {target?.kind === 'mastra' && mastra && !mastra.ok && (
-              <div className="mt-2 rounded-md border border-bad/40 bg-bad/5 p-2 text-[11px] text-bad">
+              <div className="mt-2 rounded-md border border-bad/40 bg-bad/5 p-2 text-[13px] text-bad">
                 <div className="font-semibold">Mastra local indisponível — falta:</div>
                 <ul className="ml-4 list-disc">
                   {mastra.problems.map((p) => (
@@ -273,7 +273,7 @@ export function LabPage() {
                 </ul>
               </div>
             )}
-            {error && <p className="mt-2 whitespace-pre-wrap rounded-md border border-bad/40 bg-bad/5 p-2 text-[11px] text-bad">✕ {error}</p>}
+            {error && <p className="mt-2 whitespace-pre-wrap rounded-md border border-bad/40 bg-bad/5 p-2 text-[13px] text-bad">✕ {error}</p>}
           </Card>
         </div>
       </div>
@@ -284,8 +284,8 @@ export function LabPage() {
         {!hist ? (
           <Loading />
         ) : (
-          <table className="w-full text-sm">
-            <thead className="text-left text-[11px] uppercase tracking-wider text-muted-foreground">
+          <table className="w-full text-[15px]">
+            <thead className="text-left text-[13px] uppercase tracking-wider text-muted-foreground">
               <tr className="border-b border-border">
                 <th className="px-4 py-2 font-medium">run</th>
                 <th className="px-2 py-2 font-medium">gerador</th>
@@ -299,21 +299,21 @@ export function LabPage() {
             <tbody>
               {hist.map((r) => (
                 <tr key={r.id} className="border-b border-border/60 last:border-0 hover:bg-muted/40">
-                  <td className="px-4 py-2.5 font-mono text-xs">
+                  <td className="px-4 py-2.5 font-mono text-[13px]">
                     <Link to={`/runs/${r.id}`} className="text-primary hover:underline">
                       {r.id}
                     </Link>
                   </td>
-                  <td className="px-2 py-2.5 text-xs">
+                  <td className="px-2 py-2.5 text-[13px]">
                     <Badge tone={r.target.kind === 'mastra' ? 'accent' : 'info'}>{r.target.kind}</Badge> <span className="font-mono">{r.target.id}</span>
                   </td>
-                  <td className="px-2 py-2.5 text-xs">{r.source.kind === 'main' ? <Badge tone="ok">no ar</Badge> : <Badge tone="warn">{r.source.workId}</Badge>}</td>
-                  <td className="px-2 py-2.5 text-xs text-muted-foreground">
+                  <td className="px-2 py-2.5 text-[13px]">{r.source.kind === 'main' ? <Badge tone="ok">no ar</Badge> : <Badge tone="warn">{r.source.workId}</Badge>}</td>
+                  <td className="px-2 py-2.5 text-[13px] text-muted-foreground">
                     {String(r.input.anamnese.skillLevel ?? '')} · {String(r.input.anamnese.weeklyDays ?? '')}x · S{r.input.semana} · seed {r.seed}
                     {r.input.includeWarmup && ' · +aquecimento'}
                     {r.input.includeMobility && ` · +mob ${r.input.mobilityMinutes}`}
                   </td>
-                  <td className="max-w-[320px] px-2 py-2.5 text-xs">
+                  <td className="max-w-[320px] px-2 py-2.5 text-[13px]">
                     {r.status === 'failed' ? (
                       <span className="text-bad">✕ {r.title}</span>
                     ) : (
@@ -323,10 +323,10 @@ export function LabPage() {
                       </span>
                     )}
                   </td>
-                  <td className="px-2 py-2.5 text-right font-mono text-xs text-muted-foreground">
+                  <td className="px-2 py-2.5 text-right font-mono text-[13px] text-muted-foreground">
                     {ms(r.durationMs)} · {usd(r.costUsd)}
                   </td>
-                  <td className="px-4 py-2.5 text-right text-xs text-muted-foreground">{ago(r.createdAt)}</td>
+                  <td className="px-4 py-2.5 text-right text-[13px] text-muted-foreground">{ago(r.createdAt)}</td>
                 </tr>
               ))}
             </tbody>
@@ -387,7 +387,7 @@ function CompareCard({ id, product, onDone }: { id: string; product: ProductId; 
       className="mt-5"
       title={`No ar × trabalho ${view.workId}`}
       actions={
-        <span className="flex gap-1.5 text-xs">
+        <span className="flex gap-1.5 text-[13px]">
           <Badge tone="ok">{view.counts.melhorou} melhorou</Badge>
           <Badge tone="bad">{view.counts.piorou} piorou</Badge>
           <Badge>{view.counts.igual} igual</Badge>
@@ -398,8 +398,8 @@ function CompareCard({ id, product, onDone }: { id: string; product: ProductId; 
         </span>
       }
     >
-      <table className="w-full text-sm">
-        <thead className="text-left text-[11px] uppercase tracking-wider text-muted-foreground">
+      <table className="w-full text-[15px]">
+        <thead className="text-left text-[13px] uppercase tracking-wider text-muted-foreground">
           <tr className="border-b border-border">
             <th className="px-4 py-2 font-medium">cenário</th>
             <th className="px-2 py-2 text-right font-medium">no ar</th>
@@ -412,14 +412,14 @@ function CompareCard({ id, product, onDone }: { id: string; product: ProductId; 
           {view.rows.map((r) => (
             <tr key={`${r.scenario.id}-${r.semana}`} className={cx('border-b border-border/60 last:border-0', r.verdict === 'piorou' && 'bg-bad/5')}>
               <td className="px-4 py-2.5">
-                {r.scenario.label} <span className="text-xs text-muted-foreground">· S{r.semana}</span>
+                {r.scenario.label} <span className="text-[13px] text-muted-foreground">· S{r.semana}</span>
               </td>
-              <td className="px-2 py-2.5 text-right font-mono text-xs">
+              <td className="px-2 py-2.5 text-right font-mono text-[13px]">
                 <Link to={`/runs/${r.main.runId}`} className="hover:text-primary">
                   {r.main.score != null ? pct(r.main.score) : r.main.status}
                 </Link>
               </td>
-              <td className="px-2 py-2.5 text-right font-mono text-xs">
+              <td className="px-2 py-2.5 text-right font-mono text-[13px]">
                 <Link to={`/runs/${r.work.runId}`} className="hover:text-primary">
                   {r.work.score != null ? pct(r.work.score) : r.work.status}
                 </Link>

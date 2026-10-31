@@ -83,14 +83,14 @@ export function TestsView({ product: initial }: { product: Product }) {
         actions={
           <>
             {workId && (
-              <span className="mr-2 flex gap-1.5 text-xs">
+              <span className="mr-2 flex gap-1.5 text-[13px]">
                 <Badge tone="ok">{count('melhorou')} melhorou</Badge>
                 <Badge tone="bad">{count('piorou')} piorou</Badge>
                 <Badge>{count('igual')} igual</Badge>
               </span>
             )}
             {active.length > 0 && (
-              <select aria-label="comparar com o trabalho" value={workId ?? MAIN} onChange={(e) => setChoice(e.target.value)} className={cx(inputCls, 'h-8 w-auto py-0 text-xs')}>
+              <select aria-label="comparar com o trabalho" value={workId ?? MAIN} onChange={(e) => setChoice(e.target.value)} className={cx(inputCls, 'h-8 w-auto py-0 text-[13px]')}>
                 {active.map((w) => (
                   <option key={w.id} value={w.id}>
                     × {w.id} · {w.title}
@@ -109,7 +109,7 @@ export function TestsView({ product: initial }: { product: Product }) {
         }
       >
         {(note || error) && (
-          <div role="status" className={cx('border-b border-border px-4 py-2 text-xs', error ? 'text-bad' : 'text-muted-foreground')}>
+          <div role="status" className={cx('border-b border-border px-4 py-2 text-[13px]', error ? 'text-bad' : 'text-muted-foreground')}>
             {error ?? note}
           </div>
         )}
@@ -124,8 +124,8 @@ export function TestsView({ product: initial }: { product: Product }) {
             onCancel={() => setAdding(false)}
           />
         )}
-        <table className="w-full text-sm">
-          <thead className="text-left text-[11px] uppercase tracking-wider text-muted-foreground">
+        <table className="w-full text-[15px]">
+          <thead className="text-left text-[13px] uppercase tracking-wider text-muted-foreground">
             <tr className="border-b border-border">
               <th className="px-4 py-2 font-medium">cenário (respostas da anamnese)</th>
               <th className="px-2 py-2 text-right font-medium">no ar</th>
@@ -141,11 +141,11 @@ export function TestsView({ product: initial }: { product: Product }) {
               return (
                 <tr key={r.scenario.id} className={cx('border-b border-border/60 last:border-0', v === 'piorou' && 'bg-bad/5')}>
                   <td className="px-4 py-2.5">{r.scenario.label}</td>
-                  <td className="px-2 py-2.5 text-right font-mono text-xs">
+                  <td className="px-2 py-2.5 text-right font-mono text-[13px]">
                     <Side side={r.main} />
                   </td>
                   {workId && (
-                    <td className="px-2 py-2.5 text-right font-mono text-xs">
+                    <td className="px-2 py-2.5 text-right font-mono text-[13px]">
                       <Side side={r.work} />
                     </td>
                   )}
@@ -269,7 +269,7 @@ function NewScenario({ product, onSaved, onCancel }: { product: Product; onSaved
         ))}
       </div>
       {addons && (
-        <div className="flex gap-4 text-xs">
+        <div className="flex gap-4 text-[13px]">
           {ADDONS.map((a) => (
             <label key={a.key} className="flex items-center gap-1.5">
               <input type="checkbox" checked={!!flags[a.key]} onChange={(e) => setFlags({ ...flags, [a.key]: e.target.checked })} className="accent-[var(--primary)]" />
@@ -278,7 +278,7 @@ function NewScenario({ product, onSaved, onCancel }: { product: Product; onSaved
           ))}
         </div>
       )}
-      {error && <div className="text-xs text-bad">{error}</div>}
+      {error && <div className="text-[13px] text-bad">{error}</div>}
       <div className="flex gap-2">
         <Btn size="sm" variant="primary" disabled={!label.trim()} onClick={() => void save()}>
           salvar cenário
@@ -296,7 +296,7 @@ function Answer({ q, value, onChange }: { q: Question; value?: string | string[]
     const cur = Array.isArray(value) ? value : []
     return (
       <Field label={q.title}>
-        <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
+        <div className="flex flex-wrap gap-x-3 gap-y-1 text-[13px]">
           {q.options.map((o) => (
             <label key={o.value} className="flex items-center gap-1">
               <input type="checkbox" checked={cur.includes(o.value)} onChange={() => onChange(cur.includes(o.value) ? cur.filter((x) => x !== o.value) : [...cur, o.value])} className="accent-[var(--primary)]" />

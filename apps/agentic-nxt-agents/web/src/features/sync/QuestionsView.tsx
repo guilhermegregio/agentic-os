@@ -44,9 +44,9 @@ export function QuestionsView({ product }: { product: ProductId }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <Tabs<Version> value={version} onChange={setVersion} items={data.versions.map((v) => ({ value: v.id, label: v.label }))} />
-          {version !== 'main' && <span className="text-xs text-warn">mostrando como fica com o trabalho {version} (ainda não está no ar)</span>}
+          {version !== 'main' && <span className="text-[13px] text-warn">mostrando como fica com o trabalho {version} (ainda não está no ar)</span>}
         </div>
-        <div className="flex items-center gap-3 text-xs">
+        <div className="flex items-center gap-3 text-[13px]">
           <span>{data.questions.length} perguntas</span>
           <Badge tone={broken.length ? 'bad' : 'ok'}>{broken.length ? `${broken.length} desencontrada(s)` : 'tudo pareado'}</Badge>
           {notEditable.length > 0 && <Badge tone="warn">{notEditable.length} não editáveis depois</Badge>}
@@ -58,9 +58,9 @@ export function QuestionsView({ product }: { product: ProductId }) {
       </div>
 
       <div className="overflow-hidden rounded-lg border border-border bg-card">
-        <table className="w-full table-fixed text-sm">
+        <table className="w-full table-fixed text-[15px]">
           <thead>
-            <tr className="border-b border-border text-left text-[11px] uppercase tracking-wider text-muted-foreground">
+            <tr className="border-b border-border text-left text-[13px] uppercase tracking-wider text-muted-foreground">
               <th className="w-[34%] px-4 py-2 font-medium">pergunta e opções</th>
               {surfaces.map((s) => (
                 <th key={s.id} className="px-1.5 py-2 font-medium">
@@ -74,7 +74,7 @@ export function QuestionsView({ product }: { product: ProductId }) {
             {sections.map((sec) => (
               <Fragment key={sec}>
                 <tr className="bg-background/60">
-                  <td colSpan={6} className="px-4 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  <td colSpan={6} className="px-4 py-1.5 text-[13px] font-semibold uppercase tracking-wider text-muted-foreground">
                     {sec}
                   </td>
                 </tr>
@@ -88,7 +88,7 @@ export function QuestionsView({ product }: { product: ProductId }) {
           </tbody>
         </table>
       </div>
-      <div className="flex flex-wrap gap-4 text-[11px] text-muted-foreground">
+      <div className="flex flex-wrap gap-4 text-[13px] text-muted-foreground">
         {(Object.keys(stateIcon) as SurfaceState[]).map((s) => (
           <span key={s} className="inline-flex items-center gap-1">
             <span className={cx('rounded border px-1 font-mono', stateCls[s])}>{stateIcon[s]}</span> {stateLabel[s]}
@@ -109,7 +109,7 @@ function QuestionRow({ q, open, onToggle, onAsk }: { q: Question; open: boolean;
             <span className="font-medium">{q.title}</span>
             {q.change && <Badge tone={q.change === 'removed' ? 'bad' : 'warn'}>{changeLabel[q.change]}</Badge>}
           </div>
-          <div className="mt-0.5 font-mono text-[10px] text-muted-foreground">{q.key}</div>
+          <div className="mt-0.5 font-mono text-xs text-muted-foreground">{q.key}</div>
           {q.options.length > 0 && (
             <div className="mt-1.5 flex flex-wrap gap-1">
               {q.options.map((o) => (
@@ -117,7 +117,7 @@ function QuestionRow({ q, open, onToggle, onAsk }: { q: Question; open: boolean;
                   key={o.value}
                   title={o.change === 'added' ? `${o.value} · nova neste trabalho` : o.change === 'removed' ? `${o.value} · removida neste trabalho` : o.value}
                   className={cx(
-                    'rounded border px-1.5 py-0.5 text-[11px]',
+                    'rounded border px-1.5 py-0.5 text-[13px]',
                     o.change === 'added' ? 'border-ok/50 bg-ok/15 text-ok' : o.change === 'removed' ? 'border-bad/40 text-bad line-through' : 'border-border text-foreground/80',
                   )}
                 >
@@ -132,7 +132,7 @@ function QuestionRow({ q, open, onToggle, onAsk }: { q: Question; open: boolean;
           const c = q.surfaces[s.id]
           return (
             <td key={s.id} className="px-1.5 py-2.5">
-              <div className={cx('rounded border px-2 py-1.5 text-[11px] leading-snug', stateCls[c.state])}>
+              <div className={cx('rounded border px-2 py-1.5 text-[13px] leading-snug', stateCls[c.state])}>
                 <span className="mr-1 font-mono font-bold">{stateIcon[c.state]}</span>
                 {c.text}
               </div>
@@ -148,7 +148,7 @@ function QuestionRow({ q, open, onToggle, onAsk }: { q: Question; open: boolean;
                 const c = q.surfaces[s.id]
                 const want = q.options.map((o) => o.value)
                 return (
-                  <div key={s.id} className="min-w-0 text-[11px]">
+                  <div key={s.id} className="min-w-0 text-[13px]">
                     <div className="mb-1 font-semibold">{s.label}</div>
                     {c.values ? (
                       <div className="flex flex-wrap gap-1 font-mono">
@@ -165,7 +165,7 @@ function QuestionRow({ q, open, onToggle, onAsk }: { q: Question; open: boolean;
                     ) : (
                       <div className="text-muted-foreground">{c.text}</div>
                     )}
-                    {c.ref && <div className="mt-1 truncate font-mono text-[10px] text-muted-foreground/80" title={c.ref}>{c.ref}</div>}
+                    {c.ref && <div className="mt-1 truncate font-mono text-xs text-muted-foreground/80" title={c.ref}>{c.ref}</div>}
                   </div>
                 )
               })}

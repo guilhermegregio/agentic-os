@@ -57,7 +57,7 @@ export function QualityPage() {
       <>
         <PageHeader title="Qualidade" />
         <Card title="Não deu para ler a qualidade">
-          <div role="alert" className="text-sm text-bad">
+          <div role="alert" className="text-[15px] text-bad">
             {error}
           </div>
         </Card>
@@ -86,7 +86,7 @@ export function QualityPage() {
         subtitle="Suites de eval por skill (grade_runs.py) e pnpm verify por script — base × último."
         actions={
           <>
-            <select value={workId} onChange={(e) => setWorkId(e.target.value)} className="h-9 max-w-[22rem] rounded-md border border-input bg-secondary px-2 text-sm" aria-label="versão">
+            <select value={workId} onChange={(e) => setWorkId(e.target.value)} className="h-9 max-w-[22rem] rounded-md border border-input bg-secondary px-2 text-[15px]" aria-label="versão">
               <option value="">No ar (main) — só leitura</option>
               {open.map((w) => (
                 <option key={w.id} value={w.id}>
@@ -98,7 +98,7 @@ export function QualityPage() {
           </>
         }
       />
-      <div className="mb-3 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+      <div className="mb-3 flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
         <span>skills de</span>
         <span className="font-mono text-foreground">{data.source.agentsRoot}</span>
         <Badge tone={data.source.agentsWorktree ? 'warn' : 'ok'}>{data.source.agentsWorktree ? `worktree ${data.source.workId}` : 'main'}</Badge>
@@ -109,14 +109,14 @@ export function QualityPage() {
         {inWork && !data.source.agentsWorktree && <span className="text-warn">· este trabalho não tem worktree do nxt-training-agents: eval/snapshot/promover recusam.</span>}
       </div>
       {fail && (
-        <div role="alert" className="mb-3 rounded-md border border-bad/40 bg-bad/10 px-3 py-2 text-xs text-bad">
+        <div role="alert" className="mb-3 rounded-md border border-bad/40 bg-bad/10 px-3 py-2 text-[13px] text-bad">
           {fail}
         </div>
       )}
 
       <Card title="Skills · base × último" pad={false}>
-        <table className="w-full text-sm">
-          <thead className="text-left text-[11px] uppercase tracking-wider text-muted-foreground">
+        <table className="w-full text-[15px]">
+          <thead className="text-left text-[13px] uppercase tracking-wider text-muted-foreground">
             <tr className="border-b border-border">
               <th className="px-4 py-2 font-medium">skill</th>
               <th className="px-2 py-2 text-right font-medium">evals</th>
@@ -136,8 +136,8 @@ export function QualityPage() {
               return (
                 <tr key={s.skill} className="border-b border-border/60 align-top last:border-0 hover:bg-muted/30">
                   <td className="max-w-[320px] px-4 py-2.5">
-                    <div className="font-mono text-xs">{s.skill}</div>
-                    <div className="text-[11px] text-muted-foreground">
+                    <div className="font-mono text-[13px]">{s.skill}</div>
+                    <div className="text-[13px] text-muted-foreground">
                       {s.last ? (
                         <>
                           último {s.last.at ? ago(s.last.at) : '—'}
@@ -158,25 +158,25 @@ export function QualityPage() {
                         </span>
                       )}
                     </div>
-                    {s.problems.length > 0 && <div className="text-[11px] text-warn">{s.problems.join(' · ')}</div>}
+                    {s.problems.length > 0 && <div className="text-[13px] text-warn">{s.problems.join(' · ')}</div>}
                     {jobLines.map((j) => (
                       <JobLine key={j.id} job={j} />
                     ))}
                     {jobs[key('review', s.skill)]?.status === 'ok' && (
-                      <a href={reviewUrl(s.skill, workId || undefined)} target="_blank" rel="noreferrer" className="text-[11px] text-primary">
+                      <a href={reviewUrl(s.skill, workId || undefined)} target="_blank" rel="noreferrer" className="text-[13px] text-primary">
                         abrir review (base × último) ↗
                       </a>
                     )}
                   </td>
-                  <td className="px-2 py-2.5 text-right font-mono text-xs text-muted-foreground">{s.evals}</td>
-                  <td className="px-2 py-2.5 text-right font-mono text-xs text-muted-foreground" title={s.base ? `@${s.base.sha ?? '?'} · ${s.base.at ? ago(s.base.at) : ''}` : undefined}>
+                  <td className="px-2 py-2.5 text-right font-mono text-[13px] text-muted-foreground">{s.evals}</td>
+                  <td className="px-2 py-2.5 text-right font-mono text-[13px] text-muted-foreground" title={s.base ? `@${s.base.sha ?? '?'} · ${s.base.at ? ago(s.base.at) : ''}` : undefined}>
                     {s.base ? pct(s.base.passRate) : '—'}
                   </td>
-                  <td className="px-2 py-2.5 text-right font-mono text-xs">{s.last ? <PassBar v={ev?.status === 'ok' && ev.passRate != null ? ev.passRate : s.last.passRate} /> : '—'}</td>
-                  <td className={cx('px-2 py-2.5 text-right font-mono text-xs', delta == null ? 'text-muted-foreground' : delta > 0 ? 'text-ok' : delta < 0 ? 'text-bad' : 'text-muted-foreground')}>
+                  <td className="px-2 py-2.5 text-right font-mono text-[13px]">{s.last ? <PassBar v={ev?.status === 'ok' && ev.passRate != null ? ev.passRate : s.last.passRate} /> : '—'}</td>
+                  <td className={cx('px-2 py-2.5 text-right font-mono text-[13px]', delta == null ? 'text-muted-foreground' : delta > 0 ? 'text-ok' : delta < 0 ? 'text-bad' : 'text-muted-foreground')}>
                     {delta == null ? '—' : `${delta > 0 ? '+' : delta < 0 ? '−' : '±'}${Math.abs(Math.round(delta * 100))}`}
                   </td>
-                  <td className="px-2 py-2.5">{s.trend.length ? <Spark points={s.trend} base={s.base?.passRate ?? null} /> : <span className="text-xs text-muted-foreground">—</span>}</td>
+                  <td className="px-2 py-2.5">{s.trend.length ? <Spark points={s.trend} base={s.base?.passRate ?? null} /> : <span className="text-[13px] text-muted-foreground">—</span>}</td>
                   <td className="max-w-[240px] px-2 py-2.5">
                     <Failing cases={s.failing} total={s.evals} />
                   </td>
@@ -213,7 +213,7 @@ export function QualityPage() {
             })}
           </tbody>
         </table>
-        {!data.suites.length && <div className="p-4 text-sm text-muted-foreground">Nenhuma skill com evaluations/ em {data.source.agentsRoot}.</div>}
+        {!data.suites.length && <div className="p-4 text-[15px] text-muted-foreground">Nenhuma skill com evaluations/ em {data.source.agentsRoot}.</div>}
       </Card>
 
       <Card title={`pnpm verify por script (${data.source.mastraWorktree ? `worktree ${data.source.workId}` : 'nxtapp-vps main'}/packages)`} pad={false} className="mt-5">
@@ -243,11 +243,11 @@ const SHOW_FAILING = 6
 
 /** Casos falhando do último: os primeiros como badge, o resto no "+N" (lista completa no title). */
 function Failing({ cases, total }: { cases: string[]; total: number }) {
-  if (!cases.length) return <span className="text-xs text-muted-foreground">—</span>
+  if (!cases.length) return <span className="text-[13px] text-muted-foreground">—</span>
   const rest = cases.length - SHOW_FAILING
   return (
     <div className="flex flex-wrap gap-1" title={cases.join('\n')}>
-      <span className="w-full text-[10px] text-muted-foreground">
+      <span className="w-full text-xs text-muted-foreground">
         {cases.length}
         {total ? `/${total}` : ''} caso(s) com alguma verificação falhando
       </span>
@@ -264,7 +264,7 @@ function Failing({ cases, total }: { cases: string[]; total: number }) {
 function JobLine({ job }: { job: QualityJob }) {
   const tone = job.status === 'running' ? 'text-muted-foreground' : job.status === 'ok' ? 'text-ok' : 'text-bad'
   return (
-    <div className={cx('mt-0.5 truncate font-mono text-[10px]', tone)} title={[job.cmd, ...(job.log ?? []).slice(-6)].join('\n')}>
+    <div className={cx('mt-0.5 truncate font-mono text-xs', tone)} title={[job.cmd, ...(job.log ?? []).slice(-6)].join('\n')}>
       {job.action}: {job.status === 'running' ? 'rodando…' : (job.summary ?? job.status)}
     </div>
   )
@@ -289,10 +289,10 @@ function VerifyRow({ v, job, onRun }: { v: VerifyResult; job?: QualityJob; onRun
         : [v.total ? `${v.passed}/${v.total}` : 'não completou', ms(v.durationMs), v.at ? ago(v.at) : null, v.note].filter(Boolean).join(' · ')
   return (
     <div className="flex items-center gap-3 bg-card px-4 py-2.5">
-      <span className={cx('flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold', st.cls)}>{st.icon}</span>
+      <span className={cx('flex size-5 shrink-0 items-center justify-center rounded-full text-[13px] font-bold', st.cls)}>{st.icon}</span>
       <div className="min-w-0 flex-1">
-        <div className="font-mono text-xs">{v.script}</div>
-        <div className={cx('truncate text-[11px]', st.text)} title={detail}>
+        <div className="font-mono text-[13px]">{v.script}</div>
+        <div className={cx('truncate text-[13px]', st.text)} title={detail}>
           {detail}
         </div>
       </div>
@@ -308,19 +308,19 @@ function PromoteDialog({ suite, workId, onCancel, onConfirm }: { suite: SkillSui
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70" onClick={onCancel}>
       <div role="dialog" aria-label={`Promover ${suite.skill}`} className="w-[480px] rounded-lg border border-border bg-card p-5" onClick={(e) => e.stopPropagation()}>
-        <h3 className="font-display text-lg font-bold">Promover {suite.skill}?</h3>
-        <p className="mt-2 text-sm text-muted-foreground">
+        <h3 className="font-display text-xl font-bold">Promover {suite.skill}?</h3>
+        <p className="mt-2 text-[15px] text-muted-foreground">
           O <b>último</b> ({suite.last ? pct(suite.last.passRate) : '—'}
           {suite.last?.sha && ` @${suite.last.sha}`}) vira a nova <b>base</b> (hoje {suite.base ? pct(suite.base.passRate) : '—'}) no worktree do trabalho <b>{workId}</b>. Isso só muda a
           referência de qualidade — <span className="text-bad">não publica skill, não faz seed nem deploy</span>.
         </p>
-        <label className="mt-3 block text-xs text-muted-foreground">
+        <label className="mt-3 block text-[13px] text-muted-foreground">
           Digite <span className="font-mono text-foreground">{suite.skill}</span> para confirmar:
           <input
             autoFocus
             value={typed}
             onChange={(e) => setTyped(e.target.value)}
-            className="mt-1 h-8 w-full rounded border border-input bg-background px-2 font-mono text-xs outline-none focus:border-ring"
+            className="mt-1 h-8 w-full rounded border border-input bg-background px-2 font-mono text-[13px] outline-none focus:border-ring"
           />
         </label>
         <div className="mt-4 flex justify-end gap-2">

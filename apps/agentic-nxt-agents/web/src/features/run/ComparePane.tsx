@@ -20,7 +20,7 @@ export function ComparePane({ a, b, sessionDay }: { a: Run; b: Run; sessionDay: 
   const shown = all ? lines : foldEqual(lines)
 
   return (
-    <div className="flex h-full flex-col text-xs">
+    <div className="flex h-full flex-col text-[13px]">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2 text-muted-foreground">
         <span>
           <span className="font-mono text-bad">− {a.id}</span> · <span className="font-mono text-ok">+ {b.id}</span> · seed {a.seed}
@@ -34,10 +34,10 @@ export function ComparePane({ a, b, sessionDay }: { a: Run; b: Run; sessionDay: 
           </label>
         </span>
       </div>
-      <pre className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap py-2 font-mono text-[12px] leading-relaxed">
+      <pre className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap py-2 font-mono text-sm leading-relaxed">
         {shown.map((l, k) =>
           l.op === '…' ? (
-            <div key={k} className="px-4 text-[10px] text-muted-foreground">
+            <div key={k} className="px-4 text-xs text-muted-foreground">
               ⋯ {l.count} linha(s) iguais
             </div>
           ) : (

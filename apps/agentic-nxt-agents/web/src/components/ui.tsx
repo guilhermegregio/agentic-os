@@ -14,7 +14,7 @@ export function Card({ title, actions, children, className, pad = true }: {
     <section className={cx('rounded-lg border border-border bg-card', className)}>
       {(title || actions) && (
         <header className="flex items-center justify-between gap-3 border-b border-border px-4 py-2.5">
-          <h2 className="text-sm font-semibold tracking-wide text-foreground">{title}</h2>
+          <h2 className="text-[15px] font-semibold tracking-wide text-foreground">{title}</h2>
           {actions && <div className="flex items-center gap-2">{actions}</div>}
         </header>
       )}
@@ -36,7 +36,7 @@ const tones: Record<Tone, string> = {
 
 export function Badge({ tone = 'muted', children, className }: { tone?: Tone; children: ReactNode; className?: string }) {
   return (
-    <span className={cx('inline-flex items-center gap-1 whitespace-nowrap rounded border px-1.5 py-0.5 text-[11px] font-medium leading-none', tones[tone], className)}>
+    <span className={cx('inline-flex items-center gap-1 whitespace-nowrap rounded border px-1.5 py-0.5 text-[13px] font-medium leading-none', tones[tone], className)}>
       {children}
     </span>
   )
@@ -61,7 +61,7 @@ export function Btn({ variant = 'outline', size = 'md', className, ...rest }: Bt
     ghost: 'border-transparent text-muted-foreground hover:text-foreground hover:bg-muted',
     danger: 'border-bad/40 bg-bad/10 text-bad hover:bg-bad/20',
   }[variant]
-  const s = size === 'sm' ? 'h-7 px-2.5 text-xs' : 'h-9 px-3.5 text-sm'
+  const s = size === 'sm' ? 'h-7 px-2.5 text-[13px]' : 'h-9 px-3.5 text-[15px]'
   return (
     <button
       type="button"
@@ -85,7 +85,7 @@ export function Tabs<T extends string>({ value, onChange, items, className }: {
           type="button"
           onClick={() => onChange(it.value)}
           className={cx(
-            'rounded px-2.5 py-1 text-xs font-medium transition-colors',
+            'rounded px-2.5 py-1 text-[13px] font-medium transition-colors',
             it.value === value ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground',
           )}
         >
@@ -100,8 +100,8 @@ export function PageHeader({ title, subtitle, actions }: { title: ReactNode; sub
   return (
     <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 className="font-display text-2xl font-bold text-foreground">{title}</h1>
-        {subtitle && <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>}
+        <h1 className="font-display text-[28px] font-bold text-foreground">{title}</h1>
+        {subtitle && <p className="mt-1 text-[15px] text-muted-foreground">{subtitle}</p>}
       </div>
       {actions && <div className="flex items-center gap-2">{actions}</div>}
     </div>
@@ -109,21 +109,21 @@ export function PageHeader({ title, subtitle, actions }: { title: ReactNode; sub
 }
 
 export function Mono({ children, className }: { children: ReactNode; className?: string }) {
-  return <code className={cx('rounded bg-muted px-1 py-0.5 font-mono text-[11px] text-foreground', className)}>{children}</code>
+  return <code className={cx('rounded bg-muted px-1 py-0.5 font-mono text-[13px] text-foreground', className)}>{children}</code>
 }
 
 export function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: ReactNode }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-xs font-medium text-muted-foreground">{label}</span>
+      <span className="mb-1 block text-[13px] font-medium text-muted-foreground">{label}</span>
       {children}
-      {hint && <span className="mt-1 block text-[11px] text-muted-foreground">{hint}</span>}
+      {hint && <span className="mt-1 block text-[13px] text-muted-foreground">{hint}</span>}
     </label>
   )
 }
 
 export const inputCls =
-  'h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm text-foreground outline-none focus:border-ring'
+  'h-9 w-full rounded-md border border-input bg-background px-2.5 text-[15px] text-foreground outline-none focus:border-ring'
 
 export function Chips<T extends string | number>({ value, options, onToggle, multi }: {
   value: T | T[]
@@ -140,7 +140,7 @@ export function Chips<T extends string | number>({ value, options, onToggle, mul
           type="button"
           onClick={() => onToggle(o.value)}
           className={cx(
-            'rounded-md border px-2 py-1 text-xs transition-colors',
+            'rounded-md border px-2 py-1 text-[13px] transition-colors',
             on(o.value) ? 'border-primary bg-primary/15 text-primary' : 'border-border text-muted-foreground hover:text-foreground',
           )}
         >
@@ -159,7 +159,7 @@ export function Stars({ value, onChange, size = 'md' }: { value: number; onChang
           key={n}
           type="button"
           onClick={() => onChange?.(n === value ? 0 : n)}
-          className={cx(size === 'sm' ? 'text-sm' : 'text-lg', 'leading-none', n <= value ? 'text-accent' : 'text-muted-foreground/40 hover:text-muted-foreground')}
+          className={cx(size === 'sm' ? 'text-[15px]' : 'text-xl', 'leading-none', n <= value ? 'text-accent' : 'text-muted-foreground/40 hover:text-muted-foreground')}
           aria-label={`nota ${n}`}
         >
           ★
@@ -170,11 +170,11 @@ export function Stars({ value, onChange, size = 'md' }: { value: number; onChang
 }
 
 export function Empty({ children }: { children: ReactNode }) {
-  return <div className="rounded-md border border-dashed border-border p-6 text-center text-sm text-muted-foreground">{children}</div>
+  return <div className="rounded-md border border-dashed border-border p-6 text-center text-[15px] text-muted-foreground">{children}</div>
 }
 
 export function Loading() {
-  return <div className="p-6 text-sm text-muted-foreground">carregando…</div>
+  return <div className="p-6 text-[15px] text-muted-foreground">carregando…</div>
 }
 
 /** Passos de um trabalho. `current` é 1-based; passos antes dele estão concluídos. */
@@ -197,13 +197,13 @@ export function Stepper({ steps, current, compact }: { steps: readonly string[];
               <>
                 <span
                   className={cx(
-                    'flex size-7 shrink-0 items-center justify-center rounded-full border text-xs font-bold',
+                    'flex size-7 shrink-0 items-center justify-center rounded-full border text-[13px] font-bold',
                     done ? 'border-ok bg-ok/20 text-ok' : now ? (ship ? 'border-accent bg-accent text-accent-foreground' : 'border-primary bg-primary text-primary-foreground') : 'border-border text-muted-foreground',
                   )}
                 >
                   {done ? '✓' : n}
                 </span>
-                <span className={cx('truncate text-xs', now ? 'font-semibold text-foreground' : done ? 'text-foreground/80' : 'text-muted-foreground')}>{label}</span>
+                <span className={cx('truncate text-[13px]', now ? 'font-semibold text-foreground' : done ? 'text-foreground/80' : 'text-muted-foreground')}>{label}</span>
                 {n < steps.length && <span className={cx('h-px min-w-3 flex-1', done ? 'bg-ok/60' : 'bg-border')} />}
               </>
             )}

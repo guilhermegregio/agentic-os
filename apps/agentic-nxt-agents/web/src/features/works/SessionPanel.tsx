@@ -9,7 +9,7 @@ import type { SessionMessage, WorkDetail } from './types'
 const roleCls: Record<SessionMessage['role'], string> = {
   user: 'ml-8 bg-primary/15 border-primary/30',
   operator: 'mr-8 bg-secondary border-border',
-  tool: 'mr-8 border-dashed border-border bg-transparent font-mono text-[11px] text-muted-foreground',
+  tool: 'mr-8 border-dashed border-border bg-transparent font-mono text-[13px] text-muted-foreground',
   guard: 'mr-8 border-bad/40 bg-bad/10 text-bad',
 }
 
@@ -98,20 +98,20 @@ export function SessionPanel({ work }: { work: WorkDetail }) {
     <section className="flex h-[calc(100vh-7.5rem)] flex-col rounded-lg border border-border bg-card">
       <header className="flex items-center justify-between border-b border-border px-4 py-2.5">
         <div>
-          <h2 className="text-sm font-semibold">Conversa com o assistente</h2>
-          <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">
+          <h2 className="text-[15px] font-semibold">Conversa com o assistente</h2>
+          <div className="mt-0.5 font-mono text-[13px] text-muted-foreground">
             {work.session.id} · {work.session.model} · cwd {work.worktrees[0]?.path ?? '—'}
           </div>
         </div>
-        <span className="inline-flex items-center gap-2 text-xs text-muted-foreground">
+        <span className="inline-flex items-center gap-2 text-[13px] text-muted-foreground">
           <Dot tone={shown === 'streaming' ? 'info' : shown === 'waiting' ? 'warn' : 'muted'} pulse={shown === 'streaming'} />
           {shown}
         </span>
       </header>
       <div ref={box} className="flex-1 space-y-2 overflow-y-auto p-4">
         {msgs.map((m) => (
-          <div key={m.id} className={cx('rounded-lg border px-3 py-2 text-sm', roleCls[m.role])}>
-            <div className="mb-0.5 flex items-center gap-2 text-[10px] uppercase tracking-wider text-muted-foreground">
+          <div key={m.id} className={cx('rounded-lg border px-3 py-2 text-[15px]', roleCls[m.role])}>
+            <div className="mb-0.5 flex items-center gap-2 text-xs uppercase tracking-wider text-muted-foreground">
               {m.role}
               {m.tool && <Badge>{m.tool}</Badge>}
               <span className="ml-auto normal-case">{new Date(m.at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span>
@@ -130,8 +130,8 @@ export function SessionPanel({ work }: { work: WorkDetail }) {
           </div>
         ))}
         {live && (
-          <div className={cx('rounded-lg border px-3 py-2 text-sm', roleCls.operator)}>
-            <div className="mb-0.5 text-[10px] uppercase tracking-wider text-muted-foreground">operator</div>
+          <div className={cx('rounded-lg border px-3 py-2 text-[15px]', roleCls.operator)}>
+            <div className="mb-0.5 text-xs uppercase tracking-wider text-muted-foreground">operator</div>
             {streaming}
             <span className="ml-0.5 inline-block h-3.5 w-1.5 animate-pulse bg-primary align-middle" />
           </div>
@@ -149,10 +149,10 @@ export function SessionPanel({ work }: { work: WorkDetail }) {
           }}
           rows={2}
           placeholder="Mensagem para o operador (Enter envia, Shift+Enter quebra linha)"
-          className="w-full resize-none rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus:border-ring"
+          className="w-full resize-none rounded-md border border-input bg-background px-3 py-2 text-[15px] outline-none focus:border-ring"
         />
         <div className="mt-2 flex items-center justify-between">
-          <span className="text-[11px] text-muted-foreground">guard ativo: deny-list de deploy + escrita só em worktree</span>
+          <span className="text-[13px] text-muted-foreground">guard ativo: deny-list de deploy + escrita só em worktree</span>
           <div className="flex gap-2">
             <Btn size="sm" variant="ghost" onClick={() => void interruptOperator(work.id)}>
               interromper

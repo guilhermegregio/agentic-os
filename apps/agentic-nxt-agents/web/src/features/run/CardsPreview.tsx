@@ -31,7 +31,7 @@ export function CardsPreview() {
   }, [])
 
   if (error) return <FormatError title="Não deu para abrir o run" problems={[{ path: `GET /api/runs/${id}`, message: error }]} />
-  if (!run || !plan) return <div className="p-6 text-sm text-muted-foreground">carregando…</div>
+  if (!run || !plan) return <div className="p-6 text-[15px] text-muted-foreground">carregando…</div>
   return (
     <div className="h-screen overflow-y-auto bg-background">
       <CardsBody run={run} plan={plan} section={section} day={day} />

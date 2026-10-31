@@ -33,7 +33,7 @@ export function FeedbackPanel({ runId, workId, sessionDay, dayLabel, exercises }
   if (loadError && !fb)
     return (
       <Card title="Feedback">
-        <div className="text-xs text-muted-foreground">indisponível: {loadError}</div>
+        <div className="text-[13px] text-muted-foreground">indisponível: {loadError}</div>
       </Card>
     )
   if (!fb) return <Card title="Feedback">…</Card>
@@ -83,7 +83,7 @@ export function FeedbackPanel({ runId, workId, sessionDay, dayLabel, exercises }
       {scope === 'run' && <RatingBox value={fb.run} onChange={(r) => update((f) => ({ ...f, run: r }))} placeholder="Impressão geral do run…" />}
       {scope === 'day' && (
         <>
-          <div className="mb-2 text-xs text-muted-foreground">{dayLabel}</div>
+          <div className="mb-2 text-[13px] text-muted-foreground">{dayLabel}</div>
           <RatingBox value={fb.days[sessionDay] ?? blank} onChange={setDay} placeholder="O que ajustar neste dia…" />
         </>
       )}
@@ -93,8 +93,8 @@ export function FeedbackPanel({ runId, workId, sessionDay, dayLabel, exercises }
             const r = fb.exercises[e.id] ?? blank
             return (
               <li key={e.id} className={cx('rounded border px-2 py-1.5', r.score || r.comment ? 'border-accent/40' : 'border-border')}>
-                <div className="flex items-center gap-2 text-xs">
-                  <span className="font-mono text-[10px] text-muted-foreground">{e.id}</span>
+                <div className="flex items-center gap-2 text-[13px]">
+                  <span className="font-mono text-xs text-muted-foreground">{e.id}</span>
                   <span className="flex-1 truncate">{e.name}</span>
                   <Stars size="sm" value={r.score} onChange={(score) => setEx(e.id, { ...r, score })} />
                 </div>
@@ -103,7 +103,7 @@ export function FeedbackPanel({ runId, workId, sessionDay, dayLabel, exercises }
                     value={r.comment}
                     onChange={(ev) => setEx(e.id, { ...r, comment: ev.target.value })}
                     placeholder="comentário"
-                    className="mt-1 h-7 w-full rounded border border-input bg-background px-2 text-xs outline-none focus:border-ring"
+                    className="mt-1 h-7 w-full rounded border border-input bg-background px-2 text-[13px] outline-none focus:border-ring"
                   />
                 )}
               </li>
@@ -112,7 +112,7 @@ export function FeedbackPanel({ runId, workId, sessionDay, dayLabel, exercises }
         </ul>
       )}
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-        <span className="text-[11px] text-muted-foreground">
+        <span className="text-[13px] text-muted-foreground">
           {fb.sentToAgentAt ? (
             <>
               enviado ao agent{' '}
@@ -150,9 +150,9 @@ export function FeedbackPanel({ runId, workId, sessionDay, dayLabel, exercises }
           </Btn>
         </div>
       </div>
-      {!workId && <div className="mt-2 text-[11px] text-muted-foreground">Run da versão no ar: o feedback fica salvo aqui, mas só um run de trabalho vai para o operador.</div>}
+      {!workId && <div className="mt-2 text-[13px] text-muted-foreground">Run da versão no ar: o feedback fica salvo aqui, mas só um run de trabalho vai para o operador.</div>}
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
-        <a href={feedbackExportUrl(runId)} download={`feedback-${runId}.json`} className="text-[11px] text-muted-foreground hover:text-foreground">
+        <a href={feedbackExportUrl(runId)} download={`feedback-${runId}.json`} className="text-[13px] text-muted-foreground hover:text-foreground">
           ⤓ feedback.json (eval-viewer)
         </a>
         <Btn
@@ -170,7 +170,7 @@ export function FeedbackPanel({ runId, workId, sessionDay, dayLabel, exercises }
         </Btn>
       </div>
       {msg && (
-        <div role={msg.tone === 'bad' ? 'alert' : 'status'} className={cx('mt-2 text-[11px]', msg.tone === 'bad' ? 'text-bad' : 'text-ok')}>
+        <div role={msg.tone === 'bad' ? 'alert' : 'status'} className={cx('mt-2 text-[13px]', msg.tone === 'bad' ? 'text-bad' : 'text-ok')}>
           {msg.text}
         </div>
       )}
@@ -187,7 +187,7 @@ function RatingBox({ value, onChange, placeholder }: { value: Rating; onChange: 
         onChange={(e) => onChange({ ...value, comment: e.target.value })}
         rows={3}
         placeholder={placeholder}
-        className="w-full resize-none rounded-md border border-input bg-background px-2.5 py-2 text-xs outline-none focus:border-ring"
+        className="w-full resize-none rounded-md border border-input bg-background px-2.5 py-2 text-[13px] outline-none focus:border-ring"
       />
     </div>
   )

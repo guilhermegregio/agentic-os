@@ -16,7 +16,7 @@ export function CardsBody({ run, plan, section, day }: { run: Run; plan: Checked
   const dayProblems = section === 'workouts' ? plan.byDay.get(day) : undefined
   if (dayProblems?.length) return <FormatError title="Este dia não segue o formato dos cards" problems={dayProblems} />
   const w = workoutOf(run, section, day)
-  if (!w) return <div className="p-6 text-sm text-muted-foreground">Sem {sectionLabel[section]} neste dia.</div>
+  if (!w) return <div className="p-6 text-[15px] text-muted-foreground">Sem {sectionLabel[section]} neste dia.</div>
   return <WorkoutCards workout={w} runId={run.id} />
 }
 
@@ -79,7 +79,7 @@ export function RunCards({ run, plan, section, day }: { run: Run; plan: CheckedP
           {worktree.ready ? (
             <PreviewFrame root={worktree} run={run} section={section} day={day} />
           ) : (
-            <div className="p-6 text-sm text-muted-foreground">subindo os cards do worktree…</div>
+            <div className="p-6 text-[15px] text-muted-foreground">subindo os cards do worktree…</div>
           )}
         </div>
       ) : root || error ? (
@@ -88,10 +88,10 @@ export function RunCards({ run, plan, section, day }: { run: Run; plan: CheckedP
         </PhoneFrame>
       ) : (
         <PhoneFrame>
-          <div className="p-6 text-sm text-muted-foreground">carregando…</div>
+          <div className="p-6 text-[15px] text-muted-foreground">carregando…</div>
         </PhoneFrame>
       )}
-      <div className="mt-2 space-y-0.5 text-center text-[10px] text-muted-foreground">
+      <div className="mt-2 space-y-0.5 text-center text-xs text-muted-foreground">
         <div>
           <span className="font-mono">@nxt/workouts-core</span> WorkoutView ·{' '}
           {root?.kind === 'worktree' ? <span className="text-warn">🔧 worktree {root.workId}</span> : <span className="text-ok">main</span>}

@@ -7,7 +7,7 @@ export function WorkStepChip({ step, className }: { step: number; className?: st
   const label = WORK_STEPS[step - 1]
   return (
     <div className={cx('w-44', className)}>
-      <div className="mb-1 flex items-center justify-between text-[11px]">
+      <div className="mb-1 flex items-center justify-between text-[13px]">
         <span className={cx('font-medium', step === 6 ? 'text-accent' : step === 7 ? 'text-ok' : 'text-foreground')}>{label}</span>
         <span className="text-muted-foreground">
           {step}/{WORK_STEPS.length}

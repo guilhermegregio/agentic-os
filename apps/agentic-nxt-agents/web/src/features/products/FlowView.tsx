@@ -46,11 +46,11 @@ export function FlowView({ flow, scenarios }: { flow: Flow; scenarios: Scenario[
             Workflow <span className="font-mono text-primary">{flow.workflow}</span>
           </span>
         }
-        actions={<span className="text-xs text-muted-foreground">disparado por {flow.trigger}</span>}
+        actions={<span className="text-[13px] text-muted-foreground">disparado por {flow.trigger}</span>}
       >
         <div className="flex flex-wrap items-center gap-3">
-          <span className="text-xs text-muted-foreground">Simular com o cenário</span>
-          <select value={sid} onChange={(e) => setSid(e.target.value)} className="h-8 rounded-md border border-input bg-secondary px-2 text-sm">
+          <span className="text-[13px] text-muted-foreground">Simular com o cenário</span>
+          <select value={sid} onChange={(e) => setSid(e.target.value)} className="h-8 rounded-md border border-input bg-secondary px-2 text-[15px]">
             {scenarios.map((x) => (
               <option key={x.id} value={x.id}>
                 {x.label}
@@ -59,22 +59,22 @@ export function FlowView({ flow, scenarios }: { flow: Flow; scenarios: Scenario[
           </select>
           <div className="flex flex-wrap gap-1">
             {summarize(s).map((t) => (
-              <span key={t} className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+              <span key={t} className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
                 {t}
               </span>
             ))}
           </div>
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-1.5 rounded-md bg-background/60 p-3">
-          <span className="mr-1 text-[11px] uppercase tracking-wider text-muted-foreground">caminho</span>
+          <span className="mr-1 text-[13px] uppercase tracking-wider text-muted-foreground">caminho</span>
           {path.map((p, i) => (
             <Fragment key={p.id}>
               {i > 0 && <span className="text-muted-foreground">›</span>}
-              <span className={cx('rounded border px-2 py-1 font-mono text-[11px]', p.ran ? 'border-primary/50 bg-primary/10 text-primary' : 'border-dashed border-border text-muted-foreground line-through')}>{p.label}</span>
+              <span className={cx('rounded border px-2 py-1 font-mono text-[13px]', p.ran ? 'border-primary/50 bg-primary/10 text-primary' : 'border-dashed border-border text-muted-foreground line-through')}>{p.label}</span>
             </Fragment>
           ))}
         </div>
-        {flow.note && <p className="mt-2 text-xs text-muted-foreground">ℹ {flow.note}</p>}
+        {flow.note && <p className="mt-2 text-[13px] text-muted-foreground">ℹ {flow.note}</p>}
       </Card>
 
       <ol className="relative space-y-2 pl-6">
@@ -85,12 +85,12 @@ export function FlowView({ flow, scenarios }: { flow: Flow; scenarios: Scenario[
           const m = kindMeta[n.kind]
           return (
             <li key={n.id} className="relative">
-              <span className={cx('absolute top-3.5 -left-6 flex size-6 items-center justify-center rounded-full border bg-card text-xs', ran ? 'border-primary text-primary' : 'border-border text-muted-foreground')}>{m.icon}</span>
+              <span className={cx('absolute top-3.5 -left-6 flex size-6 items-center justify-center rounded-full border bg-card text-[13px]', ran ? 'border-primary text-primary' : 'border-border text-muted-foreground')}>{m.icon}</span>
               <div className={cx('rounded-lg border bg-card px-4 py-3', ran ? m.cls : 'border-dashed border-border opacity-50')}>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-medium">{n.label}</span>
                   <Badge>{m.tag}</Badge>
-                  {n.repo && <span className="font-mono text-[10px] text-muted-foreground">{REPOS[n.repo].label}</span>}
+                  {n.repo && <span className="font-mono text-xs text-muted-foreground">{REPOS[n.repo].label}</span>}
                   {n.onlyIf && <Badge tone={ran ? 'ok' : 'muted'}>{ran ? 'ligado neste cenário' : 'desligado neste cenário'}</Badge>}
                   {n.touchedBy?.map((w) => (
                     <Link key={w} to={`/works/${w}`}>
@@ -98,8 +98,8 @@ export function FlowView({ flow, scenarios }: { flow: Flow; scenarios: Scenario[
                     </Link>
                   ))}
                 </div>
-                {n.description && <p className="mt-0.5 text-xs text-muted-foreground">{n.description}</p>}
-                <details className="mt-1 text-[10px] text-muted-foreground">
+                {n.description && <p className="mt-0.5 text-[13px] text-muted-foreground">{n.description}</p>}
+                <details className="mt-1 text-xs text-muted-foreground">
                   <summary className="cursor-pointer select-none">referência técnica</summary>
                   <span className="font-mono">{n.tech}</span>
                 </details>
@@ -108,7 +108,7 @@ export function FlowView({ flow, scenarios }: { flow: Flow; scenarios: Scenario[
                     {n.branches.map((b) => {
                       const on = b === chosen
                       return (
-                        <div key={b.target} className={cx('rounded border px-2.5 py-1.5 text-xs', on ? 'border-primary bg-primary/15' : 'border-border opacity-60')}>
+                        <div key={b.target} className={cx('rounded border px-2.5 py-1.5 text-[13px]', on ? 'border-primary bg-primary/15' : 'border-border opacity-60')}>
                           <div className={cx('flex items-center gap-1.5', on ? 'font-semibold text-primary' : 'text-foreground/80')}>
                             {on && '▶'} {b.label}
                             {b.touchedBy?.map((w) => (
@@ -117,8 +117,8 @@ export function FlowView({ flow, scenarios }: { flow: Flow; scenarios: Scenario[
                               </Badge>
                             ))}
                           </div>
-                          <div className="font-mono text-[10px] text-muted-foreground">{b.target}</div>
-                          <div className="font-mono text-[10px] text-muted-foreground/70">
+                          <div className="font-mono text-xs text-muted-foreground">{b.target}</div>
+                          <div className="font-mono text-xs text-muted-foreground/70">
                             {Object.entries(b.when)
                               .map(([k, v]) => `${k} ∈ ${v.join('|')}`)
                               .join(' e ')}

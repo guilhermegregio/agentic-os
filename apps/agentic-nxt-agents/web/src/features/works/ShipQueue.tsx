@@ -25,18 +25,18 @@ export function ShipQueue({ works: all, onChange }: { works: WorkDetail[]; onCha
   return (
     <section className="rounded-lg border border-accent/40 bg-accent/5">
       <header className="flex items-center justify-between border-b border-accent/20 px-4 py-2.5">
-        <h2 className="text-sm font-semibold text-accent">🚀 Pronto para produção · {works.length}</h2>
-        <span className="text-[11px] text-muted-foreground">validados por você — esperando merge e deploy (o assistente não faz deploy)</span>
+        <h2 className="text-[15px] font-semibold text-accent">🚀 Pronto para produção · {works.length}</h2>
+        <span className="text-[13px] text-muted-foreground">validados por você — esperando merge e deploy (o assistente não faz deploy)</span>
       </header>
       <div className="divide-y divide-accent/10">
         {works.map((w) => (
           <div key={w.id} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-start gap-4 px-4 py-3">
             <div className="min-w-0">
               <Link to={`/works/${w.id}`} className="font-medium hover:text-primary">
-                <span className="mr-2 font-mono text-xs text-muted-foreground">{w.id}</span>
+                <span className="mr-2 font-mono text-[13px] text-muted-foreground">{w.id}</span>
                 {w.title}
               </Link>
-              <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+              <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[13px] text-muted-foreground">
                 <Badge>
                   {PRODUCTS[w.product].icon} {PRODUCTS[w.product].short}
                 </Badge>
@@ -44,7 +44,7 @@ export function ShipQueue({ works: all, onChange }: { works: WorkDetail[]; onCha
                 {w.tests && <span>· testes: {w.tests.better} melhor, {w.tests.worse} pior</span>}
               </div>
             </div>
-            <div className="space-y-1 text-[11px]">
+            <div className="space-y-1 text-[13px]">
               {w.ship?.merges.map((m) => (
                 <div key={m.repo} className="flex items-center gap-2">
                   <Badge tone="info">{m.repo}</Badge>

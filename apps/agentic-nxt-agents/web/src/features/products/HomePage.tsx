@@ -43,11 +43,11 @@ export function HomePage() {
               <Link key={w.id} to={`/works/${w.id}`} className="flex items-center gap-4 border-b border-border/60 px-4 py-3 last:border-0 hover:bg-muted/30">
                 <Dot tone={statusMeta[w.status].tone} pulse />
                 <div className="min-w-0 flex-1">
-                  <div className="text-sm font-medium">
-                    <span className="mr-2 font-mono text-xs text-muted-foreground">{w.id}</span>
+                  <div className="text-[15px] font-medium">
+                    <span className="mr-2 font-mono text-[13px] text-muted-foreground">{w.id}</span>
                     {w.title}
                   </div>
-                  <div className="truncate text-xs text-warn">{needText(w)}</div>
+                  <div className="truncate text-[13px] text-warn">{needText(w)}</div>
                 </div>
                 <Badge>
                   {PRODUCTS[w.product].icon} {PRODUCTS[w.product].short}
@@ -64,13 +64,13 @@ export function HomePage() {
             return (
               <Link key={p.id} to={`/products/${p.id}`} className="group flex flex-col rounded-lg border border-border bg-card p-4 hover:border-primary/50">
                 <div className="flex items-center gap-3">
-                  <span className="flex size-10 items-center justify-center rounded-lg bg-muted text-xl">{p.icon}</span>
+                  <span className="flex size-10 items-center justify-center rounded-lg bg-muted text-2xl">{p.icon}</span>
                   <div>
-                    <div className="font-display text-lg font-bold group-hover:text-primary">{p.name}</div>
-                    <div className="text-[11px] text-muted-foreground">{p.generatorSummary}</div>
+                    <div className="font-display text-xl font-bold group-hover:text-primary">{p.name}</div>
+                    <div className="text-[13px] text-muted-foreground">{p.generatorSummary}</div>
                   </div>
                 </div>
-                <dl className="mt-4 space-y-2 text-xs">
+                <dl className="mt-4 space-y-2 text-[13px]">
                   <div className="flex justify-between">
                     <dt className="text-muted-foreground">No ar (main)</dt>
                     <dd>{p.publishedAt ? `atualizado ${ago(p.publishedAt)}` : '—'}</dd>
@@ -93,11 +93,11 @@ export function HomePage() {
                   </div>
                 </dl>
                 <div className="mt-4 border-t border-border pt-3">
-                  <div className="mb-2 text-[11px] uppercase tracking-wider text-muted-foreground">Em andamento</div>
+                  <div className="mb-2 text-[13px] uppercase tracking-wider text-muted-foreground">Em andamento</div>
                   {active.length ? (
                     <ul className="space-y-2.5">
                       {active.map((w) => (
-                        <li key={w.id} className="flex items-center justify-between gap-3 text-xs">
+                        <li key={w.id} className="flex items-center justify-between gap-3 text-[13px]">
                           <span className="min-w-0 truncate">
                             <span className="mr-1 font-mono text-muted-foreground">{w.id}</span>
                             {w.title}
@@ -107,7 +107,7 @@ export function HomePage() {
                       ))}
                     </ul>
                   ) : (
-                    <div className="text-xs text-muted-foreground">nada sendo mexido</div>
+                    <div className="text-[13px] text-muted-foreground">nada sendo mexido</div>
                   )}
                 </div>
               </Link>
@@ -115,7 +115,7 @@ export function HomePage() {
           })}
         </div>
 
-        <div className="flex items-center justify-between rounded-lg border border-dashed border-border px-4 py-3 text-xs text-muted-foreground">
+        <div className="flex items-center justify-between rounded-lg border border-dashed border-border px-4 py-3 text-[13px] text-muted-foreground">
           <span>HYROX não aparece aqui: não tem gerador (a skill só formata treino do coach).</span>
           <Link to="/sync" className="text-primary hover:underline">
             checagens técnicas entre os repos →

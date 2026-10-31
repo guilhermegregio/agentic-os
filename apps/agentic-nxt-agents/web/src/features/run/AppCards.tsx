@@ -23,7 +23,7 @@ export function PhoneFrame({ children }: { children: ReactNode }) {
 
 export function FormatError({ title, problems }: { title: string; problems: Problem[] }) {
   return (
-    <div role="alert" className="m-4 rounded-lg border border-bad/40 bg-bad/10 p-4 text-xs">
+    <div role="alert" className="m-4 rounded-lg border border-bad/40 bg-bad/10 p-4 text-[13px]">
       <div className="mb-2 font-semibold text-bad">{title}</div>
       <ul className="space-y-1.5">
         {problems.slice(0, 12).map((p) => (

@@ -15,7 +15,7 @@ const lineCls = (l: string) =>
 
 export function MarkdownPane({ text }: { text: string }) {
   return (
-    <pre className="h-full overflow-auto whitespace-pre-wrap p-4 font-mono text-[12px] leading-relaxed">
+    <pre className="h-full overflow-auto whitespace-pre-wrap p-4 font-mono text-sm leading-relaxed">
       {text.split('\n').map((l, i) => (
         <div key={i} className={cx('min-h-[1.2em]', lineCls(l))}>
           {l}

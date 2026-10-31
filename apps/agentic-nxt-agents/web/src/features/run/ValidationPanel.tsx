@@ -8,7 +8,7 @@ export function ValidationPanel({ runId }: { runId: string }) {
   if (error && !v)
     return (
       <Card title="Validação">
-        <div className="text-xs text-muted-foreground">indisponível: {error}</div>
+        <div className="text-[13px] text-muted-foreground">indisponível: {error}</div>
       </Card>
     )
   if (!v) return <Card title="Validação">…</Card>
@@ -18,7 +18,7 @@ export function ValidationPanel({ runId }: { runId: string }) {
       title={
         <span className="flex items-center gap-2">
           Validação
-          <span className={cx('font-mono text-xs', failed ? 'text-warn' : 'text-ok')}>{pct(v.passRate)}</span>
+          <span className={cx('font-mono text-[13px]', failed ? 'text-warn' : 'text-ok')}>{pct(v.passRate)}</span>
         </span>
       }
       actions={
@@ -27,16 +27,16 @@ export function ValidationPanel({ runId }: { runId: string }) {
         </Btn>
       }
     >
-      <div className="mb-2 truncate font-mono text-[10px] text-muted-foreground" title={v.grader}>
+      <div className="mb-2 truncate font-mono text-xs text-muted-foreground" title={v.grader}>
         {v.grader} · {ago(v.ranAt)}
       </div>
       <ul className="space-y-1.5">
         {v.expectations.map((e) => (
-          <li key={e.text} className="flex gap-2 text-xs">
+          <li key={e.text} className="flex gap-2 text-[13px]">
             <span className={cx('mt-px font-bold', e.passed ? 'text-ok' : 'text-bad')}>{e.passed ? '✓' : '✕'}</span>
             <span className="min-w-0">
               <span className={e.passed ? 'text-foreground/90' : 'text-foreground'}>{e.text}</span>
-              <span className={cx('block font-mono text-[10px]', e.passed ? 'text-muted-foreground' : 'text-bad/90')}>{e.evidence}</span>
+              <span className={cx('block font-mono text-xs', e.passed ? 'text-muted-foreground' : 'text-bad/90')}>{e.evidence}</span>
             </span>
           </li>
         ))}

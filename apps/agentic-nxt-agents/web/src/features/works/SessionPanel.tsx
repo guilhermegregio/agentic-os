@@ -5,7 +5,7 @@ import { cx } from '~/lib/format'
 import { isMock, sseUrl } from '~/lib/http'
 import { interruptOperator, resolvePermission, sendToOperator, setOperatorConfig } from './api'
 import { streamReply } from './mock'
-import type { OperatorModel, PermissionMode, SessionMessage, WorkDetail } from './types'
+import type { Delegation, OperatorModel, PermissionMode, SessionMessage, WorkDetail } from './types'
 
 const roleCls: Record<SessionMessage['role'], string> = {
   user: 'ml-8 bg-primary/15 border-primary/30',
@@ -15,6 +15,9 @@ const roleCls: Record<SessionMessage['role'], string> = {
 }
 
 type LiveState = WorkDetail['session']['state']
+
+/** Estado da conversa em linguagem simples (fluxo novo; hoje só no mock). */
+const stateLabel: Record<LiveState, string> = { streaming: 'trabalhando', waiting: 'esperando você', idle: 'parado' }
 
 /**
  * Conversa com o operador. No real: histórico do detalhe + SSE
@@ -47,7 +50,7 @@ export function SessionPanel({ work, fill }: { work: WorkDetail; fill?: boolean 
   }
 
   useEffect(() => {
-    if (!isMock() || work.session.state !== 'streaming') return
+    if (!isMock() || work.session.state !== 'streaming' || work.flow) return
     return stream('Parcial: semana 1–3 passaram 18/18; semana 4 falhou 1 expectation (“sem empurrar vertical com ombro ativo”: achou Arnold Press no warmup). Ajustando o filtro do warmup…')
   }, [work.session.state])
 
@@ -107,16 +110,24 @@ export function SessionPanel({ work, fill }: { work: WorkDetail; fill?: boolean 
         </div>
         <span className="inline-flex shrink-0 items-center gap-2 text-[13px] text-muted-foreground">
           <Dot tone={shown === 'streaming' ? 'info' : shown === 'waiting' ? 'warn' : 'muted'} pulse={shown === 'streaming'} />
-          {shown}
+          {work.flow ? stateLabel[shown] : shown}
         </span>
       </header>
       <div ref={box} className="flex-1 space-y-2 overflow-y-auto p-4">
         {groupMessages(msgs).map((g) =>
           g.kind === 'tools' ? (
             <ToolRun key={g.items[0].id} items={g.items} />
+          ) : g.m.delegation ? (
+            <DelegationRun key={g.m.id} d={g.m.delegation} at={g.m.at} />
           ) : (
             <MessageCard key={g.m.id} m={g.m} operate={operate} decide={decide} />
           ),
+        )}
+        {!live && work.flow?.plan?.status === 'proposed' && (
+          <div className="mr-8 rounded-lg border border-warn/50 bg-warn/10 px-3 py-2 text-[15px]">
+            <div className="font-semibold text-warn">⏸ parado, esperando você</div>
+            <div className="text-[13px] text-foreground/80">O plano está no topo da tela. O assistente não altera nada antes de você aprovar ou pedir ajuste.</div>
+          </div>
         )}
         {live && (
           <div className={cx('rounded-lg border px-3 py-2 text-[15px]', roleCls.operator)}>
@@ -172,7 +183,7 @@ type Group = { kind: 'msg'; m: SessionMessage } | { kind: 'tools'; items: Sessio
 export function groupMessages(msgs: SessionMessage[]): Group[] {
   const out: Group[] = []
   for (const m of msgs) {
-    const quiet = m.role === 'tool' && !m.permission?.pending
+    const quiet = m.role === 'tool' && !m.permission?.pending && !m.delegation
     const last = out.at(-1)
     if (quiet && last?.kind === 'tools') last.items.push(m)
     else if (quiet) out.push({ kind: 'tools', items: [m] })
@@ -204,6 +215,45 @@ function ToolRun({ items }: { items: SessionMessage[] }) {
             </li>
           ))}
         </ul>
+      )}
+    </div>
+  )
+}
+
+const MODEL_NAME: Record<Delegation['model'], string> = { haiku: 'Haiku', sonnet: 'Sonnet' }
+
+/** Tarefa mecânica entregue a um subagente mais barato: fechada, com o resultado dentro. */
+function DelegationRun({ d, at }: { d: Delegation; at: string }) {
+  const [open, setOpen] = useState(false)
+  const running = d.state === 'running'
+  return (
+    <div className="mr-8 rounded-lg border border-border bg-background/40 text-[13px]">
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full items-start gap-2 px-2.5 py-1.5 text-left hover:bg-secondary">
+        <span className="mt-px w-3 shrink-0 text-muted-foreground">{open ? '▾' : '▸'}</span>
+        <span className="min-w-0 flex-1">
+          <span className="text-muted-foreground">delegou para </span>
+          <b className="text-foreground">{MODEL_NAME[d.model]}</b>
+          <span className="text-muted-foreground">: </span>
+          <span className="text-foreground/90">{d.task}</span>
+        </span>
+        <span className={cx('shrink-0', running ? 'text-info' : d.state === 'failed' ? 'text-bad' : 'text-ok')}>
+          {running ? (
+            <span className="inline-flex items-center gap-1">
+              <Dot tone="info" pulse /> rodando
+            </span>
+          ) : d.state === 'failed' ? (
+            '✕ falhou'
+          ) : (
+            `✓ ${d.seconds ? `${d.seconds}s` : 'feito'}`
+          )}
+        </span>
+        <span className="shrink-0 text-muted-foreground max-md:hidden">{hhmm(at)}</span>
+      </button>
+      {open && (
+        <div className="border-t border-border px-3 py-2 pl-7 text-[13px]">
+          {d.result ? <span className="text-foreground/90">{d.result}</span> : <span className="text-muted-foreground">ainda sem resultado</span>}
+          <div className="mt-1 text-[12px] text-muted-foreground">tarefa mecânica num modelo mais barato · o assistente principal segue no modelo da conversa</div>
+        </div>
       )}
     </div>
   )

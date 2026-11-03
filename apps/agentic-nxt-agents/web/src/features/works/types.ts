@@ -48,7 +48,14 @@ export type Proposal = {
   revisions: { text: string; at: string }[]
 }
 
-export type DiffFile = { path: string; insertions: number; deletions: number; status: 'M' | 'A' | 'D' }
+export type DiffFile = {
+  path: string
+  insertions: number
+  deletions: number
+  status: 'M' | 'A' | 'D'
+  /** Protótipo (fluxo do trabalho): o que mudou no arquivo, em linguagem simples. */
+  summary?: string
+}
 
 export type Worktree = {
   repo: RepoKey
@@ -71,7 +78,12 @@ export type SessionMessage = {
   tool?: string
   /** Pedido de permissão do operador (liberar/negar aqui). */
   permission?: { id: string; pending: boolean }
+  /** Protótipo: tarefa mecânica entregue a um subagente mais barato (aparece recolhida). */
+  delegation?: Delegation
 }
+
+/** Tarefa mecânica que o assistente principal delegou (varrer arquivos, rodar `verify`…). */
+export type Delegation = { model: 'haiku' | 'sonnet'; task: string; state: 'running' | 'done' | 'failed'; result?: string; seconds?: number }
 
 export type ReadyItem = { id: string; label: string; done: boolean; evidence?: string }
 
@@ -94,6 +106,41 @@ export type WorkDetail = Work & {
   proposal?: Proposal
   /** `novo-produto`: as regras aceitas e as lacunas que ficaram para responder. */
   newProductRules?: { rules: ProductRulesDraft; gaps: RulesGap[] }
+  /**
+   * Protótipo (plano agentic-nxt-fluxo-do-trabalho, só no mock): investigar → plano para
+   * aprovar → alterando → testar. Sem `flow` a tela segue a de hoje.
+   */
+  flow?: WorkFlow
+}
+
+// --- fluxo do trabalho (protótipo; o contrato sai do TB) --------------------------------
+
+export type FlowPhase = 'investigando' | 'plano' | 'alterando' | 'testando'
+
+/** O plano que o assistente manda antes de editar, em linguagem simples. */
+export type WorkPlanDoc = {
+  status: 'proposed' | 'revising' | 'approved'
+  sentAt: string
+  approvedAt?: string
+  approvedBy?: string
+  /** O que muda para o aluno (frases curtas). */
+  forStudent: string[]
+  why: string
+  repos: { repo: RepoKey; why: string }[]
+  /** Arquivos que o assistente prevê alterar. */
+  files: { repo: RepoKey; path: string; what: string }[]
+  howToTest: string[]
+  revisions: { text: string; at: string }[]
+}
+
+export type WorkFlow = {
+  phase: FlowPhase
+  /** Investigação: o que ele já leu (sempre nas mains, só leitura). */
+  reads?: { repo: RepoKey; files: number }[]
+  plan?: WorkPlanDoc
+  /** Última escrita num worktree e último teste feito por você (Testar com este trabalho). */
+  lastChangeAt?: string
+  lastTestAt?: string
 }
 
 // --- trabalho `regras` (espelha `server/works/types.ts`) -------------------------------

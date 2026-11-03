@@ -68,6 +68,24 @@ export const reviseProposal = (id: string, text: string) =>
     return { ...d, proposal: d.proposal && { ...d.proposal, status: 'revising', revisions: [...d.proposal.revisions, { text, at: new Date().toISOString() }] } }
   })
 
+// --- Plano antes de editar (protótipo do fluxo do trabalho; rota definida no contrato TB) ---
+
+/** Aprovar o plano: libera a escrita nos worktrees do trabalho. */
+export const approvePlan = (id: string) =>
+  act<WorkDetail>(`/api/works/${id}/plan/approve`, {}, () => {
+    const d = mockWork(id)
+    const plan = d.flow?.plan && { ...d.flow.plan, status: 'approved' as const, approvedAt: new Date().toISOString(), approvedBy: 'você' }
+    return { ...d, step: 3, status: 'working', flow: d.flow && { ...d.flow, phase: 'alterando', plan } }
+  })
+
+/** "Pedir ajuste": o texto vai ao assistente; o plano espera a versão nova (escrita segue travada). */
+export const revisePlan = (id: string, text: string) =>
+  act<WorkDetail>(`/api/works/${id}/plan/revise`, { text }, () => {
+    const d = mockWork(id)
+    const plan = d.flow?.plan && { ...d.flow.plan, status: 'revising' as const, revisions: [...d.flow.plan.revisions, { text, at: new Date().toISOString() }] }
+    return { ...d, status: 'working', flow: d.flow && { ...d.flow, plan } }
+  })
+
 /** Encerrar: só remove com `confirm` igual ao id do trabalho. */
 export const closeWork = (id: string, confirm: string) =>
   act<{ removed: string[]; kept: string[]; mainsUntouched: boolean }>(`/api/works/${id}/close`, { confirm }, () => ({ removed: [], kept: [], mainsUntouched: true }))

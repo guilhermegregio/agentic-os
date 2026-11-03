@@ -1,4 +1,5 @@
 import { hoursAgo, minutesAgo, daysAgo } from '~/mock/clock'
+import { flowDetails } from './flow.mock'
 import type { Work, WorkDetail } from './types'
 
 const wt = (repo: 'app' | 'mastra' | 'agents', branch: string) => {
@@ -295,11 +296,13 @@ export const details: WorkDetail[] = [
     impact: [],
     newProduct: { name: 'Kettlebell em Casa', slug: 'kettlebell-home', modality: 'Musculação em casa', baseFamily: 'nxt-lift' },
   }),
+  // protótipo do fluxo do trabalho (investigando → plano → alterando/testando)
+  ...flowDetails,
 ]
 
 // Trabalhos sem detalhe escrito à mão ganham worktrees/tasks genéricos (só para o protótipo).
 for (const d of details) {
-  if (d.worktrees.length) continue
+  if (d.worktrees.length || d.flow) continue
   d.worktrees = d.repos.map((repo, i) => ({
     repo,
     path: wt(repo, d.branch),

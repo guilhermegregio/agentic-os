@@ -46,6 +46,7 @@ export function depsFrom(ctx: AppContext): WorksDeps {
       // o assistente chama a API como operador (nunca admin), mesmo com NXTAG_TOKEN definido
       token: ctx.access?.operatorToken ?? ctx.cfg.token,
       worktreesOf: (id) => store.peek(id)?.worktrees.map((w) => w.path) ?? [],
+      permissionMode: ctx.cfg.permissionMode,
     },
     plans: async () => (await ctx.kb.harness.plans()).map((p) => ({ vault: p.vault, slug: p.slug, status: p.status, tasks: p.tasks })),
     activity: async (vault, slug) => (await ctx.kb.activity.activity(vault, slug))?.state,

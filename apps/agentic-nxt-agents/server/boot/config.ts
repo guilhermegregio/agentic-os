@@ -39,6 +39,8 @@ export interface AppConfig {
   codeDir: string
   worktreesDir: string
   operator: string
+  /** `NXTAG_PERMISSION_MODE` (default `auto`): como o operador decide as permissões. */
+  permissionMode: OperatorPermissionMode
   maxProcs: number
   nxTimeoutMs: number
   activityStaleHours: number
@@ -82,6 +84,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     codeDir,
     worktreesDir: env.NXTAG_WORKTREES_DIR ?? join(codeDir, 'worktrees'),
     operator: env.NXTAG_OPERATOR ?? userInfo().username,
+    permissionMode: permissionModeFrom(env.NXTAG_PERMISSION_MODE),
     maxProcs: Number(env.NXTAG_MAX_PROCS ?? 8),
     nxTimeoutMs: Number(env.NXTAG_NX_TIMEOUT_MS ?? 30_000),
     activityStaleHours: Number(env.NXTAG_ACTIVITY_STALE_HOURS ?? 6),
@@ -120,4 +123,13 @@ export function assertSafeHost(cfg: Pick<AppConfig, 'host' | 'token'> & { tokens
     `NXTAG_HOST=${cfg.host} expõe a API na rede e não há nenhum token cadastrado: crie um token antes ` +
       `(pnpm nx run agentic-nxt-agents:access -- create --role admin --name "…"), defina NXTAG_TOKEN ou volte para 127.0.0.1.`,
   )
+}
+
+/** Modos aceitos para o operador. O guard de deploy vale em todos (hook `PreToolUse`). */
+export const OPERATOR_PERMISSION_MODES = ['auto', 'acceptEdits', 'default', 'bypassPermissions'] as const
+export type OperatorPermissionMode = (typeof OPERATOR_PERMISSION_MODES)[number]
+
+/** `auto` (classificador decide, sem pedir a você) salvo outro modo válido na env. */
+export function permissionModeFrom(v: string | undefined): OperatorPermissionMode {
+  return (OPERATOR_PERMISSION_MODES as readonly string[]).includes(v ?? '') ? (v as OperatorPermissionMode) : 'auto'
 }

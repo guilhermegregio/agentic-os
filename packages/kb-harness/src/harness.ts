@@ -46,9 +46,7 @@ export function parseFrontmatter(text: string): { fm: Record<string, FmValue>; b
     listKey = null
     const value = rest.trim()
     if (value.startsWith('[')) {
-      fm[key] = value
-        .replace(/^\[|\]$/g, '')
-        .split(',')
+      fm[key] = splitInlineArray(value)
         .map((s) => unquote(s))
         .filter(Boolean)
     } else if (value === 'true' || value === 'false') {
@@ -62,10 +60,42 @@ export function parseFrontmatter(text: string): { fm: Record<string, FmValue>; b
   return { fm, body: text.slice(m[0].length) }
 }
 
+/**
+ * Itens de uma lista inline (`[a, "b, c", 'd']  # nota`): vai até o `]` que fecha a lista
+ * (fora de aspas), ignora o que vem depois (comentário) e divide só nas vírgulas fora de
+ * aspas. Mesma regra do `parseInlineArray` do CLI `kb` (`cli/kb/src/kb/frontmatter.js`).
+ */
+export function splitInlineArray(value: string): string[] {
+  const items: string[] = []
+  let cur = ''
+  let quote: string | null = null
+  for (let i = value.indexOf('[') + 1; i < value.length; i++) {
+    const ch = value[i]
+    if (quote) {
+      cur += ch
+      if (ch === '\\' && quote === '"' && i + 1 < value.length) cur += value[++i] // escape em aspas duplas
+      else if (ch === quote) quote = null
+    } else if (ch === '"' || ch === "'") {
+      quote = ch
+      cur += ch
+    } else if (ch === ']') {
+      break
+    } else if (ch === ',') {
+      items.push(cur)
+      cur = ''
+    } else {
+      cur += ch
+    }
+  }
+  if (cur.trim() || items.length) items.push(cur)
+  return items.map((s) => s.trim()).filter((s) => s !== '')
+}
+
 /** Tira aspas e o comentário inline (`valor   # nota`) que o template do kb usa. */
 const unquote = (s: string) => {
   const t = s.trim()
-  if (/^["']/.test(t)) return t.replace(/^["']([^"']*)["'].*$/, '$1').trim()
+  const q = /^(["'])(.*?)\1/.exec(t)
+  if (q) return q[2].trim()
   return t.replace(/\s+#.*$/, '').trim()
 }
 const asStr = (v: FmValue | undefined) => (typeof v === 'string' ? v : undefined)

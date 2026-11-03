@@ -152,3 +152,20 @@ test('plans: plano fixture com 2 tasks, DAG e ready-set', async () => {
   assert.equal(p.contractFiles[0].warning, undefined)
   assert.equal(p.archived, false)
 })
+
+test('parseFrontmatter: lista inline com comentário no fim e vírgula dentro de aspas', () => {
+  const md = [
+    '---',
+    'contracts: [] # nenhum ainda',
+    'depends_on: [T01, T02] # ordem',
+    'gates: ["pnpm nx run-many -t typecheck,test,lint", \'echo "a, b"\']',
+    'tags: [a, "b]c", d]   # ] no comentário',
+    '---',
+    'corpo',
+  ].join('\n')
+  const { fm } = parseFrontmatter(md)
+  assert.deepEqual(fm.contracts, [])
+  assert.deepEqual(fm.depends_on, ['T01', 'T02'])
+  assert.deepEqual(fm.gates, ['pnpm nx run-many -t typecheck,test,lint', 'echo "a, b"'])
+  assert.deepEqual(fm.tags, ['a', 'b]c', 'd'])
+})

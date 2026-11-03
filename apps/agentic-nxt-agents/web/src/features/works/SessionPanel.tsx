@@ -103,8 +103,8 @@ export function SessionPanel({ work, fill }: { work: WorkDetail; fill?: boolean 
       <header className="flex items-center justify-between gap-3 border-b border-border px-4 py-2.5">
         <div className="min-w-0">
           <h2 className="text-[15px] font-semibold">Conversa com o assistente</h2>
-          <div className="mt-0.5 truncate font-mono text-[13px] text-muted-foreground">
-            {work.session.id} · {work.session.model} · cwd {work.worktrees[0]?.path ?? '—'}
+          <div className="mt-0.5 truncate text-[13px] text-muted-foreground" title={`${work.session.id} · cwd ${work.worktrees[0]?.path ?? '—'}`}>
+            {work.session.model}
           </div>
         </div>
         <span className="inline-flex shrink-0 items-center gap-2 text-[13px] text-muted-foreground">
@@ -113,29 +113,16 @@ export function SessionPanel({ work, fill }: { work: WorkDetail; fill?: boolean 
         </span>
       </header>
       <div ref={box} className="flex-1 space-y-2 overflow-y-auto p-4">
-        {msgs.map((m) => (
-          <div key={m.id} className={cx('rounded-lg border px-3 py-2 text-[15px]', roleCls[m.role])}>
-            <div className="mb-0.5 flex items-center gap-2 text-xs uppercase tracking-wider text-muted-foreground">
-              {m.role}
-              {m.tool && <Badge>{m.tool}</Badge>}
-              <span className="ml-auto normal-case">{new Date(m.at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span>
-            </div>
-            <div className="whitespace-pre-wrap">{m.text}</div>
-            {m.permission?.pending && operate && (
-              <div className="mt-2 flex gap-2 font-sans">
-                <Btn size="sm" variant="primary" onClick={() => void decide(m.permission!.id, 'allow')}>
-                  liberar
-                </Btn>
-                <Btn size="sm" onClick={() => void decide(m.permission!.id, 'deny')}>
-                  negar
-                </Btn>
-              </div>
-            )}
-          </div>
-        ))}
+        {groupMessages(msgs).map((g) =>
+          g.kind === 'tools' ? (
+            <ToolRun key={g.items[0].id} items={g.items} />
+          ) : (
+            <MessageCard key={g.m.id} m={g.m} operate={operate} decide={decide} />
+          ),
+        )}
         {live && (
           <div className={cx('rounded-lg border px-3 py-2 text-[15px]', roleCls.operator)}>
-            <div className="mb-0.5 text-xs uppercase tracking-wider text-muted-foreground">operator</div>
+            <div className="mb-0.5 text-xs uppercase tracking-wider text-muted-foreground">assistente</div>
             {streaming}
             <span className="ml-0.5 inline-block h-3.5 w-1.5 animate-pulse bg-primary align-middle" />
           </div>
@@ -175,5 +162,77 @@ export function SessionPanel({ work, fill }: { work: WorkDetail; fill?: boolean 
       </footer>
       )}
     </section>
+  )
+}
+
+const roleLabel: Record<SessionMessage['role'], string> = { user: 'você', operator: 'assistente', tool: 'ação', guard: 'bloqueado' }
+const hhmm = (at: string) => new Date(at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+
+type Group = { kind: 'msg'; m: SessionMessage } | { kind: 'tools'; items: SessionMessage[] }
+
+/** Ações seguidas (sem permissão pendente) viram um bloco só, fechado. */
+export function groupMessages(msgs: SessionMessage[]): Group[] {
+  const out: Group[] = []
+  for (const m of msgs) {
+    const quiet = m.role === 'tool' && !m.permission?.pending
+    const last = out.at(-1)
+    if (quiet && last?.kind === 'tools') last.items.push(m)
+    else if (quiet) out.push({ kind: 'tools', items: [m] })
+    else out.push({ kind: 'msg', m })
+  }
+  return out
+}
+
+/** Caminho longo vira só o final (`…/pasta/arquivo`). */
+const shortText = (t: string) => t.replace(/(?:\/[^\s/]+){3,}(\/[^\s/]+\/[^\s/]+)/g, '…$1')
+
+function ToolRun({ items }: { items: SessionMessage[] }) {
+  const [open, setOpen] = useState(false)
+  const tools = [...new Set(items.map((m) => m.tool).filter(Boolean))].join(', ')
+  return (
+    <div className="mr-8 text-[13px] text-muted-foreground">
+      <button type="button" onClick={() => setOpen((o) => !o)} className="flex w-full items-center gap-2 rounded px-1 py-0.5 text-left hover:bg-secondary">
+        <span className="w-3">{open ? '▾' : '▸'}</span>
+        <span>
+          {items.length} {items.length === 1 ? 'ação' : 'ações'} · {tools}
+        </span>
+        <span className="ml-auto">{hhmm(items.at(-1)!.at)}</span>
+      </button>
+      {open && (
+        <ul className="mt-1 space-y-0.5 border-l border-border pl-3 font-mono text-[12px]">
+          {items.map((m) => (
+            <li key={m.id} className="truncate" title={m.text}>
+              <span className="text-foreground/70">{m.tool}</span> {shortText(m.text)}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+function MessageCard({ m, operate, decide }: { m: SessionMessage; operate: boolean; decide: (id: string, b: 'allow' | 'deny') => Promise<void> }) {
+  const ask = m.permission?.pending
+  return (
+    <div className={cx('rounded-lg border px-3 py-2 text-[15px]', ask ? 'mr-8 border-warn/50 bg-warn/10' : roleCls[m.role])}>
+      <div className="mb-0.5 flex items-center gap-2 text-xs uppercase tracking-wider text-muted-foreground">
+        {ask ? 'pede permissão' : roleLabel[m.role]}
+        {m.tool && <Badge>{m.tool}</Badge>}
+        <span className="ml-auto normal-case">{hhmm(m.at)}</span>
+      </div>
+      <div className={cx('whitespace-pre-wrap', (ask || m.role === 'tool') && 'line-clamp-3 font-mono text-[13px]')} title={ask ? m.text : undefined}>
+        {ask ? shortText(m.text.replace(/^pede permissão:\s*/, '')) : m.text}
+      </div>
+      {ask && operate && (
+        <div className="mt-2 flex gap-2 font-sans">
+          <Btn size="sm" variant="primary" onClick={() => void decide(m.permission!.id, 'allow')}>
+            liberar
+          </Btn>
+          <Btn size="sm" onClick={() => void decide(m.permission!.id, 'deny')}>
+            negar
+          </Btn>
+        </div>
+      )}
+    </div>
   )
 }

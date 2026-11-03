@@ -306,6 +306,7 @@ está no shell vence o arquivo. Lista comentada em `.env.example` (seção agent
 | `NXTAG_KB_VAULT` | `nxt` | vault onde cada trabalho vira plano `kb dev` |
 | `NXTAG_KB_CONFIG` / `NXTAG_KB_STATE_DIR` | `~/.config/kb/config.json` / `~/.local/state/kb` | harness `kb` |
 | `NXTAG_OPERATOR` | usuário do SO | quem valida (vai para "Pronto para produção") |
+| `NXTAG_PERMISSION_MODE` | `auto` | permissões do assistente: `auto` (um classificador decide sem perguntar), `acceptEdits`, `default` (pede tudo) ou `bypassPermissions`; o guard de deploy vale em todos |
 | `NXTAG_MAX_RUNNING` / `NXTAG_CLAUDE_BIN` | `2` / `which claude` | sessões do operador (Claude Agent SDK) |
 | `NXTAG_MAX_PROCS` / `NXTAG_NX_TIMEOUT_MS` / `NXTAG_ACTIVITY_STALE_HOURS` | `8` / `30000` / `6` | processos gerenciados (Mastra local, previews), `nx graph`, atividade |
 | `NXTAG_WEB_PORT` / `NXTAG_API_PORT` | `5178` / `4748` | portas do Vite e do proxy (o preview por worktree usa as mesmas) |

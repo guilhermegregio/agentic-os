@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import type { AgentSession, SessionExtras, SessionManager, UiEvent } from '@agentic-os/agent-runtime'
 import { REPO_NAMES, type Roots } from '@agentic-os/nxt-domain'
 import type { SessionMessage, WorkRecord } from '../works/types.js'
+import type { OperatorPermissionMode } from '../boot/config.js'
 import { createGuard, GUARD_PREFIX } from './guard.js'
 
 /**
@@ -25,8 +26,11 @@ export interface OperatorDeps {
   token?: string
   /** Worktrees atuais do trabalho (o guard consulta a cada chamada de ferramenta). */
   worktreesOf: (workId: string) => string[]
-  /** Modo de permissão das sessões do operador (default `acceptEdits`). */
-  permissionMode?: 'default' | 'acceptEdits' | 'bypassPermissions'
+  /**
+   * Modo de permissão das sessões do operador (default `auto`: um classificador decide
+   * cada ferramenta, sem parar para perguntar). O guard de deploy roda antes, como hook.
+   */
+  permissionMode?: OperatorPermissionMode
   /** Override do texto do `knowledge/operator.md` (testes). */
   knowledge?: string
 }
@@ -120,7 +124,7 @@ export function startOperator(w: WorkRecord, deps: OperatorDeps, prompt?: string
   return deps.sessions.create({
     cwd,
     title: `${w.id} · ${w.title}`.slice(0, 90),
-    permissionMode: deps.permissionMode ?? 'acceptEdits',
+    permissionMode: deps.permissionMode ?? 'auto',
     prompt,
     ...extrasFor(w, deps, cwd, additionalDirectories),
   })
@@ -130,11 +134,16 @@ export function startOperator(w: WorkRecord, deps: OperatorDeps, prompt?: string
 export function liveOperator(w: WorkRecord, deps: OperatorDeps): AgentSession | undefined {
   const id = w.sessions.at(-1)
   if (!id) return undefined
-  const live = deps.sessions.get(id)
-  if (live) return live
-  const stored = deps.sessions.stored(id)
-  if (!stored) return undefined
-  return deps.sessions.revive(id, extrasFor(w, deps, stored.cwd, otherDirs(w, deps, stored.cwd)))
+  let s = deps.sessions.get(id)
+  if (!s) {
+    const stored = deps.sessions.stored(id)
+    if (!stored) return undefined
+    s = deps.sessions.revive(id, extrasFor(w, deps, stored.cwd, otherDirs(w, deps, stored.cwd)))
+  }
+  // conversa antiga (gravada em `acceptEdits`) passa a valer no modo configurado
+  const mode = deps.permissionMode ?? 'auto'
+  if (s && s.permissionMode !== mode && typeof s.setPermissionMode === 'function') s.setPermissionMode(mode).catch(() => {})
+  return s
 }
 
 // --- eventos da sessão → mensagens da conversa ------------------------------------

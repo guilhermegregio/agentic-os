@@ -102,6 +102,7 @@ const EXPECTED: Record<string, string> = {
   'POST /api/works/:id/prepare': 'trabalhos:operar',
   'POST /api/works/:id/session/messages': 'trabalhos:operar',
   'POST /api/works/:id/session/interrupt': 'trabalhos:operar',
+  'POST /api/works/:id/session/config': 'trabalhos:operar',
   'POST /api/works/:id/session/permissions/:pid': 'trabalhos:operar',
   'GET /api/works/:id/session/events': 'ver',
   'POST /api/works/:id/proposal': 'trabalhos:operar', // o operador manda a proposta

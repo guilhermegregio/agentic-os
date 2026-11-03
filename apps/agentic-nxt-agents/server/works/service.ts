@@ -14,7 +14,8 @@ import { inferKind, inferProduct, slugOf, titleOf } from './infer.js'
 import { checklistState, defaultRulesGate, rulesBrief, rulesCopies, type RulesGateFn } from './rules.js'
 import { deriveStep, fallbackMessage, type KbTaskLike } from './steps.js'
 import type { WorkStore } from './store.js'
-import type { Impact, Proposal, RulesGate, SessionMessage, Ship, Work, WorkDetail, WorkKind, WorkRecord, WorkRules } from './types.js'
+import type { OperatorPermissionMode } from '../boot/config.js'
+import type { Impact, OperatorConfig, Proposal, RulesGate, SessionMessage, Ship, Work, WorkDetail, WorkKind, WorkRecord, WorkRules } from './types.js'
 
 /** Item da lista com `need`: a frase do "Precisa de você" (o que falta do seu lado). */
 export type WorkListItem = Work & { need?: string }
@@ -521,7 +522,8 @@ export class WorksService {
       tasks: r.tasks,
       session: {
         id: sid ?? '—',
-        model: live?.model ?? stored?.model ?? 'claude',
+        model: live?.model ?? stored?.model ?? w.operatorConfig?.model ?? 'claude',
+        permissionMode: (live?.permissionMode ?? w.operatorConfig?.permissionMode ?? this.d.operator.permissionMode ?? 'auto') as OperatorPermissionMode,
         state: pending ? 'waiting' : sessionState && ['running', 'queued', 'starting'].includes(sessionState) ? 'streaming' : 'idle',
         messages: bySession.flatMap((x) => messagesFromEvents(x.events, x.s)),
       },
@@ -636,6 +638,16 @@ export class WorksService {
     const sid = w?.sessions.at(-1)
     const s = sid ? this.d.operator.sessions.get(sid) : undefined
     return s ? s.resolvePermission(permissionId, { behavior }) : false
+  }
+
+  /** Troca o modo de permissão e/ou o modelo da conversa (grava no trabalho e aplica na sessão viva). */
+  async setOperatorConfig(id: string, cfg: OperatorConfig): Promise<OperatorConfig> {
+    const w = await this.d.store.update(id, (r) => ({ ...r, operatorConfig: { ...r.operatorConfig, ...cfg } }))
+    const sid = w.sessions.at(-1)
+    const s = sid ? this.d.operator.sessions.get(sid) : undefined
+    if (s && cfg.permissionMode && typeof s.setPermissionMode === 'function') await s.setPermissionMode(cfg.permissionMode).catch(() => {})
+    if (s && cfg.model && typeof s.setModel === 'function') await s.setModel(cfg.model).catch(() => {})
+    return w.operatorConfig ?? {}
   }
 
   async interrupt(id: string): Promise<boolean> {

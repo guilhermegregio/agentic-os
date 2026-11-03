@@ -113,6 +113,8 @@ export type WorkRecord = {
   newProduct?: NewProduct
   ship?: Ship
   publishedAt?: string
+  /** Escolhas da pessoa para a conversa deste trabalho (valem também nas sessões novas). */
+  operatorConfig?: OperatorConfig
   closedAt?: string
   createdAt: string
   updatedAt: string
@@ -175,7 +177,7 @@ export type WorkDetail = Work & {
   ship?: Ship
   worktrees: Worktree[]
   tasks: PlanTask[]
-  session: { id: string; model: string; state: 'streaming' | 'idle' | 'waiting'; messages: SessionMessage[] }
+  session: { id: string; model: string; permissionMode: import('../boot/config.js').OperatorPermissionMode; state: 'streaming' | 'idle' | 'waiting'; messages: SessionMessage[] }
   ready: ReadyItem[]
   runs: string[]
   /** Motivos que seguram o trabalho antes de "Sua validação" (linguagem simples). */
@@ -205,4 +207,12 @@ export type DraftView = {
   messages: SessionMessage[]
   session: 'streaming' | 'idle' | 'waiting'
   workId?: string
+}
+
+/** Modelos que a pessoa escolhe na conversa (alias do Claude Code). */
+export const OPERATOR_MODELS = ['opus', 'sonnet', 'haiku'] as const
+export type OperatorModel = (typeof OPERATOR_MODELS)[number]
+export interface OperatorConfig {
+  permissionMode?: import('../boot/config.js').OperatorPermissionMode
+  model?: OperatorModel
 }

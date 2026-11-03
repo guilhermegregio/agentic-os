@@ -3,9 +3,9 @@ import { DenyNote, useCan } from '~/components/access'
 import { Badge, Btn, Dot } from '~/components/ui'
 import { cx } from '~/lib/format'
 import { isMock, sseUrl } from '~/lib/http'
-import { interruptOperator, resolvePermission, sendToOperator } from './api'
+import { interruptOperator, resolvePermission, sendToOperator, setOperatorConfig } from './api'
 import { streamReply } from './mock'
-import type { SessionMessage, WorkDetail } from './types'
+import type { OperatorModel, PermissionMode, SessionMessage, WorkDetail } from './types'
 
 const roleCls: Record<SessionMessage['role'], string> = {
   user: 'ml-8 bg-primary/15 border-primary/30',
@@ -103,9 +103,7 @@ export function SessionPanel({ work, fill }: { work: WorkDetail; fill?: boolean 
       <header className="flex items-center justify-between gap-3 border-b border-border px-4 py-2.5">
         <div className="min-w-0">
           <h2 className="text-[15px] font-semibold">Conversa com o assistente</h2>
-          <div className="mt-0.5 truncate text-[13px] text-muted-foreground" title={`${work.session.id} · cwd ${work.worktrees[0]?.path ?? '—'}`}>
-            {work.session.model}
-          </div>
+          <SessionConfig work={work} operate={operate} />
         </div>
         <span className="inline-flex shrink-0 items-center gap-2 text-[13px] text-muted-foreground">
           <Dot tone={shown === 'streaming' ? 'info' : shown === 'waiting' ? 'warn' : 'muted'} pulse={shown === 'streaming'} />
@@ -233,6 +231,74 @@ function MessageCard({ m, operate, decide }: { m: SessionMessage; operate: boole
           </Btn>
         </div>
       )}
+    </div>
+  )
+}
+
+const MODES: { v: PermissionMode; label: string; hint: string }[] = [
+  { v: 'default', label: 'manual', hint: 'pede liberação para cada ação' },
+  { v: 'acceptEdits', label: 'edições', hint: 'edita arquivos sem pedir; comandos pedem' },
+  { v: 'auto', label: 'auto', hint: 'um classificador decide sem pedir' },
+]
+const MODELS: { v: OperatorModel; label: string }[] = [
+  { v: 'opus', label: 'Opus' },
+  { v: 'sonnet', label: 'Sonnet' },
+  { v: 'haiku', label: 'Haiku' },
+]
+const modelAlias = (m: string): OperatorModel | '' => MODELS.find((x) => m.toLowerCase().includes(x.v))?.v ?? ''
+
+/** Modo de permissão e modelo da conversa (vale na hora e nas próximas sessões do trabalho). */
+function SessionConfig({ work, operate }: { work: WorkDetail; operate: boolean }) {
+  const [mode, setMode] = useState<PermissionMode>(work.session.permissionMode ?? 'auto')
+  const [model, setModel] = useState<OperatorModel | ''>(modelAlias(work.session.model))
+  useEffect(() => setMode(work.session.permissionMode ?? 'auto'), [work.session.permissionMode])
+  useEffect(() => setModel(modelAlias(work.session.model)), [work.session.model])
+  const sel = 'rounded border border-input bg-background px-1.5 py-0.5 text-[13px] text-foreground disabled:opacity-60'
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground" title={`${work.session.id} · cwd ${work.worktrees[0]?.path ?? '—'}`}>
+      <label className="inline-flex items-center gap-1">
+        permissão
+        <select
+          aria-label="modo de permissão"
+          className={sel}
+          disabled={!operate}
+          value={mode}
+          title={MODES.find((x) => x.v === mode)?.hint}
+          onChange={(e) => {
+            const v = e.target.value as PermissionMode
+            setMode(v)
+            void setOperatorConfig(work.id, { permissionMode: v })
+          }}
+        >
+          {MODES.map((x) => (
+            <option key={x.v} value={x.v} title={x.hint}>
+              {x.label}
+            </option>
+          ))}
+          {mode === 'bypassPermissions' && <option value="bypassPermissions">sem checagem</option>}
+        </select>
+      </label>
+      <label className="inline-flex items-center gap-1">
+        modelo
+        <select
+          aria-label="modelo"
+          className={sel}
+          disabled={!operate}
+          value={model}
+          onChange={(e) => {
+            const v = e.target.value as OperatorModel
+            setModel(v)
+            void setOperatorConfig(work.id, { model: v })
+          }}
+        >
+          {!model && <option value="">padrão ({work.session.model})</option>}
+          {MODELS.map((x) => (
+            <option key={x.v} value={x.v}>
+              {x.label}
+            </option>
+          ))}
+        </select>
+      </label>
     </div>
   )
 }

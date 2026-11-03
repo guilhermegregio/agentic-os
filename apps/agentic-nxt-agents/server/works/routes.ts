@@ -7,6 +7,8 @@ import { deltaOf, messagesFromEvent } from '../operator/session.js'
 import { DraftsService, playbookPath, type DraftInput } from './drafts.js'
 import { WorkError, WorksService, type AskInput, type WorksDeps } from './service.js'
 import { WorkStore } from './store.js'
+import { OPERATOR_MODELS, type OperatorConfig } from './types.js'
+import { OPERATOR_PERMISSION_MODES } from '../boot/config.js'
 import { accessOf, need } from '../access/access.js'
 
 /**
@@ -129,6 +131,25 @@ export function mount(app: Hono, svc: WorksService): void {
   app.post('/api/works/:id/session/interrupt', need('trabalhos:operar'), async (c) => {
     try {
       return c.json({ ok: await svc.interrupt(c.req.param('id')) })
+    } catch (e) {
+      return fail(c, e)
+    }
+  })
+
+  app.post('/api/works/:id/session/config', need('trabalhos:operar'), async (c) => {
+    const b = await body<{ permissionMode?: string; model?: string }>(c)
+    const cfg: OperatorConfig = {}
+    if (b.permissionMode !== undefined) {
+      if (!(OPERATOR_PERMISSION_MODES as readonly string[]).includes(b.permissionMode)) return c.json({ error: `permissionMode deve ser ${OPERATOR_PERMISSION_MODES.join(', ')}` }, 400)
+      cfg.permissionMode = b.permissionMode as OperatorConfig['permissionMode']
+    }
+    if (b.model !== undefined) {
+      if (!(OPERATOR_MODELS as readonly string[]).includes(b.model)) return c.json({ error: `model deve ser ${OPERATOR_MODELS.join(', ')}` }, 400)
+      cfg.model = b.model as OperatorConfig['model']
+    }
+    if (!cfg.permissionMode && !cfg.model) return c.json({ error: 'informe permissionMode e/ou model' }, 400)
+    try {
+      return c.json(await svc.setOperatorConfig(c.req.param('id'), cfg))
     } catch (e) {
       return fail(c, e)
     }

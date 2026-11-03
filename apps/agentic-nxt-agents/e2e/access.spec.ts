@@ -191,7 +191,7 @@ test('Acessos: criar com papel pela tela, segredo uma vez com QR; avulso trava d
   await expect(row.getByText('Validador', { exact: true })).toBeVisible()
   await expect(row.getByText('nunca usado')).toBeVisible()
   await expect(page.getByText(tokens.validador)).toHaveCount(0)
-  expect(JSON.stringify(await ok('GET', '/api/access/tokens', { token: tokens.admin }))).not.toContain(tokens.validador.split('_')[2])
+  expect(JSON.stringify(await ok('GET', '/api/access/tokens', { token: tokens.admin }))).not.toContain(tokens.validador.split('_').slice(2).join('_'))
 
   // avulso: ver sempre marcado; deploy e acessos travados; criar só com mais uma capacidade
   await page.getByRole('button', { name: '+ novo acesso' }).click()

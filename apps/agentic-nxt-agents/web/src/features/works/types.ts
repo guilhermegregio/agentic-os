@@ -83,7 +83,7 @@ export type WorkDetail = Work & {
   ship?: { approvedAt: string; approvedBy: string; merges: { repo: RepoKey; branch: string; commits: number }[]; deploySteps: string[] }
   worktrees: Worktree[]
   tasks: PlanTask[]
-  session: { id: string; model: string; state: 'streaming' | 'idle' | 'waiting'; messages: SessionMessage[] }
+  session: { id: string; model: string; permissionMode?: PermissionMode; state: 'streaming' | 'idle' | 'waiting'; messages: SessionMessage[] }
   ready: ReadyItem[]
   runs: string[]
   /** Motivos que seguram o trabalho antes de "Sua validação". */
@@ -127,3 +127,7 @@ export type RulesDiff = {
   workId: string
   generators: { generator: string; label: string; origin: { main: 'fonte-unica' | 'script'; work: 'fonte-unica' | 'script' }; rows: { section: string; rule: string; main: string; work: string }[]; error?: string }[]
 }
+
+/** Como o assistente decide as permissões: `default` pede tudo, `acceptEdits` só edições liberadas, `auto` decide sozinho. */
+export type PermissionMode = 'auto' | 'acceptEdits' | 'default' | 'bypassPermissions'
+export type OperatorModel = 'opus' | 'sonnet' | 'haiku'

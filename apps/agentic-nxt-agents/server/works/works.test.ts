@@ -155,6 +155,13 @@ function fakeSessions() {
         pendingPermissions: () => [],
         resolvePermission: () => false,
         interrupt: async () => {},
+        permissionMode: (o as { permissionMode?: string }).permissionMode,
+        async setPermissionMode(m: string) {
+          this.permissionMode = m
+        },
+        async setModel(m: string) {
+          this.model = m
+        },
       }
       created.push({ id, ...o })
       live.set(id, s)
@@ -351,4 +358,32 @@ test('conversa: guard aparece como "negado pelo guard de deploy" com o comando',
   ])
   assert.deepEqual(msgs.map((m) => m.role), ['user', 'operator', 'tool', 'guard'])
   assert.match(msgs[3].text, /^negado pelo guard de deploy: `git push`/)
+})
+
+test('conversa: modo de permissão e modelo por trabalho (rota valida, aplica na sessão viva e vale na próxima)', async () => {
+  const t = setup()
+  const app = new Hono()
+  mount(app, t.svc)
+  const post = (path: string, body: unknown) => app.request(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  const { id } = await t.svc.ask({ text: 'ajuste qualquer no iniciante' })
+  assert.equal((t.created[0] as { permissionMode?: string }).permissionMode, 'auto')
+  assert.equal((await t.svc.detail(id)).session.permissionMode, 'auto')
+
+  assert.equal((await post(`/api/works/${id}/session/config`, { permissionMode: 'plan' })).status, 400)
+  assert.equal((await post(`/api/works/${id}/session/config`, { model: 'gpt' })).status, 400)
+  assert.equal((await post(`/api/works/${id}/session/config`, {})).status, 400)
+
+  const r = await post(`/api/works/${id}/session/config`, { permissionMode: 'default', model: 'haiku' })
+  assert.equal(r.status, 200)
+  assert.deepEqual(await r.json(), { permissionMode: 'default', model: 'haiku' })
+  const live = t.mgr.get(t.created[0].id) as unknown as { permissionMode: string; model: string }
+  assert.deepEqual([live.permissionMode, live.model], ['default', 'haiku'])
+  const d = await t.svc.detail(id)
+  assert.equal(d.session.permissionMode, 'default')
+
+  // sessão nova do mesmo trabalho já nasce com a escolha
+  t.closed.add(t.created[0].id)
+  await t.svc.send(id, 'continua')
+  const next = t.created.at(-1) as { permissionMode?: string; model?: string }
+  assert.deepEqual([next.permissionMode, next.model], ['default', 'haiku'])
 })

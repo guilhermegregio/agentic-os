@@ -124,7 +124,8 @@ export function startOperator(w: WorkRecord, deps: OperatorDeps, prompt?: string
   return deps.sessions.create({
     cwd,
     title: `${w.id} · ${w.title}`.slice(0, 90),
-    permissionMode: deps.permissionMode ?? 'auto',
+    permissionMode: w.operatorConfig?.permissionMode ?? deps.permissionMode ?? 'auto',
+    ...(w.operatorConfig?.model ? { model: w.operatorConfig.model } : {}),
     prompt,
     ...extrasFor(w, deps, cwd, additionalDirectories),
   })
@@ -141,7 +142,7 @@ export function liveOperator(w: WorkRecord, deps: OperatorDeps): AgentSession | 
     s = deps.sessions.revive(id, extrasFor(w, deps, stored.cwd, otherDirs(w, deps, stored.cwd)))
   }
   // conversa antiga (gravada em `acceptEdits`) passa a valer no modo configurado
-  const mode = deps.permissionMode ?? 'auto'
+  const mode = w.operatorConfig?.permissionMode ?? deps.permissionMode ?? 'auto'
   if (s && s.permissionMode !== mode && typeof s.setPermissionMode === 'function') s.setPermissionMode(mode).catch(() => {})
   return s
 }

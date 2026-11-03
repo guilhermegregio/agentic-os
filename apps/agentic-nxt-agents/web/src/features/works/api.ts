@@ -2,7 +2,7 @@ import { isMock, post, request, sseUrl } from '~/lib/http'
 import { PRODUCTS } from '~/lib/types'
 import { details, works } from './mock'
 import type { RepoKey } from '~/lib/types'
-import type { RulesDiff, Work, WorkDetail } from './types'
+import type { RulesDiff, Work, WorkDetail, OperatorModel, PermissionMode } from './types'
 import { mockDryRun, mockPlan, type DeployStatus, type DryRunView, type PlanView, type RunView } from './publish'
 
 export const listWorks = () => request<Work[]>('/api/works', () => works)
@@ -20,6 +20,9 @@ export const sendToOperator = (id: string, text: string, attachments?: string[])
   post<{ ok: true }>(`/api/works/${id}/session/messages`, { text, ...(attachments?.length ? { attachments } : {}) }, () => ({ ok: true }))
 
 export const interruptOperator = (id: string) => post<{ ok: boolean }>(`/api/works/${id}/session/interrupt`, {}, () => ({ ok: true }))
+
+export const setOperatorConfig = (id: string, cfg: { permissionMode?: PermissionMode; model?: OperatorModel }) =>
+  post<{ permissionMode?: PermissionMode; model?: OperatorModel }>(`/api/works/${id}/session/config`, cfg, () => cfg)
 
 export const resolvePermission = (id: string, permissionId: string, behavior: 'allow' | 'deny') =>
   post<{ ok: boolean }>(`/api/works/${id}/session/permissions/${permissionId}`, { behavior }, () => ({ ok: true }))

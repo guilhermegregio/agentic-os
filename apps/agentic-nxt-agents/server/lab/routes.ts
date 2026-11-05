@@ -25,7 +25,7 @@ import type { AppContext } from '../boot/context.js'
 import { byOf } from './by.js'
 import { Lab } from './lab.js'
 import { deletePreset, listPresets, savePreset } from './presets.js'
-import { createMastraRunner, preflight } from './runners/mastra.js'
+import { createMastraRunner, mastraStatus, preflight, restartMastra, stopMastra } from './runners/mastra.js'
 import { generateWithScript } from './runners/script.js'
 import { listSources, resolveSource, type FeatureGet } from './sources.js'
 import { LabStore, Queue, summarize } from './store.js'
@@ -61,13 +61,14 @@ export async function register(app: Hono, ctx: AppContext) {
     if (!r.ok || !r.headers.get('content-type')?.includes('application/json')) return null
     return (await r.json()) as T
   }
+  const mastraDeps = { procs: ctx.procs, dataDir: ctx.dataDir, mainRoots: ctx.roots }
   const lab = new Lab({
     store,
     queue: new Queue(LAB_CONCURRENCY),
     main: ctx.roots,
     dataDir: ctx.dataDir,
     get,
-    runners: { script: generateWithScript, mastra: createMastraRunner({ procs: ctx.procs, dataDir: ctx.dataDir, mainRoots: ctx.roots }) },
+    runners: { script: generateWithScript, mastra: createMastraRunner(mastraDeps) },
   })
   await lab.recoverInterrupted()
 
@@ -98,7 +99,29 @@ export async function register(app: Hono, ctx: AppContext) {
     try {
       const roots = await rootsOf(c)
       const pf = await preflight(roots, ctx.roots, { dataDir: ctx.dataDir })
-      return c.json({ root: roots.mastra, ok: pf.ok, problems: pf.ok ? [] : pf.problems })
+      return c.json({ root: roots.mastra, ok: pf.ok, problems: pf.ok ? [] : pf.problems, proc: await mastraStatus(roots.mastra, mastraDeps) })
+    } catch (e) {
+      return fail(c, e)
+    }
+  })
+
+  // Mastra do Lab sob controle do app (o assistente usa isto, nunca kill por PID):
+  // reiniciar = derrubar, recompilar os scripts e subir de novo; `?workId=` = worktree do trabalho.
+  app.post('/api/lab/mastra/restart', need('lab:mastra'), async (c) => {
+    try {
+      const roots = await rootsOf(c)
+      const pf = await preflight(roots, ctx.roots, { dataDir: ctx.dataDir })
+      if (!pf.ok) return c.json({ error: pf.problems.join('; '), problems: pf.problems }, pf.status)
+      return c.json(await restartMastra(roots.mastra, pf.env, mastraDeps))
+    } catch (e) {
+      return fail(c, e)
+    }
+  })
+
+  app.post('/api/lab/mastra/stop', need('lab:mastra'), async (c) => {
+    try {
+      const roots = await rootsOf(c)
+      return c.json({ stopped: await stopMastra(roots.mastra, mastraDeps), proc: await mastraStatus(roots.mastra, mastraDeps) })
     } catch (e) {
       return fail(c, e)
     }

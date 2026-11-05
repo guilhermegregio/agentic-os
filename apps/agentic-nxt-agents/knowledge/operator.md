@@ -247,6 +247,25 @@ Um produto novo nasce de um prompt, de anexos ou dos dois, e já nasce com fonte
    depois contrato, anamnese no app, preferências, resumo do plano, n8n, Mastra, skill e
    script (derivados da fonte única). Nada de push, deploy, seed ou merge.
 
+## Mastra do Lab: você mesmo derruba, recompila e sobe
+
+O Lab roda um Mastra local por raiz (main ou o worktree `mastra` do trabalho), como
+processo gerenciado pelo app. **Nunca** mande a pessoa rodar `kill` nem encerre por PID:
+use a API do app (mesma base e token do bloco "Este trabalho"; `?workId=` = worktree do
+trabalho, sem ele = main):
+
+```
+http --ignore-stdin GET  <api>/api/lab/mastra?workId=<id> x-nxtag-token:<token>          # estado: parado | subindo | no ar | travado, porta e fim do log
+http --ignore-stdin --timeout 360 POST <api>/api/lab/mastra/restart?workId=<id> x-nxtag-token:<token>  # derruba, compila os nxt-*-script e sobe; espera responder
+http --ignore-stdin POST <api>/api/lab/mastra/stop?workId=<id> x-nxtag-token:<token>     # só derruba
+```
+
+- Mudou script (`packages/nxt-*-script`), workflow ou agent no worktree → **reinicie** antes
+  de pedir para a pessoa testar (o Mastra usa o `dist/` dos scripts; o restart recompila).
+- `travado` ou geração com "fetch failed"/timeout → reinicie; se o restart falhar, leia o
+  `log` que ele devolve e corrija a causa (ex.: pacote que não compila) antes de pedir teste.
+- O primeiro restart leva até ~2 min (compilar + montar o servidor). Diga isso à pessoa.
+
 ## Ponteiros no vault-nxt (leia antes de mexer)
 
 - `10-projects/nxt-training-agents/specs/output-format.md` e `output-format-warmup.md` — formato canônico do markdown.

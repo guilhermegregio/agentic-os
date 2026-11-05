@@ -48,6 +48,16 @@ export const previewId = (root: string) => `wt-${createHash('sha1').update(resol
 export const previewBase = (id: string) => `/preview/${id}/`
 const ID_RE = 'wt-[0-9a-f]{10}'
 
+/**
+ * Tira só o `token` da query, sem reserializar o resto: `URLSearchParams` vira
+ * `?import&raw` em `?import=&raw=`, e o Vite deixa de reconhecer o `?raw` (devolve o
+ * arquivo cru no lugar do módulo e o preview fica em branco).
+ */
+export const withoutToken = (search: string) => {
+  const kept = search.replace(/^\?/, '').split('&').filter((kv) => kv && kv.split('=')[0] !== 'token')
+  return kept.length ? `?${kept.join('&')}` : ''
+}
+
 type RunLite = { id: string; source?: { kind: 'main' | 'worktree'; workId?: string }; workId?: string }
 type WorkLite = { id: string; worktrees?: { repo: RepoKey; path: string }[] }
 
@@ -241,14 +251,13 @@ export async function register(app: Hono, ctx: AppContext, opts: PreviewOptions 
     const port = await portOf(id)
     if (!port) return c.json({ error: `preview ${id} não está no ar — abra o run de novo` }, 404)
     const u = new URL(c.req.url)
-    u.searchParams.delete('token')
     const fwd = new Headers({ 'accept-encoding': 'identity' })
     for (const k of FORWARD) {
       const v = c.req.header(k)
       if (v) fwd.set(k, v)
     }
     try {
-      const res = await upstream(`http://127.0.0.1:${port}${u.pathname}${u.search}`, { method: c.req.method, headers: fwd, redirect: 'manual', signal: AbortSignal.timeout(30_000) })
+      const res = await upstream(`http://127.0.0.1:${port}${u.pathname}${withoutToken(u.search)}`, { method: c.req.method, headers: fwd, redirect: 'manual', signal: AbortSignal.timeout(30_000) })
       const out = new Headers(res.headers)
       for (const k of DROP) out.delete(k)
       return new Response(c.req.method === 'HEAD' ? null : res.body, { status: res.status, headers: out })

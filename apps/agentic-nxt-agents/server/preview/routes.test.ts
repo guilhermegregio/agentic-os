@@ -158,3 +158,12 @@ test('id de preview desconhecido ou fora do formato', async () => {
   // `/preview/runs/:id` é rota do web (não é proxy)
   assert.equal((await t.app.request('/preview/runs/r1', {}, sock('127.0.0.1'))).status, 404)
 })
+
+test('proxy do preview: tira só o token e não reescreve flags do Vite (?import&raw)', async () => {
+  const { withoutToken } = await import('./routes.js')
+  assert.equal(withoutToken('?import&raw'), '?import&raw')
+  assert.equal(withoutToken('?token=abc&import&raw'), '?import&raw')
+  assert.equal(withoutToken('?v=1&token=abc'), '?v=1')
+  assert.equal(withoutToken('?token=abc'), '')
+  assert.equal(withoutToken(''), '')
+})

@@ -101,6 +101,13 @@ function fakeSessions() {
 }
 
 /** Regras + Trabalhos reais numa app só, sobre a sandbox. */
+
+/** O operador manda o plano e a pessoa aprova (sem isso o app não prepara nem deixa escrever). */
+async function approvePlan(svc: WorksService, id: string, repos: ('app' | 'mastra' | 'agents')[]) {
+  await svc.sendPlan(id, { change: ['muda o treino do aluno'], why: 'pedido da pessoa', repos, files: [], test: ['gerar os cenários'] })
+  await svc.approvePlan(id)
+}
+
 async function setup(clean: boolean) {
   const sb = await sandbox(clean)
   const sessions = fakeSessions()
@@ -177,6 +184,7 @@ test('mudar regras: prévia, trabalho regras com o change-set, gate do rules-par
   assert.deepEqual(t.mainState(), before, 'abrir o trabalho não toca na main')
 
   // worktrees + plano aprovado com a task de código nos gates
+  await approvePlan(t.svc, id, ['agents', 'mastra'])
   const prep = await t.svc.prepare(id, ['agents', 'mastra'])
   const wt = Object.fromEntries(prep.worktrees.map((w) => [w.repo, w.path])) as Record<'agents' | 'mastra', string>
   t.plans[0].status = 'approved'

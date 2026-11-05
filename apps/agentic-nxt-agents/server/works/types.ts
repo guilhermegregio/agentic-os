@@ -50,7 +50,51 @@ export type Proposal = {
   questions: string[]
   at?: string
   acceptedAt?: string
+  /** Quem aceitou (vai para o `approvedBy` do plano). */
+  acceptedBy?: string
   revisions: { text: string; at: string }[]
+}
+
+/**
+ * Plano do trabalho, em linguagem simples (plano agentic-nxt-fluxo-do-trabalho): o
+ * operador manda e para; nada é escrito nem preparado antes de `accepted`, e depois só
+ * nos worktrees de `repos`. Regras com anexos e produto novo usam a mesma estrutura
+ * (`origin`): o plano deles vem da proposta e das regras aceitas.
+ */
+export type WorkPlan = {
+  status: 'none' | 'proposed' | 'revising' | 'accepted'
+  origin: 'plan' | 'proposal' | 'new-product'
+  /** O que muda para o aluno (uma frase por linha). */
+  change: string[]
+  why: string
+  repos: RepoKey[]
+  /** Motivo de cada repo do plano. */
+  repoWhy?: Partial<Record<RepoKey, string>>
+  /** Arquivos previstos, por repo. */
+  files: { repo: RepoKey; path: string; note: string }[]
+  /** Como vai ser testado. */
+  test: string[]
+  /** Pedidos de ajuste da pessoa, o último por último. */
+  revisions: { text: string; at: string }[]
+  /** Proposta de regras: as perguntas do operador. */
+  questions?: string[]
+  proposedAt?: string
+  approvedBy?: string
+  approvedAt?: string
+}
+
+export type StageState = 'done' | 'current' | 'todo'
+/** Uma das 7 etapas do trabalho: o fato (feita), o que acontece (atual) ou o que o app cobra (futura). */
+export type Stage = { label: string; state: StageState; text: string; at?: string }
+
+/** Etapas derivadas a cada leitura: a atual (1..7) e o texto do topo. */
+export type WorkProgress = {
+  phase: 'investigando' | 'plano' | 'alterando' | 'testando' | 'validando' | 'pronto' | 'no-ar'
+  headline: string
+  current: number
+  /** Investigação: arquivos lidos por repo, nas mains. */
+  reads: { repo: RepoKey; files: number }[]
+  stages: Stage[]
 }
 
 export const BASE_FAMILIES = ['nxt-lift', 'nxt-strength-runners', 'nxt-run', 'nenhuma'] as const
@@ -107,6 +151,8 @@ export type WorkRecord = {
   attachments?: WorkAttachment[]
   /** Trabalho `regras` aberto com anexos: a proposta do operador, revisada pela pessoa. */
   proposal?: Proposal
+  /** Plano do operador (sem ele, `planOf` deriva da proposta/produto novo ou é `none`). */
+  plan?: Omit<WorkPlan, 'origin'> & { origin?: 'plan' }
   /** Rascunho de produto novo: não aparece em Trabalhos nem no Início e não tem worktree. */
   draft?: boolean
   /** Rascunho ou trabalho `novo-produto`. */
@@ -186,6 +232,10 @@ export type WorkDetail = Work & {
   rules?: Omit<WorkRules, 'draft'> & { checklist: RulesCopyState[]; parity: RulesGate[] }
   attachments?: AttachmentView[]
   proposal?: Proposal
+  /** O plano para aprovar (sempre presente; `status: 'none'` antes de o operador mandar). */
+  workPlan: WorkPlan
+  /** As 7 etapas do fluxo (Investigar … No ar) com o texto de cada uma. */
+  progress: WorkProgress
   /** `novo-produto`: as regras aceitas e as lacunas que ficaram. */
   newProductRules?: { rules: ProductRulesDraft; gaps: RulesGap[] }
 }

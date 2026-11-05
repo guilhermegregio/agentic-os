@@ -12,10 +12,11 @@ import { commitsAhead, git, isMerged, mainStatus, worktreeInfo, worktreeOn } fro
 import { filesImpact, pairing as defaultPairing, type PairingInput } from './impact.js'
 import { inferKind, inferProduct, slugOf, titleOf } from './infer.js'
 import { checklistState, defaultRulesGate, rulesBrief, rulesCopies, type RulesGateFn } from './rules.js'
+import { checkPlan, PLAN_FIRST, planOf, progressOf, readsOf, type PlanInput } from './plan.js'
 import { deriveStep, fallbackMessage, type KbTaskLike } from './steps.js'
 import type { WorkStore } from './store.js'
 import type { OperatorPermissionMode } from '../boot/config.js'
-import type { Impact, OperatorConfig, Proposal, RulesGate, SessionMessage, Ship, Work, WorkDetail, WorkKind, WorkRecord, WorkRules } from './types.js'
+import type { Impact, OperatorConfig, Proposal, RulesGate, SessionMessage, Ship, Work, WorkDetail, WorkKind, WorkPlan, WorkRecord, WorkRules } from './types.js'
 
 /** Item da lista com `need`: a frase do "Precisa de você" (o que falta do seu lado). */
 export type WorkListItem = Work & { need?: string }
@@ -39,6 +40,10 @@ function pendingQuestion(messages: SessionMessage[]): string | undefined {
 export function needOf(d: WorkDetail): string | undefined {
   const permission = d.session.messages.filter((m) => m.permission?.pending).at(-1)
   if (permission) return `O assistente pede permissão: ${permission.text.replace(/^pede permissão:\s*/, '')}`
+  if (d.workPlan?.origin === 'plan' && d.workPlan.status === 'proposed') {
+    const n = d.workPlan.change.length
+    return `Plano pronto para você aprovar: ${n} ${n === 1 ? 'mudança' : 'mudanças'} para o aluno em ${d.workPlan.repos.map((r) => REPO_NAMES[r]).join(' e ')}`
+  }
   if (d.proposal?.status === 'proposed') {
     const q = d.proposal.questions.length
     return `Proposta de mudança pronta para você revisar: ${d.proposal.items.length} ${d.proposal.items.length === 1 ? 'item' : 'itens'}${q ? ` e ${q} ${q === 1 ? 'pergunta' : 'perguntas'}` : ''}`
@@ -316,7 +321,7 @@ export class WorksService {
   }
 
   /** Aceitar (`regras:editar`): a proposta vira o change-set do trabalho e o operador começa no worktree. */
-  async acceptProposal(id: string): Promise<WorkDetail> {
+  async acceptProposal(id: string, by?: string): Promise<WorkDetail> {
     const w = await this.proposalWork(id)
     if (w.proposal.status === 'accepted') throw new WorkError(409, 'a proposta já foi aceita')
     if (w.proposal.status !== 'proposed' || !w.proposal.items.length) throw new WorkError(409, w.proposal.status === 'revising' ? 'você pediu correções: espere a proposta corrigida' : 'o assistente ainda não mandou uma proposta com itens')
@@ -327,7 +332,7 @@ export class WorksService {
     const next = await this.d.store.update(id, (x) => ({
       ...x,
       rules: { ...x.rules!, changes: r.proposal!.items.map((i) => i.change), hasSource: chk.hasSource },
-      proposal: { ...x.proposal!, items: r.proposal!.items, status: 'accepted', acceptedAt: now() },
+      proposal: { ...x.proposal!, items: r.proposal!.items, status: 'accepted', acceptedAt: now(), acceptedBy: by ?? this.d.operatorName },
     }))
     await this.send(id, `A pessoa aceitou a proposta (${next.rules!.changes.length} ${next.rules!.changes.length === 1 ? 'item' : 'itens'}). Agora sim, aplique no worktree:\n\n${rulesBrief({ id, rules: next.rules! })}`)
     return this.detail(id)
@@ -341,6 +346,72 @@ export class WorksService {
     if (!t) throw new WorkError(400, 'escreva o que corrigir')
     await this.d.store.update(id, (x) => ({ ...x, proposal: { ...x.proposal!, status: 'revising', revisions: [...x.proposal!.revisions, { text: t, at: now() }] } }))
     await this.send(id, `Pedidos de correção da proposta:\n\n${t}\n\nCorrija e mande a proposta inteira de novo com POST /api/works/${id}/proposal.`)
+    return this.detail(id)
+  }
+
+  // --- plano para aprovar (todo trabalho) -----------------------------------------
+
+  private async planWork(id: string): Promise<WorkRecord> {
+    const w = await this.record(id)
+    if (w.closedAt) throw new WorkError(409, 'trabalho encerrado')
+    if (w.draft) throw new WorkError(409, 'rascunho de produto novo: as regras propostas são o plano dele (POST /api/products/drafts/:id/rules)')
+    return w
+  }
+
+  /** O operador manda o plano (linguagem simples) e para: a escrita continua travada até o aceite. */
+  async sendPlan(id: string, input: PlanInput): Promise<WorkPlan> {
+    const w = await this.planWork(id)
+    const cur = planOf(w)
+    if (cur.origin === 'proposal') throw new WorkError(409, `trabalho de regras com anexos: o plano dele é a proposta (POST /api/works/${id}/proposal)`)
+    if (cur.origin === 'new-product') throw new WorkError(409, 'produto novo: as regras aceitas já são o plano deste trabalho')
+    if (cur.status === 'accepted') throw new WorkError(409, 'o plano já foi aprovado: siga com ele')
+    let checked: ReturnType<typeof checkPlan>
+    try {
+      checked = checkPlan(input ?? {})
+    } catch (e) {
+      throw new WorkError(400, `plano recusado: ${e instanceof Error ? e.message : e}`)
+    }
+    const next = await this.d.store.update(id, (x) => {
+      const { repoWhy: _r, ...prev } = planOf(x)
+      return { ...x, plan: { ...prev, ...checked, origin: 'plan', status: 'proposed', proposedAt: now() } }
+    })
+    return planOf(next)
+  }
+
+  /**
+   * "Aprovar o plano": grava quem e quando, libera preparar e escrever nos repos do plano
+   * e o operador continua sozinho (recebe a aprovação na conversa). Regras com anexos:
+   * é o aceite da proposta.
+   */
+  async approvePlan(id: string, by?: string): Promise<WorkDetail> {
+    const w = await this.planWork(id)
+    const cur = planOf(w)
+    if (cur.origin === 'proposal') return this.acceptProposal(id, by)
+    if (cur.status === 'accepted') throw new WorkError(409, 'o plano já foi aprovado')
+    if (cur.status !== 'proposed') throw new WorkError(409, cur.status === 'revising' ? 'você pediu ajuste: espere o plano novo' : 'o assistente ainda não mandou o plano')
+    const next = await this.d.store.update(id, (x) => ({ ...x, plan: { ...planOf(x), origin: 'plan', status: 'accepted', approvedBy: by ?? this.d.operatorName, approvedAt: now() } }))
+    const repos = planOf(next).repos
+    await this.send(
+      id,
+      `A pessoa aprovou o plano. Agora sim: prepare os worktrees só dos repos do plano (${repos.join(', ')}) com POST ${this.d.operator.apiBase}/api/works/${id}/prepare repos:='${JSON.stringify(repos)}' e siga o plano aprovado. Escreva só nesses worktrees; nada de push, deploy, seed ou merge.`,
+    )
+    return this.detail(id)
+  }
+
+  /** "Pedir ajuste": o texto vai ao operador; o plano espera a versão nova e a escrita segue travada. */
+  async revisePlan(id: string, text: string): Promise<WorkDetail> {
+    const w = await this.planWork(id)
+    const cur = planOf(w)
+    if (cur.origin === 'proposal') return this.reviseProposal(id, text)
+    if (cur.status === 'accepted') throw new WorkError(409, 'o plano já foi aprovado')
+    if (cur.status === 'none') throw new WorkError(409, 'o assistente ainda não mandou o plano')
+    const t = (text ?? '').trim()
+    if (!t) throw new WorkError(400, 'escreva o ajuste que você quer')
+    await this.d.store.update(id, (x) => {
+      const p = planOf(x)
+      return { ...x, plan: { ...p, origin: 'plan', status: 'revising', revisions: [...p.revisions, { text: t, at: now() }] } }
+    })
+    await this.send(id, `A pessoa pediu ajuste no plano:\n\n${t}\n\nRefaça o plano e mande inteiro de novo com POST /api/works/${id}/plan. Continue sem escrever nada até a aprovação.`)
     return this.detail(id)
   }
 
@@ -362,8 +433,12 @@ export class WorksService {
     const w = await this.record(id)
     if (w.closedAt) throw new WorkError(409, 'trabalho encerrado')
     if (w.draft) throw new WorkError(409, 'rascunho de produto novo: aceite as regras propostas antes (nada de worktree antes disso)')
-    if (w.proposal && w.proposal.status !== 'accepted') throw new WorkError(409, 'aceite a proposta antes: nada vai ao worktree antes da revisão e do aceite')
+    if (w.proposal && w.proposal.status !== 'accepted') throw new WorkError(409, `${PLAN_FIRST}: aceite a proposta antes — nada vai ao worktree antes da revisão e do aceite`, { plan: 'proposal' })
+    const approved = planOf(w)
+    if (approved.status !== 'accepted') throw new WorkError(409, `${PLAN_FIRST}: nada é preparado nem alterado antes do plano aprovado`, { plan: approved.status })
     if (!Array.isArray(repos) || !repos.length || repos.some((r) => !REPO_KEYS.includes(r))) throw new WorkError(400, `repos deve ser uma lista de ${REPO_KEYS.join(', ')}`)
+    const outside = repos.filter((r) => !approved.repos.includes(r))
+    if (outside.length) throw new WorkError(409, `${outside.join(', ')} não ${outside.length === 1 ? 'está' : 'estão'} no plano aprovado (o plano toca só ${approved.repos.join(', ')})`, { outside })
     const log: string[] = []
     const added: WorkRecord['worktrees'] = []
     for (const repo of [...new Set(repos)]) {
@@ -437,7 +512,7 @@ export class WorksService {
     })
     const rows = filter?.status ? details.filter((w) => w.status === filter.status) : details
     if (filter?.status) return rows
-    return rows.map(({ impact: _i, tests: _t, ship: _s, worktrees: _w, tasks: _ta, session: _se, ready: _r, runs: _ru, blockers: _b, rules: _rl, attachments: _a, proposal: _p, newProductRules: _n, ...w }) => w)
+    return rows.map(({ impact: _i, tests: _t, ship: _s, worktrees: _w, tasks: _ta, session: _se, ready: _r, runs: _ru, blockers: _b, rules: _rl, attachments: _a, proposal: _p, newProductRules: _n, workPlan: _wp, progress: _pg, ...w }) => w)
   }
 
   async detail(id: string): Promise<WorkDetail> {
@@ -489,6 +564,7 @@ export class WorksService {
     const sessionState = live?.state ?? stored?.state
     const pending = live ? live.pendingPermissions().length : 0
     const lastText = lastOperatorText(events)
+    const workPlan = planOf(w)
 
     const r = deriveStep({
       ship: w.ship,
@@ -499,7 +575,19 @@ export class WorksService {
       guardDenials: guardDenials(events),
       session: sessionState ? { state: sessionState, pendingPermissions: pending, lastOperatorText: lastText } : null,
       activity,
+      planWaiting: workPlan.status === 'proposed',
       ...(rules ? { rulesGate: { ok: rules.parity.every((p) => p.ok), blockers: rules.parity.flatMap((p) => p.blockers) } } : {}),
+    })
+
+    const messages = bySession.flatMap((x) => messagesFromEvents(x.events, x.s))
+    const progress = progressOf({
+      plan: workPlan,
+      worktrees: infos.length,
+      changedFiles: infos.reduce((n, i) => n + i.files.length, 0),
+      readyClosed: r.step >= 5,
+      ...(w.ship ? { ship: w.ship } : {}),
+      ...(w.publishedAt ? { publishedAt: w.publishedAt } : {}),
+      reads: readsOf(messages, this.d.roots),
     })
 
     return {
@@ -525,7 +613,7 @@ export class WorksService {
         model: live?.model ?? stored?.model ?? w.operatorConfig?.model ?? 'claude',
         permissionMode: (live?.permissionMode ?? w.operatorConfig?.permissionMode ?? this.d.operator.permissionMode ?? 'auto') as OperatorPermissionMode,
         state: pending ? 'waiting' : sessionState && ['running', 'queued', 'starting'].includes(sessionState) ? 'streaming' : 'idle',
-        messages: bySession.flatMap((x) => messagesFromEvents(x.events, x.s)),
+        messages,
       },
       ready: r.ready,
       runs: w.runs,
@@ -533,6 +621,8 @@ export class WorksService {
       ...(rules ? { rules } : {}),
       ...(w.attachments?.length ? { attachments: w.attachments.map(({ n, name, size, kind, warnings }) => ({ n, name, size, kind, warnings })) } : {}),
       ...(w.proposal ? { proposal: w.proposal } : {}),
+      workPlan,
+      progress,
       ...(w.newProduct?.name && w.newProduct.slug ? { newProduct: { name: w.newProduct.name, slug: w.newProduct.slug, ...(w.newProduct.modality ? { modality: w.newProduct.modality } : {}), ...(w.newProduct.baseFamily ? { baseFamily: w.newProduct.baseFamily } : {}) } } : {}),
       ...(w.newProduct?.rules && !w.draft ? { newProductRules: { rules: w.newProduct.rules, gaps: w.newProduct.gaps } } : {}),
     }

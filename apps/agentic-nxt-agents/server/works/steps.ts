@@ -35,6 +35,8 @@ export interface StepInput {
   session: { state: string; pendingPermissions: number; lastOperatorText?: string } | null
   /** Estado do plano no `activity` do kb-harness (herdr, sessões, git). */
   activity?: string
+  /** O operador mandou o plano e ele espera a decisão da pessoa (o operador fica parado). */
+  planWaiting?: boolean
   /** Só trabalho `regras`: rules-parity do worktree nos geradores tocados. */
   rulesGate?: { ok: boolean; blockers: string[] }
 }
@@ -101,6 +103,7 @@ export function deriveStep(i: StepInput): StepResult {
   if (step === 7) status = 'published'
   else if (step === 6) status = 'ready-to-ship'
   else if (s && s.pendingPermissions > 0) status = 'waiting-human'
+  else if (i.planWaiting) status = 'waiting-human'
   else if (s && ['running', 'queued', 'starting'].includes(s.state)) status = 'working'
   else if (step === 5) status = 'ready-to-validate'
   else if (i.activity === 'working') status = 'working'

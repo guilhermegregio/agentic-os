@@ -101,6 +101,13 @@ function fakeSessions() {
 
 const NET = { incoming: { socket: { remoteAddress: '100.64.0.9' } } }
 
+
+/** O operador manda o plano e a pessoa aprova (sem isso o app não prepara nem deixa escrever). */
+async function approvePlan(svc: WorksService, id: string, repos: ('app' | 'mastra' | 'agents')[]) {
+  await svc.sendPlan(id, { change: ['muda o treino do aluno'], why: 'pedido da pessoa', repos, files: [], test: ['gerar os cenários'] })
+  await svc.approvePlan(id)
+}
+
 async function setup() {
   const sb = await sandbox()
   const sessions = fakeSessions()
@@ -179,6 +186,7 @@ test('pedir ajuste com anexos: ficam na pasta do trabalho, o operador recebe a l
   assert.equal((await t.call('POST', '/api/works', { text: 'de novo', attachments: [x] })).status, 400)
 
   // worktree: a conversa reabre lá com a pasta de anexos nas additionalDirectories (só leitura)
+  await approvePlan(t.svc, id, ['agents'])
   await t.svc.prepare(id, ['agents'])
   await new Promise((res) => setTimeout(res, 50))
   const moved = t.created.at(-1)!

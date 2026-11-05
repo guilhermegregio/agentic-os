@@ -38,6 +38,15 @@ const ok = async (method: 'GET' | 'POST' | 'DELETE', path: string, o: Parameters
 }
 
 /** Entra com o token já salvo no aparelho (como quem colou antes) e abre `path`. */
+/** Plano mandado e aprovado pela API (loopback = operador interno): sem isso o app não prepara. */
+async function approvePlan(id: string, repos: string[]) {
+  await ok('POST', `/api/works/${id}/plan`, {
+    loopback: true,
+    data: { change: ['Muda o treino do avançado com lesão.'], why: 'pedido do e2e', repos, files: [], test: ['Gerar os cenários no ar × neste trabalho.'] },
+  })
+  await ok('POST', `/api/works/${id}/plan/approve`, { loopback: true })
+}
+
 async function as(page: Page, token: string, path = '/') {
   await page.goto('/entrar')
   await page.evaluate(([k, t]) => localStorage.setItem(k, t), [TOKEN_KEY, token] as const)
@@ -56,6 +65,7 @@ test.beforeAll(async () => {
   // um trabalho em "Pronto p/ produção" que toca nxtapp-vps e nxt-training-agents (pela máquina, como operador)
   const w = (await ok('POST', '/api/works', { loopback: true, data: { text: ASK } })) as { id: string }
   workId = w.id
+  await approvePlan(workId, ['agents', 'mastra'])
   await ok('POST', `/api/works/${workId}/prepare`, { loopback: true, data: { repos: ['agents', 'mastra'] } })
   await ok('POST', `/api/__e2e/works/${workId}/operate`, { loopback: true })
   const v = (await ok('POST', `/api/works/${workId}/validate`, { loopback: true })) as { step: number }
@@ -396,6 +406,7 @@ test('Publicar (receita falsa do e2e): dry-run sem mudar nada → confirmar pelo
 test('Publicar trabalho só em nxt-training-agents (receita falsa): dry-run → confirmação → log → aviso de sincronização → trabalho sync', async ({ page }) => {
   // trabalho em "Pronto p/ produção" que só toca nxt-training-agents
   const w = (await ok('POST', '/api/works', { loopback: true, data: { text: 'skill do avançado com lesão: nota sobre ombro' } })) as { id: string }
+  await approvePlan(w.id, ['agents'])
   await ok('POST', `/api/works/${w.id}/prepare`, { loopback: true, data: { repos: ['agents'] } })
   await ok('POST', `/api/__e2e/works/${w.id}/operate`, { loopback: true })
   expect(((await ok('POST', `/api/works/${w.id}/validate`, { loopback: true })) as { step: number }).step).toBe(6)

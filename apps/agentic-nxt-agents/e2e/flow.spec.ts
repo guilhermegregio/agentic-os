@@ -22,6 +22,18 @@ const api = async <T>(request: APIRequestContext, method: 'GET' | 'POST', path: 
   return (await r.json()) as T
 }
 
+/** Plano do trabalho mandado (como o operador faz) e aprovado (como a pessoa faz): sem isso o app não prepara. */
+const approvePlan = async (request: APIRequestContext, id: string, repos: string[]) => {
+  await api(request, 'POST', `/api/works/${id}/plan`, {
+    change: ['O avançado com lesão de ombro deixa de receber desenvolvimento na semana 3.'],
+    why: 'O desenvolvimento força o ombro com lesão.',
+    repos: repos.map((repo) => ({ repo, why: 'onde a regra do treino mora' })),
+    files: [],
+    test: ['Gerar os cenários no ar × neste trabalho.'],
+  })
+  await api(request, 'POST', `/api/works/${id}/plan/approve`)
+}
+
 test('pedir ajuste cria o trabalho e o guard nega deploy e escrita na main', async ({ page }) => {
   await page.goto('/')
   // legenda (com os ícones do Shell) e o aviso do guard, em qualquer tela
@@ -46,6 +58,7 @@ test('pedir ajuste cria o trabalho e o guard nega deploy e escrita na main', asy
 
 test('operador prepara os worktrees só nos repos tocados e o trabalho chega em "Sua validação"', async ({ page, request }) => {
   // o operador de verdade faz isso pela API (é o que o system prompt manda)
+  await approvePlan(request, workId, ['agents', 'mastra'])
   const prep = await api<{ worktrees: { repo: string; path: string }[] }>(request, 'POST', `/api/works/${workId}/prepare`, { repos: ['agents', 'mastra'] })
   expect(prep.worktrees.map((w) => w.repo).sort()).toEqual(['agents', 'mastra'])
   await api(request, 'POST', `/api/__e2e/works/${workId}/operate`)

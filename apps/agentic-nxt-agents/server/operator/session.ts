@@ -5,6 +5,7 @@ import type { AgentSession, SessionExtras, SessionManager, UiEvent } from '@agen
 import { REPO_NAMES, type Roots } from '@agentic-os/nxt-domain'
 import type { SessionMessage, WorkRecord } from '../works/types.js'
 import type { OperatorPermissionMode } from '../boot/config.js'
+import { PLAN_FIRST, planGateOf, planHowTo, planOf, type PlanGate } from '../works/plan.js'
 import { createGuard, GUARD_PREFIX } from './guard.js'
 
 /**
@@ -26,6 +27,11 @@ export interface OperatorDeps {
   token?: string
   /** Worktrees atuais do trabalho (o guard consulta a cada chamada de ferramenta). */
   worktreesOf: (workId: string) => string[]
+  /**
+   * Plano atual do trabalho (aceito? repos?) — o guard consulta a cada chamada: sem plano
+   * aceito nega toda escrita; com plano, só nos worktrees dos repos dele.
+   */
+  planGate?: (workId: string) => PlanGate | undefined
   /**
    * Modo de permissão das sessões do operador (default `auto`: um classificador decide
    * cada ferramenta, sem parar para perguntar). O guard de deploy roda antes, como hook.
@@ -72,19 +78,34 @@ export function workContext(w: WorkRecord, deps: Pick<OperatorDeps, 'apiBase' | 
 - mains (só leitura): ${Object.entries(deps.roots).map(([k, p]) => `${k}=${p}`).join(', ')}
 - chame o app com o token:${auth || ' (sem token)'}
 `
+  const plan = planOf(w)
   const prep =
-    w.proposal && w.proposal.status !== 'accepted'
+    plan.status !== 'accepted' && !w.proposal
       ? `
+### Primeiro investigar, depois o plano — e PARAR
+Nada é escrito antes do plano aprovado: o guard nega Edit/Write e todo Bash que escreve
+(em qualquer repo, worktree ou pasta) e o app recusa preparar worktree ("${PLAN_FIRST}").
+${plan.status === 'proposed' ? '\nO plano já foi mandado: **espere** a pessoa aprovar ou pedir ajuste. Não escreva nada.\n' : plan.status === 'revising' ? '\nA pessoa pediu ajuste: refaça o plano e mande inteiro de novo.\n' : ''}
+1. Investigue **só lendo** o que está no ar (as mains abaixo).
+2. Mande o plano pela API (abaixo) e **pare**.
+3. Só depois do aceite (o app te avisa na conversa): prepare os worktrees dos repos do
+   plano com \`POST ${deps.apiBase}/api/works/${w.id}/prepare\` e altere só neles.
+
+${planHowTo(w.id, deps.apiBase, auth)}
+`
+      : w.proposal && w.proposal.status !== 'accepted'
+        ? `
 ### Antes do aceite, nada de worktree
 Este trabalho espera a sua **proposta** e o aceite da pessoa. O app recusa preparar
 worktree antes disso. Mande a proposta com \`POST ${deps.apiBase}/api/works/${w.id}/proposal\`.
 `
-      : `
-### Preparar os worktrees (só nos repos que o trabalho toca)
-Decida quais repos o pedido toca (\`app\`, \`mastra\`, \`agents\`) e peça ao app:
+        : `
+### Plano aprovado: preparar os worktrees (só nos repos do plano)
+O plano aprovado toca: ${plan.repos.map((r) => `\`${r}\``).join(', ') || '(nenhum)'}. Peça ao app os worktrees desses repos
+(o guard nega escrita em repo fora do plano):
 
 \`\`\`
-http --ignore-stdin POST ${deps.apiBase}/api/works/${w.id}/prepare repos:='["agents","mastra"]'${auth}
+http --ignore-stdin POST ${deps.apiBase}/api/works/${w.id}/prepare repos:='${JSON.stringify(plan.repos)}'${auth}
 \`\`\`
 
 O app cria os worktrees com a branch acima (layout do \`wtree\`), abre o plano kb se
@@ -113,7 +134,7 @@ function extrasFor(w: WorkRecord, deps: OperatorDeps, cwd: string, additionalDir
   return {
     additionalDirectories,
     systemPromptAppend: systemPromptFor(w, deps),
-    guard: createGuard({ cwd, writableRoots: () => deps.worktreesOf(w.id) }),
+    guard: createGuard({ cwd, writableRoots: () => deps.worktreesOf(w.id), plan: () => deps.planGate?.(w.id) ?? planGateOf(w) }),
   }
 }
 

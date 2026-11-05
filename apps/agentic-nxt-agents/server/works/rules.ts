@@ -84,7 +84,7 @@ export function rulesBrief(w: Pick<WorkRecord, 'id'> & { rules: WorkRules }): st
   parts.push(
     [
       'Como fazer:',
-      `1. Prepare os worktrees só nos repos do checklist: ${repos.join(', ') || '(nenhum)'} (POST /api/works/${w.id}/prepare).`,
+      `1. Com o plano aprovado, prepare os worktrees só nos repos do checklist: ${repos.join(', ') || '(nenhum)'} (POST /api/works/${w.id}/prepare). Sem plano aprovado ainda (trabalho aberto sem proposta): mande antes o plano em POST /api/works/${w.id}/plan — o change-set em linguagem simples, esses repos e como vai testar — e pare até a pessoa aprovar.`,
       `2. Ordem segura: ${r.hasSource || r.mode === 'consolidar' ? 'fonte única primeiro, depois ' : ''}script → skill → lesão → vídeo → n8n.`,
       `3. Rode \`pnpm verify\` no script tocado (\`packages/${g.script}\` do nxtapp-vps)${g.skill ? ` e os evals da skill \`${g.skill}\`` : ''}.`,
       '4. Se a lista curada mudou: refaça o catálogo de vídeos (`apps/nxt-agents/scripts/build-exercise-catalog.ts`) e reempacote o `.skill` (`dist/*.skill`) — tudo no worktree.',

@@ -50,6 +50,8 @@ const EXPECTED: Record<string, string> = {
   'GET /api/lab/catalog': 'ver',
   'GET /api/lab/targets': 'ver',
   'GET /api/lab/mastra': 'ver',
+  'POST /api/lab/mastra/restart': 'lab:mastra',
+  'POST /api/lab/mastra/stop': 'lab:mastra',
   'GET /api/lab/presets': 'ver',
   'POST /api/lab/presets': 'lab:script',
   'DELETE /api/lab/presets/:id': 'lab:script',

@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { after, test } from 'node:test'
 import type { Roots } from '@agentic-os/nxt-domain'
 import type { TargetOption } from '../types.js'
-import { callWorkflow, checkDatabaseUrl, createMastraRunner, ensureMastra, preflight, workflowInput, type MastraDeps } from './mastra.js'
+import { callWorkflow, checkDatabaseUrl, createMastraRunner, ensureMastra, mastraStatus, preflight, restartMastra, stopMastra, workflowInput, type MastraDeps } from './mastra.js'
 
 const tmp = mkdtempSync(join(tmpdir(), 'lab-mastra-'))
 after(() => rmSync(tmp, { recursive: true, force: true }))
@@ -176,4 +176,52 @@ test('ensureMastra: processo novo que não responde no prazo é encerrado (não 
   } as unknown as MastraDeps
   await assert.rejects(ensureMastra('/r', {}, deps), /foi encerrado/)
   assert.deepEqual(stopped, ['p9'])
+})
+
+test('restartMastra: derruba o processo da raiz e sobe outro compilando os scripts', async () => {
+  const procs: { id: string; label: string; status: string; port: number; startedAt: number }[] = [
+    { id: 'p1', label: 'lab-mastra /r', status: 'running', port: 4312, startedAt: Date.now() - 60_000 },
+    { id: 'px', label: 'lab-mastra /outra', status: 'running', port: 4311, startedAt: Date.now() - 60_000 },
+  ]
+  const cmds: string[] = []
+  const deps = {
+    procs: {
+      list: async () => procs.filter((p) => p.status === 'running'),
+      start: async (x: { cmd: string; port: number; label: string }) => {
+        cmds.push(x.cmd)
+        procs.push({ id: 'p2', label: x.label, status: 'running', port: x.port, startedAt: Date.now() })
+        return { id: 'p2' }
+      },
+      stop: (id: string) => {
+        const p = procs.find((x) => x.id === id)
+        if (p) p.status = 'exited'
+      },
+      tail: async () => ({ log: ['ready'], lines: 1 }),
+    },
+    dataDir: tmp,
+    mainRoots: {},
+    fetch: (async () => new Response('{}')) as typeof fetch,
+    portUp: async (port: number) => port === 4311,
+    readyTimeoutMs: 50,
+    pollMs: 5,
+  } as unknown as MastraDeps
+  const st = await restartMastra('/r', {}, deps)
+  assert.equal(procs.find((p) => p.id === 'p1')?.status, 'exited')
+  assert.equal(procs.find((p) => p.id === 'px')?.status, 'running')
+  assert.match(cmds[0], /nx run-many -t build --exclude=nxt-agents .*&& exec pnpm nx run nxt-agents:dev/)
+  assert.deepEqual([st.state, st.procId, st.port, st.log], ['no ar', 'p2', 4312, ['ready']])
+})
+
+test('mastraStatus: parado sem processo; travado depois do prazo sem responder; stopMastra derruba', async () => {
+  const procs = [{ id: 'p1', label: 'lab-mastra /r', status: 'running', port: 4312, startedAt: Date.now() - 86_400_000 }]
+  const deps = {
+    procs: { list: async () => procs.filter((p) => p.status === 'running'), stop: (id: string) => procs.forEach((p) => p.id === id && (p.status = 'exited')), tail: async () => ({ log: ['preso'], lines: 1 }) },
+    fetch: (async () => Promise.reject(new Error('ECONNREFUSED'))) as unknown as typeof fetch,
+    readyTimeoutMs: 1000,
+  } as unknown as MastraDeps
+  assert.equal((await mastraStatus('/outra', deps)).state, 'parado')
+  const st = await mastraStatus('/r', deps)
+  assert.deepEqual([st.state, st.log], ['travado', ['preso']])
+  assert.equal(await stopMastra('/r', deps), true)
+  assert.equal((await mastraStatus('/r', deps)).state, 'parado')
 })

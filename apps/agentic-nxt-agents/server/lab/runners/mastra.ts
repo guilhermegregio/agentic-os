@@ -137,7 +137,7 @@ export type MastraDeps = {
   fetch?: typeof fetch
   processEnv?: NodeJS.ProcessEnv
   portUp?: (port: number, host?: string) => Promise<boolean>
-  /** Teto para o Mastra responder depois de subir (default 180s). */
+  /** Teto para o Mastra responder depois de subir (default 300s). */
   readyTimeoutMs?: number
   /** Teto de um run (default 10 min) e intervalo do poll (default 2s). */
   runTimeoutMs?: number
@@ -145,6 +145,14 @@ export type MastraDeps = {
 }
 
 const ALIVE = new Set(['starting', 'up', 'running'])
+/**
+ * Compila os pacotes de script (todo projeto menos o `nxt-agents`; `main: dist/`) antes do `mastra dev`: o
+ * Mastra só sobe com todos compilados, e o dist velho geraria o treino antigo. O cache do
+ * Nx deixa isso quase instantâneo quando nada mudou.
+ */
+export const MASTRA_START = `NX_TUI=false pnpm nx run-many -t build --exclude=nxt-agents --outputStyle=static && exec pnpm nx run nxt-agents:dev --outputStyle=static`
+/** Prazo para o Mastra responder depois de subir (compilar + montar o servidor). */
+export const MASTRA_READY_MS = 300_000
 const labelOf = (root: string) => `lab-mastra ${root}`
 
 /**
@@ -155,7 +163,7 @@ const labelOf = (root: string) => `lab-mastra ${root}`
 export async function ensureMastra(root: string, env: Record<string, string>, deps: MastraDeps): Promise<string> {
   const up = deps.portUp ?? portUp
   const f = deps.fetch ?? fetch
-  const readyMs = deps.readyTimeoutMs ?? 180_000
+  const readyMs = deps.readyTimeoutMs ?? MASTRA_READY_MS
   const ready = async (base: string) => {
     try {
       return (await f(`${base}/api/workflows`, { signal: AbortSignal.timeout(3000) })).ok
@@ -191,7 +199,7 @@ export async function ensureMastra(root: string, env: Record<string, string>, de
   const started = await deps.procs.start({
     project: 'nxtapp-vps',
     cwd: root,
-    cmd: `set -a && . ${shq(envFile)} && set +a && exec pnpm nx run nxt-agents:dev --outputStyle=static`,
+    cmd: `set -a && . ${shq(envFile)} && set +a && ${MASTRA_START}`,
     mode: 'serve',
     label: labelOf(root),
     port,
@@ -201,6 +209,44 @@ export async function ensureMastra(root: string, env: Record<string, string>, de
   // não deixa um processo travado para a próxima tentativa reaproveitar
   if (started && typeof (started as { id?: unknown }).id === 'string') await Promise.resolve(deps.procs.stop((started as { id: string }).id)).catch(() => {})
   throw new LabError(`o Mastra local não respondeu em ${base} em ${readyMs / 1000}s — o processo foi encerrado; veja o log do processo "${labelOf(root)}" e tente de novo`, 503)
+}
+
+export type MastraState = 'parado' | 'subindo' | 'no ar' | 'travado'
+export type MastraStatus = { root: string; state: MastraState; procId?: string; port?: number; startedAt?: string; url?: string; log: string[] }
+
+const liveOf = async (root: string, deps: Pick<MastraDeps, 'procs'>) =>
+  (await deps.procs.list()).find((p) => p.label === labelOf(root) && ALIVE.has(String(p.status)) && p.port)
+
+/** Estado do Mastra do Lab desta raiz, com o fim do log (para diagnosticar sem abrir o host). */
+export async function mastraStatus(root: string, deps: Pick<MastraDeps, 'procs' | 'fetch' | 'readyTimeoutMs'>, logLines = 40): Promise<MastraStatus> {
+  const live = await liveOf(root, deps)
+  if (!live?.port) return { root, state: 'parado', log: [] }
+  const url = `http://127.0.0.1:${live.port}`
+  let ok = false
+  try {
+    ok = (await (deps.fetch ?? fetch)(`${url}/api/workflows`, { signal: AbortSignal.timeout(3000) })).ok
+  } catch {
+    ok = false
+  }
+  const startedAt = typeof live.startedAt === 'number' ? live.startedAt : 0
+  const state: MastraState = ok ? 'no ar' : Date.now() - startedAt > (deps.readyTimeoutMs ?? MASTRA_READY_MS) ? 'travado' : 'subindo'
+  const log = await deps.procs.tail(live.id, logLines).then((t) => t.log, () => [])
+  return { root, state, procId: live.id, port: live.port, startedAt: startedAt ? new Date(startedAt).toISOString() : undefined, url, log }
+}
+
+/** Encerra o Mastra do Lab desta raiz (se houver). */
+export async function stopMastra(root: string, deps: Pick<MastraDeps, 'procs'>): Promise<boolean> {
+  const live = await liveOf(root, deps)
+  if (!live) return false
+  await Promise.resolve(deps.procs.stop(live.id))
+  return true
+}
+
+/** Derruba, recompila os scripts e sobe de novo; espera responder (ou explica por que não). */
+export async function restartMastra(root: string, env: Record<string, string>, deps: MastraDeps): Promise<MastraStatus> {
+  await stopMastra(root, deps)
+  await ensureMastra(root, env, deps)
+  return mastraStatus(root, deps)
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))

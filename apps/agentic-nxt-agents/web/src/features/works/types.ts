@@ -9,7 +9,7 @@ export type WorkStatus = 'working' | 'waiting-human' | 'idle' | 'stale' | 'ready
  * Passos de um trabalho, em linguagem simples. "Pronto p/ produção" = validado por
  * você, esperando merge + deploy (que o agent não faz). "No ar" = já está na main.
  */
-export const WORK_STEPS = ['Pedido', 'Plano', 'Alterando', 'Testando', 'Sua validação', 'Pronto p/ produção', 'No ar'] as const
+export const WORK_STEPS = ['Investigar', 'Plano', 'Alterando', 'Testar', 'Sua validação', 'Pronto para produção', 'No ar'] as const
 
 export type ImpactPlace = 'anamnese' | 'preferencias' | 'resumo' | 'mastra' | 'skill' | 'script' | 'cards'
 

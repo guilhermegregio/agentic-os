@@ -30,7 +30,8 @@ const pending = (rows: TestRow[]) => rows.some((r) => running(r) || !!r.weeks?.s
 /** "3 · Testar e comparar": cada cenário do produto no ar (main) × um trabalho, com o veredito. */
 export function TestsView({ product: initial }: { product: Product }) {
   const active = initial.works.filter((w) => w.step < 7)
-  const [choice, setChoice] = useState<string | undefined>(undefined)
+  // `?work=<id>`: atalho "testar com este trabalho" do detalhe já aponta para o worktree
+  const [choice, setChoice] = useState<string | undefined>(() => new URLSearchParams(window.location.search).get('work') ?? undefined)
   const wanted = choice === MAIN ? undefined : choice
   const { data, reload } = useApi(() => getProduct(initial.id, wanted), [initial.id, wanted])
   const p = data ?? initial

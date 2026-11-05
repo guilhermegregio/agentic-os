@@ -9,6 +9,7 @@ import { useApi } from '~/lib/use-api'
 import { closeWork, getWork, publishWork, validateWork } from './api'
 import { kindMeta, placeLabel, statusMeta } from './meta'
 import { DeployBtn, PublishLink, useDeployStatus } from './deploy-guard'
+import { FlowTop, TestShortcut } from './FlowTop'
 import { AttachmentsCard, NewProductCard, ProposalCard } from './ProposalCard'
 import { RulesWorkPanel } from './RulesWorkPanel'
 import { SessionPanel } from './SessionPanel'
@@ -47,12 +48,20 @@ export function WorkDetailPage() {
             <span className="inline-flex items-center gap-1.5">
               <Dot tone={statusMeta[w.status].tone} pulse={statusMeta[w.status].pulse} /> {statusMeta[w.status].label}
             </span>
-            <span className="text-muted-foreground">·</span>
-            <Mono>{w.branch}</Mono>
-            <span className="text-muted-foreground">·</span>
-            <span className="text-muted-foreground">
-              plano <span className="text-foreground">{w.plan.vault}/{w.plan.id}</span>
-            </span>
+            {(!w.flow || w.worktrees.length > 0) && (
+              <>
+                <span className="text-muted-foreground">·</span>
+                <Mono>{w.branch}</Mono>
+              </>
+            )}
+            {!w.flow && (
+              <>
+                <span className="text-muted-foreground">·</span>
+                <span className="text-muted-foreground">
+                  plano <span className="text-foreground">{w.plan.vault}/{w.plan.id}</span>
+                </span>
+              </>
+            )}
             <span className="text-muted-foreground">· {ago(w.updatedAt)}</span>
           </div>
         </div>
@@ -62,7 +71,7 @@ export function WorkDetailPage() {
         </div>
       </div>
 
-      <StepCard w={w} onChange={(next) => (next ? setData(next) : reload())} />
+      {w.flow ? <FlowTop w={w} onChange={(next) => (next ? setData(next) : reload())} /> : <StepCard w={w} onChange={(next) => (next ? setData(next) : reload())} />}
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_420px]">
         <div className="space-y-5">
@@ -98,7 +107,7 @@ export function WorkDetailPage() {
                   ))}
                 </ul>
               ) : (
-                <span className="text-[15px] text-muted-foreground">Ainda não levantado — o plano vai listar.</span>
+                <span className="text-[15px] text-muted-foreground">{w.flow?.plan ? 'Está no plano, no topo da tela.' : 'Ainda não levantado — o plano vai listar.'}</span>
               )}
               {w.blockers && w.blockers.length > 0 && (
                 <div className="mt-3 rounded-md border border-warn/40 bg-warn/10 px-3 py-2 text-[13px] text-warn">
@@ -123,12 +132,14 @@ export function WorkDetailPage() {
                     <span className="flex-1">
                       {r.label}
                       {r.evidence && <span className="block text-[13px] text-muted-foreground">{r.evidence}</span>}
+                      {w.flow && r.id === 'r-tested' && !r.done && <TestShortcut w={w} />}
                     </span>
                   </li>
                 ))}
               </ul>
+              {w.flow && !w.ready.length && <p className="text-[15px] text-muted-foreground">O checklist aparece depois que você aprovar o plano.</p>}
               {w.tests && (
-                <Link to={`/products/${w.product}?tab=testar`} className="mt-3 flex items-center gap-2 rounded-md border border-border px-3 py-2 text-[13px] hover:border-primary/40">
+                <Link to={w.flow ? `/products/${w.product}?tab=testar&work=${w.id}` : `/products/${w.product}?tab=testar`} className="mt-3 flex items-center gap-2 rounded-md border border-border px-3 py-2 text-[13px] hover:border-primary/40">
                   <span className="text-muted-foreground">testes ({w.tests.scenarios} cenários):</span>
                   <Badge tone="ok">{w.tests.better} melhor</Badge>
                   <Badge tone="bad">{w.tests.worse} pior</Badge>

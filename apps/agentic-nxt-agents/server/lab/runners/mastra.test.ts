@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { after, test } from 'node:test'
 import type { Roots } from '@agentic-os/nxt-domain'
 import type { TargetOption } from '../types.js'
-import { callWorkflow, checkDatabaseUrl, createMastraRunner, preflight, workflowInput, type MastraDeps } from './mastra.js'
+import { callWorkflow, checkDatabaseUrl, createMastraRunner, ensureMastra, preflight, workflowInput, type MastraDeps } from './mastra.js'
 
 const tmp = mkdtempSync(join(tmpdir(), 'lab-mastra-'))
 after(() => rmSync(tmp, { recursive: true, force: true }))
@@ -119,4 +119,61 @@ test('workflowInput converte respostas numéricas e calcula semanas até a prova
   assert.equal(workflowInput(input).anamnese && (workflowInput(input).anamnese as Record<string, unknown>).weeklyDays, 4)
   const run = workflowInput({ ...input, product: 'running', anamnese: { modo: 'prova', dataProva: '2026-12-25', frequencia: '4' } }, '2026-10-30')
   assert.deepEqual(run.anamnese, { modo: 'prova', dataProva: '2026-12-25', frequencia: 4, semanasAteProva: 8 })
+})
+
+test('ensureMastra: processo vivo que responde é reaproveitado', async () => {
+  const started: unknown[] = []
+  const stopped: string[] = []
+  const deps = {
+    procs: {
+      list: async () => [{ id: 'p1', label: `lab-mastra /r`, status: 'running', port: 4312, startedAt: Date.now() - 86_400_000 }],
+      start: async (x: unknown) => (started.push(x), { id: 'p2' }),
+      stop: (id: string) => void stopped.push(id),
+    },
+    dataDir: tmp,
+    mainRoots: {},
+    fetch: (async () => new Response('{}')) as typeof fetch,
+    portUp: async () => false,
+    readyTimeoutMs: 50,
+    pollMs: 5,
+  } as unknown as MastraDeps
+  assert.equal(await ensureMastra('/r', {}, deps), 'http://127.0.0.1:4312')
+  assert.deepEqual([started.length, stopped], [0, []])
+})
+
+test('ensureMastra: processo travado (sem abrir a porta depois do prazo) é encerrado e um novo sobe', async () => {
+  const started: { port: number }[] = []
+  const stopped: string[] = []
+  const deps = {
+    procs: {
+      list: async () => [{ id: 'p1', label: `lab-mastra /r`, status: 'starting', port: 4312, startedAt: Date.now() - 86_400_000 }],
+      start: async (x: { port: number }) => (started.push(x), { id: 'p2' }),
+      stop: (id: string) => void stopped.push(id),
+    },
+    dataDir: tmp,
+    mainRoots: {},
+    // só o processo novo (4311) responde
+    fetch: (async (url: string) => (url.includes(':4311') ? new Response('{}') : Promise.reject(new Error('ECONNREFUSED')))) as unknown as typeof fetch,
+    portUp: async () => false,
+    readyTimeoutMs: 50,
+    pollMs: 5,
+  } as unknown as MastraDeps
+  assert.equal(await ensureMastra('/r', {}, deps), 'http://127.0.0.1:4311')
+  assert.deepEqual(stopped, ['p1'])
+  assert.equal(started[0].port, 4311)
+})
+
+test('ensureMastra: processo novo que não responde no prazo é encerrado (não fica para a próxima tentativa)', async () => {
+  const stopped: string[] = []
+  const deps = {
+    procs: { list: async () => [], start: async () => ({ id: 'p9' }), stop: (id: string) => void stopped.push(id) },
+    dataDir: tmp,
+    mainRoots: {},
+    fetch: (async () => Promise.reject(new Error('ECONNREFUSED'))) as unknown as typeof fetch,
+    portUp: async () => false,
+    readyTimeoutMs: 30,
+    pollMs: 5,
+  } as unknown as MastraDeps
+  await assert.rejects(ensureMastra('/r', {}, deps), /foi encerrado/)
+  assert.deepEqual(stopped, ['p9'])
 })

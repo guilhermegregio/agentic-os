@@ -154,18 +154,41 @@ const labelOf = (root: string) => `lab-mastra ${root}`
  */
 export async function ensureMastra(root: string, env: Record<string, string>, deps: MastraDeps): Promise<string> {
   const up = deps.portUp ?? portUp
+  const f = deps.fetch ?? fetch
+  const readyMs = deps.readyTimeoutMs ?? 180_000
+  const ready = async (base: string) => {
+    try {
+      return (await f(`${base}/api/workflows`, { signal: AbortSignal.timeout(3000) })).ok
+    } catch {
+      return false
+    }
+  }
+  const waitReady = async (base: string, deadline: number) => {
+    while (Date.now() < deadline) {
+      if (await ready(base)) return true
+      await sleep(deps.pollMs ?? 2000)
+    }
+    return false
+  }
+
   const all = await deps.procs.list()
   const live = all.find((p) => p.label === labelOf(root) && ALIVE.has(String(p.status)) && p.port)
-  if (live?.port) return `http://127.0.0.1:${live.port}`
+  if (live?.port) {
+    // reaproveita só se responde (ou ainda está dentro do prazo de subir); travado = reinicia
+    const base = `http://127.0.0.1:${live.port}`
+    const startedAt = typeof live.startedAt === 'number' ? live.startedAt : 0
+    if (await waitReady(base, Math.min(Date.now() + readyMs, startedAt + readyMs)) || (await ready(base))) return base
+    await Promise.resolve(deps.procs.stop(live.id)).catch(() => {})
+  }
 
-  const taken = new Set(all.filter((p) => ALIVE.has(String(p.status))).map((p) => p.port))
+  const taken = new Set(all.filter((p) => ALIVE.has(String(p.status)) && p.id !== live?.id).map((p) => p.port))
   let port = MASTRA_BASE_PORT
   while (taken.has(port) || (await up(port))) port++
   const envFile = join(deps.dataDir, 'lab', 'mastra-env', `${hashOf(root)}.env`)
   mkdirSync(join(deps.dataDir, 'lab', 'mastra-env'), { recursive: true })
   writeFileSync(envFile, Object.entries({ ...env, PORT: String(port) }).map(([k, v]) => `export ${k}=${shq(v)}`).join('\n') + '\n', { mode: 0o600 })
 
-  await deps.procs.start({
+  const started = await deps.procs.start({
     project: 'nxtapp-vps',
     cwd: root,
     cmd: `set -a && . ${shq(envFile)} && set +a && exec pnpm nx run nxt-agents:dev --outputStyle=static`,
@@ -174,18 +197,10 @@ export async function ensureMastra(root: string, env: Record<string, string>, de
     port,
   })
   const base = `http://127.0.0.1:${port}`
-  const f = deps.fetch ?? fetch
-  const deadline = Date.now() + (deps.readyTimeoutMs ?? 180_000)
-  while (Date.now() < deadline) {
-    try {
-      const r = await f(`${base}/api/workflows`, { signal: AbortSignal.timeout(3000) })
-      if (r.ok) return base
-    } catch {
-      /* ainda subindo */
-    }
-    await sleep(deps.pollMs ?? 2000)
-  }
-  throw new LabError(`o Mastra local não respondeu em ${base} em ${(deps.readyTimeoutMs ?? 180_000) / 1000}s — veja o log do processo "${labelOf(root)}"`, 503)
+  if (await waitReady(base, Date.now() + readyMs)) return base
+  // não deixa um processo travado para a próxima tentativa reaproveitar
+  if (started && typeof (started as { id?: unknown }).id === 'string') await Promise.resolve(deps.procs.stop((started as { id: string }).id)).catch(() => {})
+  throw new LabError(`o Mastra local não respondeu em ${base} em ${readyMs / 1000}s — o processo foi encerrado; veja o log do processo "${labelOf(root)}" e tente de novo`, 503)
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))

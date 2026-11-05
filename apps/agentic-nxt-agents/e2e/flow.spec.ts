@@ -34,6 +34,20 @@ const approvePlan = async (request: APIRequestContext, id: string, repos: string
   await api(request, 'POST', `/api/works/${id}/plan/approve`)
 }
 
+/**
+ * A pessoa testa com este trabalho: um cenário no ar × trabalho gerado sem o token do
+ * assistente (conta como teste seu). Sem isso, depois da última alteração, o app não deixa validar.
+ */
+const humanTest = async (request: APIRequestContext, id: string) => {
+  await new Promise((r) => setTimeout(r, 1_100)) // o commit do operate conta até o fim do segundo dele
+  await api(request, 'POST', '/api/lab/runs?wait=1', {
+    target: { kind: 'script', id: 'nxt-lift-advanced-lesao-script' },
+    source: { kind: 'worktree', workId: id },
+    input: { product: 'weight-training', anamnese: {}, semana: 3 },
+    batch: { scenarios: ['wt-adv-ombro'], semanas: [3], compareWithMain: true },
+  })
+}
+
 test('pedir ajuste cria o trabalho e o guard nega deploy e escrita na main', async ({ page }) => {
   await page.goto('/')
   // legenda (com os ícones do Shell) e o aviso do guard, em qualquer tela
@@ -62,6 +76,11 @@ test('operador prepara os worktrees só nos repos tocados e o trabalho chega em 
   const prep = await api<{ worktrees: { repo: string; path: string }[] }>(request, 'POST', `/api/works/${workId}/prepare`, { repos: ['agents', 'mastra'] })
   expect(prep.worktrees.map((w) => w.repo).sort()).toEqual(['agents', 'mastra'])
   await api(request, 'POST', `/api/__e2e/works/${workId}/operate`)
+  // sem um teste seu depois da última alteração, validar é recusado com o motivo
+  const refused = await request.post(`${API}/api/works/${workId}/validate`)
+  expect(refused.status()).toBe(409)
+  expect(((await refused.json()) as { error: string }).error).toMatch(/falta testar com este trabalho depois da última alteração/)
+  await humanTest(request, workId)
 
   await page.goto(`/works/${workId}`)
   await expect(page.getByText('Sua validação').first()).toBeVisible()
@@ -70,7 +89,7 @@ test('operador prepara os worktrees só nos repos tocados e o trabalho chega em 
   for (const step of ['Pedido', 'Plano', 'Alterando', 'Testando', 'Sua validação', 'Pronto p/ produção', 'No ar']) await expect(page.getByText(step, { exact: true }).first()).toBeVisible()
   await expect(page.getByText(ASK).first()).toBeVisible()
   await expect(page.getByText(/o que muda/i).first()).toBeVisible()
-  await expect(page.getByText(/Pronto para validar · 5\/5/)).toBeVisible()
+  await expect(page.getByText(/Pronto para validar · 6\/6/)).toBeVisible()
   await expect(page.getByText(/Entendi o pedido/).first()).toBeVisible()
   // detalhes técnicos (worktrees, diff, tasks) recolhidos por padrão
   const tech = page.getByRole('button', { name: /Detalhes técnicos/ })
@@ -87,7 +106,7 @@ test('Início: "Precisa de você" com a pergunta do operador e o trabalho em val
   // a frase é o que falta, derivada do passo/checklist — não a última fala crua do operador
   await expect(need.getByText(/^O assistente pergunta: .*tiro o desenvolvimento de vez ou só reduzo a carga\?$/)).toBeVisible()
   const mine = need.getByRole('link').filter({ hasText: workId })
-  await expect(mine.getByText(/^Pronto para você validar: checklist 5\/5 · /)).toBeVisible()
+  await expect(mine.getByText(/^Pronto para você validar: checklist 6\/6 · /)).toBeVisible()
   await expect(mine.getByText('Sua validação').first()).toBeVisible()
   await expect(need.getByText(/Entendi o pedido|Seguindo dentro do worktree/)).toHaveCount(0)
 })

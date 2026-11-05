@@ -23,6 +23,8 @@ import { mount } from './routes.js'
 import { WorksService, type PlanLike } from './service.js'
 import { deriveStep, type StepInput } from './steps.js'
 import { WorkStore } from './store.js'
+import { saveTestRun } from './test-runs.js'
+import { humanTestsFrom } from './testing.js'
 import type { WorkDetail } from './types.js'
 
 const RFX = fileURLToPath(new URL('../../../../packages/nxt-domain/src/rules/__fixtures__/', import.meta.url))
@@ -129,6 +131,7 @@ async function setup(clean: boolean) {
     worktrees: { create: (i) => worktrees.create(i), remove: (r, p, o) => worktrees.remove(r, p, o) },
     install: false,
     pairing: async () => ({ impact: [], blockers: [] }),
+    humanTests: humanTestsFrom(sb.data),
   })
   const app = new Hono()
   mount(app, svc)
@@ -210,6 +213,8 @@ test('mudar regras: prévia, trabalho regras com o change-set, gate do rules-par
   const tl = join(wt.mastra, 'packages/nxt-lift-beginer-lesao-script/src/data/tier-list.ts')
   writeFileSync(tl, readFileSync(tl, 'utf8').replace(`nome: 'Afundo BW', tier: 'B'`, `nome: 'Afundo BW', tier: 'A'`))
   commitAll(wt.mastra, 'script: afundo tier A')
+  // a pessoa testa com este trabalho depois da última alteração
+  saveTestRun(t.data, id, { by: 'human', at: new Date(Date.parse((await t.svc.detail(id)).lastChangeAt!) + 60_000).toISOString() })
   d = await t.svc.detail(id)
   assert.deepEqual(d.rules?.parity.map((p) => p.ok), [true], JSON.stringify(d.rules?.parity))
   assert.equal(d.step, 5, JSON.stringify(d.blockers))
@@ -284,6 +289,7 @@ test('passo do trabalho regras: rules-parity vermelho segura em Alterando; verde
     pairingBlockers: [],
     guardDenials: 0,
     session: { state: 'idle', pendingPermissions: 0 },
+    test: { lastChangeAt: '2026-11-05T10:00:00Z', lastHumanTestAt: '2026-11-05T10:20:00Z' },
   }
   const red = deriveStep({ ...ready, rulesGate: { ok: false, blockers: ['iniciante: falta alinhar a cópia skill (2 regra(s))'] } })
   assert.equal(red.step, 3)

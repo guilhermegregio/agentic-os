@@ -236,6 +236,12 @@ export type WorkDetail = Work & {
   workPlan: WorkPlan
   /** As 7 etapas do fluxo (Investigar … No ar) com o texto de cada uma. */
   progress: WorkProgress
+  /** Última alteração nos worktrees: o commit ou arquivo não commitado mais recente. */
+  lastChangeAt?: string
+  /** Seu último teste com este trabalho (cenário gerado por uma pessoa na tela Testar; o assistente não conta). */
+  lastHumanTestAt?: string
+  /** Tela Testar do produto já apontada para o trabalho (no ar × este trabalho). */
+  testLink: string
   /** `novo-produto`: as regras aceitas e as lacunas que ficaram. */
   newProductRules?: { rules: ProductRulesDraft; gaps: RulesGap[] }
 }

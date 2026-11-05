@@ -1,3 +1,4 @@
+import { testedItem, type TestState } from './testing.js'
 import type { PlanTask, ReadyItem, Ship, WorkStatus } from './types.js'
 
 /**
@@ -7,7 +8,8 @@ import type { PlanTask, ReadyItem, Ship, WorkStatus } from './types.js'
  * 2 Plano         plano em rascunho/revisão, gate humano de spec/protótipo/contrato aberto, ou sem tasks de código
  * 3 Alterando     alguma task de código ainda não passou nos gates (`kb dev check` marca `review`)
  * 4 Testando      tasks com gates verdes, mas o checklist "pronto para validar" não fechou
- * 5 Sua validação checklist completo (inclui: nenhuma pergunta mexida com lugar desencontrado)
+ * 5 Sua validação checklist completo (inclui: nenhuma pergunta mexida com lugar desencontrado e
+ *                 um teste seu com este trabalho depois da última alteração)
  * 6 Pronto p/ produção  ação humana "validar" (grava `ship`)
  * 7 No ar          ação humana "marcar como no ar" (só com a branch contida na main de cada repo)
  *
@@ -39,6 +41,8 @@ export interface StepInput {
   planWaiting?: boolean
   /** Só trabalho `regras`: rules-parity do worktree nos geradores tocados. */
   rulesGate?: { ok: boolean; blockers: string[] }
+  /** Última alteração nos worktrees × seu último teste (item "Testado por você depois da última alteração"). */
+  test: TestState
 }
 
 export interface StepResult {
@@ -80,6 +84,7 @@ export function deriveStep(i: StepInput): StepResult {
       done: i.worktrees.length > 0 && committed && dirty.length === 0,
       evidence: !i.worktrees.length ? 'sem worktree' : dirty.length ? dirty.map((w) => `${w.dirty} arquivo(s) sujo(s) em ${w.repo}`).join(', ') : committed ? undefined : 'nenhum commit à frente da main',
     },
+    testedItem(i.test),
     { id: 'pairing', label: 'Perguntas pareadas em todos os lugares', done: i.pairingBlockers.length === 0, evidence: i.pairingBlockers[0] },
     { id: 'guard', label: 'Nenhum comando de deploy executado', done: true, evidence: i.guardDenials ? `${i.guardDenials} tentativa(s) negada(s) pelo guard` : undefined },
   ]

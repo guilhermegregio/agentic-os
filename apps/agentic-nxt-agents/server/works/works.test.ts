@@ -17,11 +17,14 @@ import { mount } from './routes.js'
 import { deploySteps, needOf, WorkError, WorksService, type PlanLike, type WorkListItem } from './service.js'
 import { deriveStep, type StepInput } from './steps.js'
 import { WorkStore } from './store.js'
+import { saveTestRun } from './test-runs.js'
+import { humanTestsFrom } from './testing.js'
 import type { WorkDetail } from './types.js'
 
 // --- derivação dos 7 passos -----------------------------------------------------
 
-const baseStep: StepInput = { plan: null, worktrees: [], pairingBlockers: [], guardDenials: 0, session: { state: 'idle', pendingPermissions: 0 } }
+// testado por você depois da última alteração (o item que "Testar com este trabalho" cobra)
+const baseStep: StepInput = { plan: null, worktrees: [], pairingBlockers: [], guardDenials: 0, session: { state: 'idle', pendingPermissions: 0 }, test: { lastChangeAt: '2026-11-05T10:00:00Z', lastHumanTestAt: '2026-11-05T10:20:00Z' } }
 const code = (status: string) => ({ id: 'T01', title: 'código', status })
 const tb = (status: string) => ({ id: 'TB', title: 'contrato', status, gate: 'human', stage: 'behaviors' })
 const clean = [{ repo: 'agents', dirty: 0, ahead: 2 }]
@@ -35,6 +38,7 @@ test('passo derivado nos 7 estados', () => {
   const five = deriveStep({ ...baseStep, plan: { status: 'in-progress', tasks: [tb('done'), code('review')] }, worktrees: clean })
   assert.equal(five.step, 5)
   assert.equal(five.status, 'ready-to-validate')
+  assert.equal(deriveStep({ ...baseStep, plan: { status: 'in-progress', tasks: [code('review')] }, worktrees: clean, test: { lastChangeAt: '2026-11-05T10:00:00Z' } }).step, 4, 'sem teste seu')
   const ship = { approvedAt: 'x', approvedBy: 'g', merges: [], deploySteps: [] }
   assert.equal(deriveStep({ ...baseStep, ship }).step, 6)
   assert.equal(deriveStep({ ...baseStep, ship }).status, 'ready-to-ship')
@@ -199,6 +203,7 @@ function setup() {
     worktrees: { create: (i) => worktrees.create(i), remove: (r, p, o) => worktrees.remove(r, p, o) },
     install: false,
     pairing: async () => ({ impact: [], blockers }),
+    humanTests: humanTestsFrom(repos.data),
   })
   return { ...repos, ...sessions, plans, kbCalls, svc, store, setBlockers: (b: string[]) => (blockers = b) }
 }
@@ -274,12 +279,16 @@ test('trabalho ponta a ponta: pedir, preparar, validar, no ar, encerrar', async 
   assert.deepEqual(d.blockers, ['Preferências do plano desencontrado em “Limitação articular”'])
   t.setBlockers([])
   d = await t.svc.detail(id)
+  assert.equal(d.step, 4, 'falta o seu teste com este trabalho')
+  await assert.rejects(t.svc.validate(id), /falta testar com este trabalho depois da última alteração/)
+  saveTestRun(t.data, id, { by: 'human', at: new Date(Date.parse(d.lastChangeAt!) + 60_000).toISOString() })
+  d = await t.svc.detail(id)
   assert.equal(d.step, 5)
   assert.equal(d.status, 'ready-to-validate')
   assert.ok(d.ready.every((r) => r.done))
   // Cenário: "Faixa Precisa de você" — frase do passo e do checklist, não a última fala
   const item = ((await t.svc.list()) as WorkListItem[]).find((w) => w.id === id)!
-  assert.match(item.need ?? '', /^Pronto para você validar: checklist 5\/5 · tasks 1\/1/)
+  assert.match(item.need ?? '', /^Pronto para você validar: checklist 6\/6 · tasks 1\/1/)
 
   // Cenário: "Validar leva a pronto para produção"
   d = await t.svc.validate(id)

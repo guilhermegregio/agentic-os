@@ -11,6 +11,7 @@ import { OPERATOR_MODELS, type OperatorConfig } from './types.js'
 import { OPERATOR_PERMISSION_MODES } from '../boot/config.js'
 import { accessOf, need, OPERATOR_ID } from '../access/access.js'
 import { planGateOf, planOf } from './plan.js'
+import { humanTestsFrom } from './testing.js'
 
 /**
  * Feature Trabalhos: lista/detalhe (passo derivado), "pedir ajuste" (com anexos),
@@ -61,6 +62,7 @@ export function depsFrom(ctx: AppContext): WorksDeps {
     readEvents: (id) => sessionStore.readEvents(id, 0) as Promise<UiEvent[]>,
     worktrees: { create: (i) => worktrees.create(i), remove: (r, p, o) => worktrees.remove(r, p, o) },
     playbook: playbookPath(ctx.roots),
+    humanTests: humanTestsFrom(ctx.dataDir),
   }
 }
 

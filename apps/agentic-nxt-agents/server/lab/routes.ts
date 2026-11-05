@@ -9,10 +9,12 @@
 //   DELETE /api/lab/presets/:id
 //   POST   /api/lab/runs[?wait=0|1]         um run, lote (cenários × semanas), ciclo completo
 //                                           (`batch.cycle`) ou no ar × trabalho → { runIds, compareId?, cycleId? }
+//                                           cada run grava `by`: `operator` com o token do assistente,
+//                                           `human` com o acesso de uma pessoa (`by.ts`)
 //   GET    /api/lab/compares?product=&workId= / GET /api/lab/compares/:id
 //   GET    /api/cycles?product=&workId=     ciclos completos { id, title, createdAt, … }
 //   GET    /api/cycles/:id                  Cycle: semanas × fase do produto, validações, progressão
-//   GET    /api/runs?product=&pairId=&workId=&compareId=&cycleId=&status=
+//   GET    /api/runs?product=&pairId=&workId=&compareId=&cycleId=&status=&by=
 //   GET    /api/runs/:id
 //
 // Alvos do catálogo trazem `generatorId`, `weeks` e `constraints` da regra do gerador e
@@ -20,6 +22,7 @@
 import type { Context, Hono } from 'hono'
 import type { ProductId } from '@agentic-os/nxt-domain'
 import type { AppContext } from '../boot/context.js'
+import { byOf } from './by.js'
 import { Lab } from './lab.js'
 import { deletePreset, listPresets, savePreset } from './presets.js'
 import { createMastraRunner, preflight } from './runners/mastra.js'
@@ -133,6 +136,9 @@ export async function register(app: Hono, ctx: AppContext) {
     } catch {
       return c.json({ error: 'corpo JSON inválido' }, 400)
     }
+    if (!req || typeof req !== 'object') return c.json({ error: 'corpo JSON inválido' }, 400)
+    // quem disparou sai do acesso, não do corpo (o assistente nunca grava `human`)
+    req = { ...req, by: byOf(c, req.by) }
     try {
       const { runIds, compareId, cycleId, cycleIds, done } = await lab.generate(req)
       const ids = { runIds, ...(compareId ? { compareId } : {}), ...(cycleId ? { cycleId, cycleIds } : {}) }
@@ -193,7 +199,8 @@ export async function register(app: Hono, ctx: AppContext) {
       (!q.workId || r.workId === q.workId) &&
       (!q.compareId || r.compareId === q.compareId) &&
       (!q.cycleId || r.cycleId === q.cycleId) &&
-      (!q.status || r.status === q.status)
+      (!q.status || r.status === q.status) &&
+      (!q.by || r.by === q.by)
     return c.json((await store.listRuns()).filter(keep).map(summarize))
   })
 

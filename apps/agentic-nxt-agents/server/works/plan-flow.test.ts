@@ -412,7 +412,7 @@ test('trabalho antigo com arquivos alterados e sem plano: o topo diz que falta o
 // --- Funcionalidade: Etapas que só mostram o que existe ------------------------------
 
 const P = (status: WorkPlan['status'], extra: Partial<WorkPlan> = {}): WorkPlan => ({ status, origin: 'plan', change: ['x'], why: 'y', repos: ['mastra'], files: [], test: ['z'], revisions: [], ...extra })
-const prog = (i: Partial<ProgressInput>) => progressOf({ plan: P('none'), worktrees: 0, changedFiles: 0, readyClosed: false, reads: [], ...i })
+const prog = (i: Partial<ProgressInput>) => progressOf({ plan: P('none'), worktrees: 0, changedFiles: 0, readyClosed: false, test: { tested: false }, reads: [], ...i })
 
 // Cenário: "As etapas do trabalho"
 test('as 7 etapas, na ordem', () => {

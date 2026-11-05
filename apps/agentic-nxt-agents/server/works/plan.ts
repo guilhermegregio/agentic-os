@@ -8,6 +8,7 @@
 // está gravado nos `works.json` de antes continua valendo sem migração.
 import { REPO_KEYS, REPO_NAMES, type RepoKey, type Roots } from '@agentic-os/nxt-domain'
 import { rulesCopies } from './rules.js'
+import type { TestState } from './testing.js'
 import type { SessionMessage, Stage, StageState, WorkPlan, WorkProgress, WorkRecord } from './types.js'
 
 /** O guard e o prepare consultam isto: plano aceito, os repos dele e os worktrees do trabalho. */
@@ -165,6 +166,8 @@ export interface ProgressInput {
   changedFiles: number
   /** O checklist "Pronto para validar" fechou (passo derivado ≥ 5). */
   readyClosed: boolean
+  /** Última alteração × seu último teste com este trabalho. */
+  test: TestState & { tested: boolean }
   ship?: { approvedAt: string; approvedBy: string }
   publishedAt?: string
   reads: { repo: RepoKey; files: number }[]
@@ -212,7 +215,17 @@ export function progressOf(i: ProgressInput): WorkProgress {
     // Alterando
     shipped && !accepted ? facts : !accepted ? (changed ? `${facts} — travado até você aprovar o plano` : 'travado até você aprovar o plano') : !i.worktrees ? 'o assistente está criando os worktrees dos repos do plano' : facts,
     // Testar
-    done[3] ? 'testado e checklist "Pronto para validar" fechado' : 'cobra um teste seu depois da última alteração',
+    done[3]
+      ? i.test.tested
+        ? 'testado por você depois da última alteração · "Pronto para validar" fechado'
+        : '"Pronto para validar" fechado'
+      : !(accepted && changed)
+        ? 'cobra um teste seu depois da última alteração'
+        : i.test.tested
+          ? 'testado por você depois da última alteração · falta fechar o "Pronto para validar"'
+          : i.test.lastHumanTestAt
+            ? 'seu último teste é de antes da última alteração — teste de novo com este trabalho'
+            : 'falta você testar com este trabalho depois da última alteração',
     // Sua validação
     i.ship ? `validado por ${i.ship.approvedBy}` : done[3] ? 'pronto para você validar' : 'abre quando o "Pronto para validar" fechar',
     // Pronto para produção
@@ -220,7 +233,7 @@ export function progressOf(i: ProgressInput): WorkProgress {
     // No ar
     i.publishedAt ? 'na main — é o que os alunos recebem' : 'vem depois que você mergeia e publica',
   ]
-  const at: (string | undefined)[] = [i.plan.proposedAt, i.plan.approvedAt, undefined, undefined, i.ship?.approvedAt, i.publishedAt, i.publishedAt]
+  const at: (string | undefined)[] = [i.plan.proposedAt, i.plan.approvedAt, i.test.lastChangeAt, i.test.tested ? i.test.lastHumanTestAt : undefined, i.ship?.approvedAt, i.publishedAt, i.publishedAt]
   const stages: Stage[] = STAGE_LABELS.map((label, k) => ({ label, state: state(k), text: texts[k], ...(done[k] && at[k] ? { at: at[k] } : {}) }))
 
   const phase: WorkProgress['phase'] = (['investigando', 'plano', 'alterando', 'testando', 'validando', 'pronto', 'no-ar'] as const)[current < 0 ? 6 : current]

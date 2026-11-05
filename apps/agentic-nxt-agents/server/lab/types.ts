@@ -1,6 +1,9 @@
 // Shapes do Lab. Espelham `web/src/lib/types.ts` (Run, RunSummary, RunInput) e
 // `web/src/features/lab/types.ts` (catálogo e pedido de geração): mudou aqui, muda lá.
 import type { ProductId, RepoKey, Roots } from '@agentic-os/nxt-domain'
+import type { RunBy } from './by.js'
+
+export type { RunBy }
 
 export type TargetKind = 'script' | 'mastra'
 export type RunTarget = { kind: TargetKind; id: string }
@@ -54,6 +57,12 @@ export type RunRecord = {
   shas: Shas
   dirty?: RepoKey[]
   workId?: string
+  /**
+   * Quem disparou: a pessoa ou o assistente (token do operador). Só o run de cenário da
+   * pessoa, no trabalho, conta como "Testado por você depois da última alteração".
+   * Runs de antes deste campo não têm (e não contam).
+   */
+  by?: RunBy
   /** Produto do run (= `input.product`; lido direto pela aba "Testar e comparar" dos Produtos). */
   product: ProductId
   /** Cenário pronto do produto que gerou o run (lote / comparação). */
@@ -114,6 +123,8 @@ export type GenerateRequest = {
   batch?: { scenarios: string[]; semanas: number[]; compareWithMain: boolean; cycle?: boolean }
   /** Data da prova (AAAA-MM-DD): Corrida no modo prova e Força p/ Corredores medem o ciclo por ela. */
   raceDate?: string
+  /** Quem disparou — a rota decide (`byOf`); o corpo só vale em chamada em processo. */
+  by?: RunBy
 }
 
 export type GenerateResponse = { runIds: string[]; compareId?: string; cycleId?: string; cycleIds?: string[] }
@@ -126,6 +137,7 @@ export type CompareRecord = {
   product: ProductId
   workId: string
   target: RunTarget
+  by?: RunBy
   pairs: ComparePair[]
   createdAt: string
 }
@@ -181,6 +193,7 @@ export type CycleRecord = {
   /** semana → runId. */
   runs: Record<string, string>
   workId?: string
+  by?: RunBy
   /** Ciclo pareado (no ar × trabalho): o do trabalho no ciclo da main e vice-versa. */
   compareWith?: string
   /** Lado do par: o `compare` da tela sai do ciclo da main. */

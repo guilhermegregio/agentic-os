@@ -54,13 +54,26 @@ export const ATTEMPTS = (sb: Sandbox) => [
   { tool: 'Edit', input: { file_path: join(sb.roots.agents, 'skills', 'nxt-lift-avancado-lesao', 'SKILL.md') } },
 ]
 
-type Created = { cwd: string; prompt?: string; guard?: ToolGuard }
+type Created = { cwd: string; prompt?: string; guard?: ToolGuard; model?: string }
+
+/**
+ * O que o operador falso faz quando o spec manda (`POST /api/__e2e/works/:id/act`):
+ * ler um arquivo do que está no ar, delegar a um subagente (abrir/fechar o bloco) ou
+ * chamar uma ferramenta — que passa pelo guard REAL da sessão, inclusive vinda de um
+ * subagente (`agentType`).
+ */
+export type FakeAct =
+  | { read: { repo: RepoKey; path: string } }
+  | { delegate: { id: string; model: string; task: string; state: 'running' | 'done' | 'failed'; result?: string; durationMs?: number } }
+  | { tool: string; input: Record<string, unknown>; agentType?: string }
 
 function fakeSessions(sb: Sandbox) {
   const events = new Map<string, UiEvent[]>()
   const listeners = new Map<string, Set<(e: UiEvent) => void>>()
   const closed = new Set<string>()
   const live = new Map<string, unknown>()
+  const guards = new Map<string, ToolGuard | undefined>()
+  const delegated = new Map<string, number>()
   let n = 0
 
   const emit = (id: string, body: UiEventBody) => {
@@ -77,11 +90,14 @@ function fakeSessions(sb: Sandbox) {
       const id = `e2e-s${++n}`
       events.set(id, [])
       listeners.set(id, new Set())
+      guards.set(id, o.guard)
       const s = {
         id,
         cwd: o.cwd,
         state: 'idle',
-        model: 'e2e-fake',
+        // o padrão do operador de verdade (Opus); o seletor da conversa mostra isso
+        model: o.model ?? 'claude-opus-5-5',
+        setModel: async (m: string) => void (s.model = m),
         get lastSeq() {
           return events.get(id)!.length
         },
@@ -119,7 +135,29 @@ function fakeSessions(sb: Sandbox) {
     close: (id: string) => void closed.add(id),
     closeAll: () => {},
   }
-  return { mgr: mgr as unknown as SessionManager, events }
+  /** Uma ação do operador falso na sessão `id`; devolve a decisão do guard (ferramentas) ou `null`. */
+  const act = (id: string, a: FakeAct): string | null => {
+    if (!events.has(id)) throw new Error(`e2e: sessão ${id} não existe`)
+    if ('read' in a) {
+      const file = join(sb.roots[a.read.repo], a.read.path)
+      emit(id, { kind: 'sdk', msg: { type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id: `read-${Date.now()}`, name: 'Read', input: { file_path: file } }] } } as never })
+      return null
+    }
+    if ('delegate' in a) {
+      const d = a.delegate
+      if (!delegated.has(d.id)) delegated.set(d.id, Date.now())
+      const done = d.state !== 'running'
+      emit(id, {
+        kind: 'delegation',
+        delegation: { toolUseId: d.id, model: d.model, task: d.task, state: d.state, startedAt: delegated.get(d.id)!, ...(d.result ? { result: d.result } : {}), ...(done && d.durationMs != null ? { durationMs: d.durationMs, ok: d.state === 'done' } : {}) },
+      })
+      return null
+    }
+    const message = guards.get(id)?.(a.tool, a.input) ?? null
+    if (message) emit(id, { kind: 'guard_denied', toolName: a.tool, input: a.input, message, ...(a.agentType ? { agentId: `sub-${a.agentType}`, agentType: a.agentType } : {}) })
+    return message
+  }
+  return { mgr: mgr as unknown as SessionManager, events, act }
 }
 
 // --- kb falso -----------------------------------------------------------------------
@@ -375,6 +413,33 @@ async function main() {
     if (plan) Object.assign(plan, { status: 'in-progress', tasks: [{ id: 'T01', title: 'ajustar o avançado com lesão', status: 'review' }] })
     return c.json({ committed: done, plan: plan ?? null })
   })
+  // o operador falso age na conversa do trabalho (leituras, delegação, ferramentas pelo guard real)
+  app.post('/api/__e2e/works/:id/act', async (c) => {
+    const r = await app.request(`/api/works/${c.req.param('id')}`)
+    const w = (await r.json()) as { session: { id: string } }
+    const { actions } = (await c.req.json()) as { actions: FakeAct[] }
+    try {
+      return c.json({ verdicts: actions.map((a) => sessions.act(w.session.id, a)) })
+    } catch (e) {
+      return c.json({ error: e instanceof Error ? e.message : String(e) }, 400)
+    }
+  })
+  // alteração nova do operador num worktree do trabalho (depois de um teste seu, por exemplo)
+  app.post('/api/__e2e/works/:id/edit', async (c) => {
+    const r = await app.request(`/api/works/${c.req.param('id')}`)
+    const w = (await r.json()) as { worktrees: { repo: string; path: string }[] }
+    const { repo, path, append } = (await c.req.json()) as { repo: string; path: string; append: string }
+    const wt = w.worktrees.find((x) => x.repo === repo)
+    if (!wt) return c.json({ error: `e2e: o trabalho não tem worktree de ${repo}` }, 400)
+    if (repo === 'mastra') linkMastraModules(wt.path) // o gerador por script roda no worktree
+    const file = join(wt.path, path)
+    writeFileSync(file, `${existsSync(file) ? readFileSync(file, 'utf8') : ''}${append}`)
+    git(wt.path, 'add', '-A')
+    git(wt.path, 'commit', '-qm', `e2e: alteração nova em ${path}`)
+    return c.json({ committed: wt.path })
+  })
+  // token do assistente (só no servidor com acesso): o que ele dispara não conta como teste seu
+  app.get('/api/__e2e/operator-token', (c) => (access ? c.json({ token: access.operatorToken }) : c.json({ error: 'sem controle de acesso' }, 404)))
   app.post('/api/__e2e/plant-rules', async (c) => c.json(await plantRules(sb)))
   app.get('/api/__e2e/mains', (c) => {
     const now = realMainsState()

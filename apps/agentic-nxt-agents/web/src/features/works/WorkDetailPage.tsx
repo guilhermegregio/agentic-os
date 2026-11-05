@@ -1,19 +1,17 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { GuardBtn } from '~/components/access'
-import { AskBtn } from '~/components/Assistant'
-import { Badge, Btn, Card, Dot, Loading, Mono, Stepper } from '~/components/ui'
+import { Badge, Card, Dot, Loading, Mono } from '~/components/ui'
 import { ago, cx } from '~/lib/format'
 import { PRODUCTS, REPOS } from '~/lib/types'
 import { useApi } from '~/lib/use-api'
-import { closeWork, getWork, publishWork, validateWork } from './api'
+import { closeWork, getWork } from './api'
 import { kindMeta, placeLabel, statusMeta } from './meta'
-import { DeployBtn, PublishLink, useDeployStatus } from './deploy-guard'
-import { FlowTop, TestShortcut } from './FlowTop'
-import { AttachmentsCard, NewProductCard, ProposalCard } from './ProposalCard'
+import { FlowTop, TESTED_ID, TestShortcut } from './FlowTop'
+import { AttachmentsCard, NewProductCard } from './ProposalCard'
 import { RulesWorkPanel } from './RulesWorkPanel'
 import { SessionPanel } from './SessionPanel'
-import { WORK_STEPS, type PlanTask, type WorkDetail } from './types'
+import type { PlanTask, WorkDetail } from './types'
 
 const taskTone: Record<PlanTask['status'], 'ok' | 'info' | 'muted' | 'bad'> = { done: 'ok', doing: 'info', todo: 'muted', blocked: 'bad' }
 
@@ -48,18 +46,11 @@ export function WorkDetailPage() {
             <span className="inline-flex items-center gap-1.5">
               <Dot tone={statusMeta[w.status].tone} pulse={statusMeta[w.status].pulse} /> {statusMeta[w.status].label}
             </span>
-            {(!w.flow || w.worktrees.length > 0) && (
+            {/* o que ainda não existe não aparece: branch só com worktree criado */}
+            {w.worktrees.length > 0 && (
               <>
                 <span className="text-muted-foreground">·</span>
-                <Mono>{w.branch}</Mono>
-              </>
-            )}
-            {!w.flow && (
-              <>
-                <span className="text-muted-foreground">·</span>
-                <span className="text-muted-foreground">
-                  plano <span className="text-foreground">{w.plan.vault}/{w.plan.id}</span>
-                </span>
+                <Mono className="break-all">{w.branch}</Mono>
               </>
             )}
             <span className="text-muted-foreground">· {ago(w.updatedAt)}</span>
@@ -71,7 +62,7 @@ export function WorkDetailPage() {
         </div>
       </div>
 
-      {w.flow ? <FlowTop w={w} onChange={(next) => (next ? setData(next) : reload())} /> : <StepCard w={w} onChange={(next) => (next ? setData(next) : reload())} />}
+      <FlowTop w={w} onChange={(next) => (next ? setData(next) : reload())} />
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_420px]">
         <div className="space-y-5">
@@ -80,7 +71,6 @@ export function WorkDetailPage() {
           </Card>
 
           <AttachmentsCard w={w} />
-          <ProposalCard w={w} onChange={(next) => (next ? setData(next) : reload())} />
           <NewProductCard w={w} />
 
           {w.rules && (!w.proposal || w.proposal.status === 'accepted') && <RulesWorkPanel w={w} />}
@@ -107,7 +97,7 @@ export function WorkDetailPage() {
                   ))}
                 </ul>
               ) : (
-                <span className="text-[15px] text-muted-foreground">{w.flow?.plan ? 'Está no plano, no topo da tela.' : 'Ainda não levantado — o plano vai listar.'}</span>
+                <span className="text-[15px] text-muted-foreground">{w.workPlan.status !== 'none' ? 'Está no plano, no topo da tela.' : 'Ainda não levantado — o plano vai listar.'}</span>
               )}
               {w.blockers && w.blockers.length > 0 && (
                 <div className="mt-3 rounded-md border border-warn/40 bg-warn/10 px-3 py-2 text-[13px] text-warn">
@@ -132,14 +122,14 @@ export function WorkDetailPage() {
                     <span className="flex-1">
                       {r.label}
                       {r.evidence && <span className="block text-[13px] text-muted-foreground">{r.evidence}</span>}
-                      {w.flow && r.id === 'r-tested' && !r.done && <TestShortcut w={w} />}
+                      {r.id === TESTED_ID && !r.done && <TestShortcut w={w} />}
                     </span>
                   </li>
                 ))}
               </ul>
-              {w.flow && !w.ready.length && <p className="text-[15px] text-muted-foreground">O checklist aparece depois que você aprovar o plano.</p>}
+              {!w.ready.length && w.workPlan.status !== 'accepted' && <p className="text-[15px] text-muted-foreground">O checklist aparece depois que você aprovar o plano.</p>}
               {w.tests && (
-                <Link to={w.flow ? `/products/${w.product}?tab=testar&work=${w.id}` : `/products/${w.product}?tab=testar`} className="mt-3 flex items-center gap-2 rounded-md border border-border px-3 py-2 text-[13px] hover:border-primary/40">
+                <Link to={w.testLink} className="mt-3 flex items-center gap-2 rounded-md border border-border px-3 py-2 text-[13px] hover:border-primary/40">
                   <span className="text-muted-foreground">testes ({w.tests.scenarios} cenários):</span>
                   <Badge tone="ok">{w.tests.better} melhor</Badge>
                   <Badge tone="bad">{w.tests.worse} pior</Badge>
@@ -178,77 +168,6 @@ export function WorkDetailPage() {
         </button>
       )}
     </>
-  )
-}
-
-const stepHelp: Record<number, string> = {
-  1: 'O assistente recebeu o pedido e está entendendo o que precisa mudar.',
-  2: 'O assistente montou um plano. Leia e aprove (ou peça mudanças) no chat.',
-  3: 'Alterando anamnese, preferências, Mastra, skills e scripts — numa cópia separada.',
-  4: 'Gerando os cenários de teste e comparando com o que está no ar.',
-  5: 'Tudo pronto do lado do assistente. Confira os testes e os treinos e valide.',
-  6: 'Validado. Falta publicar: um admin pela receita, ou o merge e o deploy por fora (o assistente não faz deploy).',
-  7: 'Está na main — é o que os alunos recebem.',
-}
-
-function StepCard({ w, onChange }: { w: WorkDetail; onChange: (next?: WorkDetail) => void }) {
-  const deploy = useDeployStatus()
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const run = async (fn: () => Promise<WorkDetail>) => {
-    setBusy(true)
-    setError(null)
-    try {
-      onChange(await fn())
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <section className="mb-5 rounded-lg border border-border bg-card px-4 py-4 md:px-5">
-      <div className="max-md:hidden">
-        <Stepper steps={WORK_STEPS} current={w.step} />
-      </div>
-      <div className="md:hidden">
-        <Stepper steps={WORK_STEPS} current={w.step} compact />
-      </div>
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-[15px]">
-          <b>Agora: {WORK_STEPS[w.step - 1]}.</b> <span className="text-muted-foreground">{stepHelp[w.step]}</span>
-        </p>
-        <div className="flex flex-wrap items-start gap-2">
-          {w.status === 'ready-to-validate' && (
-            <>
-              <AskBtn size="sm" ctx={{ product: w.product, workId: w.id }} denied="hide">
-                pedir mudanças
-              </AskBtn>
-              <GuardBtn cap="trabalhos:operar" size="sm" variant="primary" disabled={busy} onClick={() => void run(() => validateWork(w.id))}>
-                ✓ validar → pronto p/ produção
-              </GuardBtn>
-            </>
-          )}
-          {w.status === 'waiting-human' && <span className="text-[13px] text-warn">↘ responda no chat ao lado</span>}
-          {w.status === 'ready-to-ship' && (
-            <>
-              <PublishLink id={w.id} enabled={deploy?.enabled ?? false} />
-              {deploy && (
-                <DeployBtn enforced={deploy.enforced} size="sm" variant="ghost" disabled={busy} onClick={() => void run(() => publishWork(w.id))}>
-                  marcar como no ar (mergeado)
-                </DeployBtn>
-              )}
-            </>
-          )}
-          {w.status === 'published' && (
-            <Link to={`/works/${w.id}/publicar`} className="text-[13px] text-primary hover:underline">
-              ver a publicação →
-            </Link>
-          )}
-        </div>
-      </div>
-      {error && <p className="mt-2 rounded-md border border-bad/40 bg-bad/10 px-3 py-2 text-[13px] text-bad">{error}</p>}
-    </section>
   )
 }
 

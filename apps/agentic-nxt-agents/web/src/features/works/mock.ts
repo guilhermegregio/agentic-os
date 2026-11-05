@@ -1,5 +1,5 @@
 import { hoursAgo, minutesAgo, daysAgo } from '~/mock/clock'
-import { flowDetails } from './flow.mock'
+import { flowDetails, withFlow, type MockDetail } from './flow.mock'
 import type { Work, WorkDetail } from './types'
 
 const wt = (repo: 'app' | 'mastra' | 'agents', branch: string) => {
@@ -7,11 +7,11 @@ const wt = (repo: 'app' | 'mastra' | 'agents', branch: string) => {
   return `~/code/worktrees/${dir}-${branch.replaceAll('/', '-')}`
 }
 
-function stub(w: Omit<WorkDetail, 'worktrees' | 'tasks' | 'session' | 'ready' | 'runs'>): WorkDetail {
+function stub(w: Omit<MockDetail, 'worktrees' | 'tasks' | 'session' | 'ready' | 'runs'>): MockDetail {
   return { ...w, worktrees: [], tasks: [], session: { id: `sess_${w.id.slice(2)}`, model: 'claude-opus-5-5', state: w.status === 'working' ? 'streaming' : w.status === 'waiting-human' ? 'waiting' : 'idle', messages: [] }, ready: [], runs: [] }
 }
 
-export const details: WorkDetail[] = [
+const raw: MockDetail[] = [
   {
     id: 'w-014',
     title: 'Avançado com lesão: limitação de ombro no aquecimento e na escolha de empurrar',
@@ -301,8 +301,8 @@ export const details: WorkDetail[] = [
 ]
 
 // Trabalhos sem detalhe escrito à mão ganham worktrees/tasks genéricos (só para o protótipo).
-for (const d of details) {
-  if (d.worktrees.length || d.flow) continue
+for (const d of raw) {
+  if (d.worktrees.length || flowDetails.includes(d)) continue
   d.worktrees = d.repos.map((repo, i) => ({
     repo,
     path: wt(repo, d.branch),
@@ -332,7 +332,9 @@ for (const d of details) {
   ]
 }
 
-export const works: Work[] = details.map(({ worktrees: _w, tasks: _t, session: _s, ready: _r, runs: _ru, impact: _i, tests: _te, ship: _sh, ...w }) => w)
+export const details: WorkDetail[] = raw.map(withFlow)
+
+export const works: Work[] = details.map(({ worktrees: _w, tasks: _t, session: _s, ready: _r, runs: _ru, impact: _i, tests: _te, ship: _sh, workPlan: _wp, progress: _pg, lastChangeAt: _lc, lastHumanTestAt: _lh, testLink: _tl, ...w }) => w)
 
 // Resposta "streaming" do operador no mock: chega em pedaços.
 export const streamReply = (prompt: string) =>

@@ -1,5 +1,6 @@
 import { isMock, post, request, sseUrl } from '~/lib/http'
 import { PRODUCTS } from '~/lib/types'
+import { withFlow } from './flow.mock'
 import { details, works } from './mock'
 import type { RepoKey } from '~/lib/types'
 import type { RulesDiff, Work, WorkDetail, OperatorModel, PermissionMode } from './types'
@@ -54,36 +55,22 @@ export const publishWork = (id: string) => act<WorkDetail>(`/api/works/${id}/pub
 export const prepareWork = (id: string, repos: RepoKey[]) =>
   act<{ worktrees: { repo: RepoKey; path: string }[] }>(`/api/works/${id}/prepare`, { repos }, () => ({ worktrees: [] }))
 
-/** Aceitar a proposta do operador (`regras:editar`): vira o change-set do trabalho `regras`. */
-export const acceptProposal = (id: string) =>
-  act<WorkDetail>(`/api/works/${id}/proposal/accept`, {}, () => {
-    const d = mockWork(id)
-    return { ...d, proposal: d.proposal && { ...d.proposal, status: 'accepted', acceptedAt: new Date().toISOString() }, rules: d.rules && d.proposal ? { ...d.rules, changes: d.proposal.items.map((i) => i.change) } : d.rules }
-  })
+// --- Plano antes de editar (plano agentic-nxt-fluxo-do-trabalho) ----------------------------
 
-/** "Pedir correções": o texto vai ao operador; a proposta espera a versão corrigida. */
-export const reviseProposal = (id: string, text: string) =>
-  act<WorkDetail>(`/api/works/${id}/proposal/revise`, { text }, () => {
-    const d = mockWork(id)
-    return { ...d, proposal: d.proposal && { ...d.proposal, status: 'revising', revisions: [...d.proposal.revisions, { text, at: new Date().toISOString() }] } }
-  })
-
-// --- Plano antes de editar (protótipo do fluxo do trabalho; rota definida no contrato TB) ---
-
-/** Aprovar o plano: libera a escrita nos worktrees do trabalho. */
+/** Aprovar o plano: libera a escrita nos worktrees dos repos do plano (proposta de regras: aceita). */
 export const approvePlan = (id: string) =>
   act<WorkDetail>(`/api/works/${id}/plan/approve`, {}, () => {
     const d = mockWork(id)
-    const plan = d.flow?.plan && { ...d.flow.plan, status: 'approved' as const, approvedAt: new Date().toISOString(), approvedBy: 'você' }
-    return { ...d, step: 3, status: 'working', flow: d.flow && { ...d.flow, phase: 'alterando', plan } }
+    const workPlan = { ...d.workPlan, status: 'accepted' as const, approvedAt: new Date().toISOString(), approvedBy: 'você' }
+    return withFlow({ ...d, step: 3, status: 'working', workPlan, progress: undefined })
   })
 
 /** "Pedir ajuste": o texto vai ao assistente; o plano espera a versão nova (escrita segue travada). */
 export const revisePlan = (id: string, text: string) =>
   act<WorkDetail>(`/api/works/${id}/plan/revise`, { text }, () => {
     const d = mockWork(id)
-    const plan = d.flow?.plan && { ...d.flow.plan, status: 'revising' as const, revisions: [...d.flow.plan.revisions, { text, at: new Date().toISOString() }] }
-    return { ...d, status: 'working', flow: d.flow && { ...d.flow, plan } }
+    const workPlan = { ...d.workPlan, status: 'revising' as const, revisions: [...d.workPlan.revisions, { text, at: new Date().toISOString() }] }
+    return withFlow({ ...d, status: 'working', workPlan, progress: undefined })
   })
 
 /** Encerrar: só remove com `confirm` igual ao id do trabalho. */

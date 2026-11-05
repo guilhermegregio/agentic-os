@@ -8,7 +8,8 @@
 //                                           `novo-produto` ({ status: 'em-andamento', workId })
 //   GET  /api/products/:id[?workId=]        produto + cenários (prontos e salvos) + testes
 //   POST /api/products/:id/simulate         caminho de um cenário no fluxo
-//   POST /api/products/:id/tests/run        "gerar todos": { workId?, semanas?, cycle? } → Lab
+//   POST /api/products/:id/tests/run        "gerar todos": { workId?, semanas?, cycle? } → Lab (com `by`:
+//                                           quem disparou — a pessoa ou o assistente)
 import type { Hono } from 'hono'
 import { PRODUCT_IDS, simulate, type ProductId } from '@agentic-os/nxt-domain'
 import type { AppContext } from '../boot/context.js'
@@ -18,6 +19,7 @@ import { buildProducts, summaryOf, type Product, type ProductBase } from './buil
 import type { Scenario } from './meta.js'
 import { pickWork, readRuns, testRows, type StoredRun } from './tests.js'
 import { need } from '../access/access.js'
+import { byOf } from '../lab/by.js'
 
 const CACHE_MS = 30_000
 
@@ -133,8 +135,10 @@ export function register(app: Hono, ctx: AppContext) {
   app.post('/api/products/:id/tests/run', need('lab:script'), async (c) => {
     const p = await base(c.req.param('id'))
     if (!p) return c.json({ error: `produto desconhecido: ${c.req.param('id')}` }, 404)
-    const body = (await c.req.json().catch(() => ({}))) as { workId?: string; semana?: number; semanas?: number[]; cycle?: boolean }
+    const body = (await c.req.json().catch(() => ({}))) as { workId?: string; semana?: number; semanas?: number[]; cycle?: boolean; by?: unknown }
     const workId = body.workId || undefined
+    // quem disparou (a pessoa ou o assistente) vai para o Lab: só o teste da pessoa conta para validar
+    const by = byOf(c, body.by)
     if (workId && !(await works.list()).some((w) => w.id === workId && w.product === p.id && isOpen(w))) return c.json({ error: `trabalho ${workId} não está em andamento em ${p.name}` }, 400)
     const cycle = body.cycle === true
     const semanas = (Array.isArray(body.semanas) && body.semanas.length ? body.semanas : [body.semana ?? 1]).map(Number)
@@ -164,6 +168,7 @@ export function register(app: Hono, ctx: AppContext) {
         source: workId ? { kind: 'worktree', workId } : { kind: 'main' },
         input: { product: p.id, anamnese: {}, semana: semanas[0] },
         batch: { scenarios: ids, semanas: cycle ? [] : semanas, compareWithMain: !!workId, ...(cycle ? { cycle: true } : {}) },
+        by,
       }
       const r = await json<{ runIds?: string[]; cycleIds?: string[]; compareId?: string; error?: string }>('/api/lab/runs?wait=0', { method: 'POST', body: JSON.stringify(req) })
       if (r.body?.runIds?.length && r.status < 300) {

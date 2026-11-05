@@ -8,12 +8,13 @@ import { liveOperator, messagesFromEvents, guardDenials, lastOperatorText, start
 import { describeChange } from '../rules/changes.js'
 import { newProductBrief, playbookPath } from './drafts.js'
 import { checkProposal, defaultRulesCheck, proposalBrief, type ProposalInput, type RulesCheckFn } from './proposal.js'
-import { commitsAhead, git, isMerged, mainStatus, worktreeInfo, worktreeOn } from './git.js'
+import { commitsAhead, git, isMerged, lastChangeOf, mainStatus, worktreeInfo, worktreeOn } from './git.js'
 import { filesImpact, pairing as defaultPairing, type PairingInput } from './impact.js'
 import { inferKind, inferProduct, slugOf, titleOf } from './infer.js'
 import { checklistState, defaultRulesGate, rulesBrief, rulesCopies, type RulesGateFn } from './rules.js'
 import { checkPlan, PLAN_FIRST, planOf, progressOf, readsOf, type PlanInput } from './plan.js'
 import { deriveStep, fallbackMessage, type KbTaskLike } from './steps.js'
+import { NEED_TEST, TESTED_ID, testedAfterChange, testLinkOf } from './testing.js'
 import type { WorkStore } from './store.js'
 import type { OperatorPermissionMode } from '../boot/config.js'
 import type { Impact, OperatorConfig, Proposal, RulesGate, SessionMessage, Ship, Work, WorkDetail, WorkKind, WorkPlan, WorkRecord, WorkRules } from './types.js'
@@ -105,6 +106,11 @@ export interface WorksDeps {
   rulesCheck?: RulesCheckFn
   /** Caminho do playbook de produto novo (default: no vault-nxt). */
   playbook?: string
+  /**
+   * Seu último teste com o trabalho: cenário gerado no worktree por uma pessoa (`by: 'human'`),
+   * lido dos runs do Lab. Sem isto, nenhum teste conta.
+   */
+  humanTests?: (workId: string) => Promise<string | undefined>
 }
 
 /**
@@ -512,7 +518,7 @@ export class WorksService {
     })
     const rows = filter?.status ? details.filter((w) => w.status === filter.status) : details
     if (filter?.status) return rows
-    return rows.map(({ impact: _i, tests: _t, ship: _s, worktrees: _w, tasks: _ta, session: _se, ready: _r, runs: _ru, blockers: _b, rules: _rl, attachments: _a, proposal: _p, newProductRules: _n, workPlan: _wp, progress: _pg, ...w }) => w)
+    return rows.map(({ impact: _i, tests: _t, ship: _s, worktrees: _w, tasks: _ta, session: _se, ready: _r, runs: _ru, blockers: _b, rules: _rl, attachments: _a, proposal: _p, newProductRules: _n, workPlan: _wp, progress: _pg, lastChangeAt: _lc, lastHumanTestAt: _lh, testLink: _tl, ...w }) => w)
   }
 
   async detail(id: string): Promise<WorkDetail> {
@@ -523,11 +529,16 @@ export class WorksService {
 
   private async build(w: WorkRecord, plans: PlanLike[]): Promise<WorkDetail> {
     const plan = plans.find((p) => p.vault === w.kbPlan.vault && p.slug === w.kbPlan.slug) ?? null
-    const [infos, bySession, activity] = await Promise.all([
+    const [infos, bySession, activity, lastHumanTestAt] = await Promise.all([
       Promise.all(w.worktrees.map((x) => worktreeInfo(x.repo, x.path))),
       Promise.all(w.sessions.map(async (s) => ({ s, events: await this.d.readEvents(s).catch(() => [] as UiEvent[]) }))),
       plan ? this.d.activity(plan.vault, plan.slug).catch(() => undefined) : Promise.resolve(undefined),
+      this.d.humanTests ? this.d.humanTests(w.id).catch(() => undefined) : Promise.resolve(undefined),
     ])
+    // última alteração: o mais recente entre os commits e os arquivos não commitados dos worktrees
+    const changes = await Promise.all(infos.filter((i) => i.files.length).map((i) => lastChangeOf(i.path)))
+    const lastChangeAt = changes.filter((x): x is string => !!x).sort().at(-1)
+    const test = { ...(lastChangeAt ? { lastChangeAt } : {}), ...(lastHumanTestAt ? { lastHumanTestAt } : {}) }
 
     const events = bySession.flatMap((x) => x.events)
     const impact: Impact[] = filesImpact(infos.map((i) => ({ repo: i.repo, files: i.files })))
@@ -576,6 +587,7 @@ export class WorksService {
       session: sessionState ? { state: sessionState, pendingPermissions: pending, lastOperatorText: lastText } : null,
       activity,
       planWaiting: workPlan.status === 'proposed',
+      test,
       ...(rules ? { rulesGate: { ok: rules.parity.every((p) => p.ok), blockers: rules.parity.flatMap((p) => p.blockers) } } : {}),
     })
 
@@ -585,6 +597,7 @@ export class WorksService {
       worktrees: infos.length,
       changedFiles: infos.reduce((n, i) => n + i.files.length, 0),
       readyClosed: r.step >= 5,
+      test: { ...test, tested: testedAfterChange(test) },
       ...(w.ship ? { ship: w.ship } : {}),
       ...(w.publishedAt ? { publishedAt: w.publishedAt } : {}),
       reads: readsOf(messages, this.d.roots),
@@ -623,6 +636,8 @@ export class WorksService {
       ...(w.proposal ? { proposal: w.proposal } : {}),
       workPlan,
       progress,
+      ...test,
+      testLink: testLinkOf(w),
       ...(w.newProduct?.name && w.newProduct.slug ? { newProduct: { name: w.newProduct.name, slug: w.newProduct.slug, ...(w.newProduct.modality ? { modality: w.newProduct.modality } : {}), ...(w.newProduct.baseFamily ? { baseFamily: w.newProduct.baseFamily } : {}) } } : {}),
       ...(w.newProduct?.rules && !w.draft ? { newProductRules: { rules: w.newProduct.rules, gaps: w.newProduct.gaps } } : {}),
     }
@@ -642,9 +657,15 @@ export class WorksService {
 
   // --- ações humanas --------------------------------------------------------------
 
-  /** "Validar" (5 → 6): grava quem/quando e o roteiro de merge, por repo, com os commits à frente da main. */
+  /**
+   * "Validar" (5 → 6): grava quem/quando e o roteiro de merge, por repo, com os commits à
+   * frente da main. Sem um teste seu depois da última alteração, recusa dizendo isso.
+   */
   async validate(id: string): Promise<WorkDetail> {
     const d = await this.detail(id)
+    const tested = d.ready.find((r) => r.id === TESTED_ID)
+    if (!d.ship && !tested?.done)
+      throw new WorkError(409, `ainda não dá para validar: ${NEED_TEST}`, { step: d.step, blockers: d.blockers, testLink: d.testLink, ...(tested?.evidence ? { evidence: tested.evidence } : {}) })
     if (d.step !== 5) {
       const why = d.blockers[0] ?? d.ready.find((r) => !r.done)?.label ?? `o trabalho está no passo ${d.step}`
       throw new WorkError(409, `ainda não dá para validar: ${why}`, { step: d.step, blockers: d.blockers })

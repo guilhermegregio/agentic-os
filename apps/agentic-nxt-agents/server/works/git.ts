@@ -1,4 +1,6 @@
 import { execFile } from 'node:child_process'
+import { stat } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
 import type { RepoKey } from '@agentic-os/nxt-domain'
 import type { DiffFile, Worktree } from './types.js'
@@ -110,5 +112,27 @@ export async function mainStatus(repo: string): Promise<string[]> {
     return lines(await git(repo, ['status', '--porcelain']))
   } catch {
     return []
+  }
+}
+
+/**
+ * Quando foi a última alteração no worktree: o mais recente entre o último commit à
+ * frente da main e o `mtime` de cada arquivo não commitado (novo, alterado; o apagado
+ * conta pela pasta onde estava). `undefined` sem nenhuma alteração.
+ */
+export async function lastChangeOf(path: string): Promise<string | undefined> {
+  try {
+    const [log, status] = await Promise.all([
+      git(path, ['log', '-1', '--format=%cI', `${MAIN}..HEAD`]),
+      git(path, ['status', '--porcelain', '-z', '--untracked-files=all', '--no-renames']),
+    ])
+    // o git guarda o commit em segundos: conta o fim do segundo (na dúvida, a alteração é depois do teste)
+    let at = log.trim() ? (Date.parse(log.trim()) || 0) + 999 : 0
+    const files = status.split('\0').filter(Boolean).slice(0, 2000).map((e) => join(path, e.slice(3)))
+    const times = await Promise.all(files.map((f) => stat(f).catch(() => stat(dirname(f))).then((s) => s.mtimeMs, () => 0)))
+    for (const t of times) at = Math.max(at, t)
+    return at ? new Date(at).toISOString() : undefined
+  } catch {
+    return undefined
   }
 }

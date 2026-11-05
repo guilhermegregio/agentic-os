@@ -221,6 +221,7 @@ export class Lab {
               seed: scInput.seed,
               runs: {},
               ...(side.workId ? { workId: side.workId } : {}),
+              ...(req.by ? { by: req.by } : {}),
               ...(sides.length > 1 ? { side: side.source.kind === 'main' ? 'main' : 'work' } : {}),
               product: scInput.product,
               generatorId: resolved[i].plan.generatorId,
@@ -255,6 +256,7 @@ export class Lab {
             durationMs: 0,
             shas: {},
             ...(side.workId ? { workId: side.workId } : {}),
+            ...(req.by ? { by: req.by } : {}),
             product: input.product,
             ...(sc ? { scenarioId: sc.id } : {}),
             ...(compareId ? { compareId, pairId } : {}),
@@ -272,7 +274,7 @@ export class Lab {
     for (const j of jobs) await this.deps.store.saveRun(j.record)
     for (const c of cycles) await this.deps.store.saveCycle(c)
     if (compareId)
-      await this.deps.store.saveCompare({ id: compareId, product: base.product, workId: work.workId!, target: req.target, pairs, createdAt: new Date().toISOString() })
+      await this.deps.store.saveCompare({ id: compareId, product: base.product, workId: work.workId!, target: req.target, ...(req.by ? { by: req.by } : {}), pairs, createdAt: new Date().toISOString() })
     const byId = new Map(jobs.map((j) => [j.record.id, this.enqueue(j)]))
     // par terminado: o veredito vai no run do trabalho
     const paired = pairs.map((p) => Promise.all([byId.get(p.main)!, byId.get(p.work)!]).then(([m, w]) => this.stampVerdict(m, w)))

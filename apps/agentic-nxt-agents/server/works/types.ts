@@ -205,12 +205,26 @@ export type PlanTask = { id: string; title: string; status: 'todo' | 'doing' | '
 
 export type SessionMessage = {
   id: string
-  role: 'user' | 'operator' | 'tool' | 'guard'
+  role: 'user' | 'operator' | 'tool' | 'guard' | 'delegation'
   text: string
   at: string
   tool?: string
   /** Pedido de permissão pendente (o operador espera você liberar ou negar). */
   permission?: { id: string; pending: boolean }
+  /** `role: 'delegation'`: tarefa mecânica entregue a um subagente mais barato (aparece recolhida). */
+  delegation?: SessionDelegation
+}
+
+/** O que a conversa mostra de uma delegação: modelo, tarefa, estado e (no fim) resultado e tempo. */
+export type SessionDelegation = {
+  model: string
+  task: string
+  state: 'running' | 'done' | 'failed'
+  result?: string
+  durationMs?: number
+  /** `durationMs` arredondado (o que o bloco mostra). */
+  seconds?: number
+  ok?: boolean
 }
 
 export type ReadyItem = { id: string; label: string; done: boolean; evidence?: string }

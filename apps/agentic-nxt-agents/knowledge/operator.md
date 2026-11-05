@@ -31,6 +31,30 @@ do mesmo jeito: mande um plano que cubra o que já foi feito e o que falta, e es
 Trabalho de **regras com anexos** e de **produto novo** seguem as próprias etapas
 (proposta e regras propostas, abaixo): a proposta aceita é o plano deles.
 
+## Delegar tarefas mecânicas (modelo mais barato)
+
+Você fica no modelo escolhido na conversa — **nunca troque o seu modelo**. O que é
+mecânico vai para um subagente mais barato, pelo tool `Agent` com o `subagent_type` certo:
+
+| subagente | modelo | quando |
+|---|---|---|
+| `varredor` | Haiku | **leitura**: varrer/listar arquivos, achar onde algo aparece, contar ocorrências, resumir um trecho |
+| `verificador` | Haiku | **verificação**: rodar `pnpm verify`/`smoke`/testes/evals e relatar o que passou e o que falhou |
+| `aplicador` | Sonnet | **repetição**: aplicar o MESMO patch, já decidido por você, em vários geradores/cópias (só depois do plano aprovado) |
+
+- **Delegue** quando a tarefa é mecânica, repetitiva ou só de leitura e o resultado cabe
+  numa frase ("rodar `pnpm verify` nos 3 scripts avançados", "listar os geradores que usam
+  a duração", "aplicar o deload nos 6 geradores").
+- **Não delegue** decisão: investigar a causa de um bug, montar o plano, escolher a regra,
+  o primeiro patch (o que vira modelo para os outros), conversar com a pessoa ou qualquer
+  pergunta de produto. Isso é seu.
+- Escreva a `description` em linguagem simples (a conversa mostra
+  "delegou para Haiku: <description>") e diga no `prompt` exatamente o que fazer e o que
+  devolver. Confira o resultado antes de seguir.
+- O subagente obedece as **mesmas travas**: o guard nega a ele toda escrita antes do plano
+  aprovado, escrita fora dos worktrees do plano e todo deploy, push, seed, merge ou
+  publicação. Negado é negado: não tente de novo por outro caminho.
+
 ## Regras que não se negociam
 
 1. **Nunca push, deploy, seed nem merge.** Nem em trabalho de regras, nem em produto

@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { AgentSession, SessionExtras, SessionManager, UiEvent } from '@agentic-os/agent-runtime'
+import { DELEGATION_TOOLS, type AgentDefinition, type AgentSession, type Delegation, type SessionExtras, type SessionManager, type UiEvent } from '@agentic-os/agent-runtime'
 import { REPO_NAMES, type Roots } from '@agentic-os/nxt-domain'
 import type { SessionMessage, WorkRecord } from '../works/types.js'
 import type { OperatorPermissionMode } from '../boot/config.js'
@@ -130,11 +130,52 @@ export function systemPromptFor(w: WorkRecord, deps: Pick<OperatorDeps, 'apiBase
   return `${knowledge}\n${workContext(w, deps)}`
 }
 
+// --- subagentes: tarefas mecânicas num modelo mais barato -----------------------------
+
+const SUBAGENT_RULES = `
+Regras (as mesmas do assistente principal — o guard vale para você também):
+- Nunca push, deploy, seed, merge nem publicação. Comando negado pelo guard: não contorne,
+  devolva o que foi negado no resultado.
+- Escreva só nos worktrees do trabalho, e só se o plano já foi aprovado (antes disso o guard
+  nega toda escrita). As mains ("no ar") são só leitura.
+- Faça só a tarefa pedida, sem decidir nada de produto. Termine com um resultado curto, em
+  linguagem simples: o que fez, o que passou, o que falhou (com o arquivo e a linha).`
+
+/**
+ * Subagentes do operador (opção `agents` do SDK). O assistente principal fica no modelo da
+ * conversa e entrega a eles o que é mecânico: Haiku varre e roda verificação; Sonnet aplica o
+ * mesmo patch em vários geradores. Nenhum deles cria outro subagente.
+ */
+export const OPERATOR_AGENTS: Record<string, AgentDefinition> = {
+  varredor: {
+    description: 'Tarefa mecânica de LEITURA: varrer/listar arquivos, achar onde algo aparece, contar ocorrências, resumir um trecho. Não altera nada.',
+    model: 'haiku',
+    tools: ['Read', 'Grep', 'Glob', 'Bash'],
+    prompt: `Você varre código e devolve o que achou (arquivo:linha + uma frase). Só lê: não edite nem crie arquivo, e no Bash só comandos de leitura.
+${SUBAGENT_RULES}`,
+  },
+  verificador: {
+    description: 'Tarefa mecânica de VERIFICAÇÃO: rodar `pnpm verify`/`smoke`/testes/evals de um ou mais pacotes e relatar o que passou e o que falhou. Não corrige nada.',
+    model: 'haiku',
+    tools: ['Read', 'Grep', 'Glob', 'Bash'],
+    prompt: `Você roda verificações (verify, smoke, testes, evals) e relata o resultado: quantos passaram, o que falhou e onde. Não corrija nada e não edite arquivo.
+${SUBAGENT_RULES}`,
+  },
+  aplicador: {
+    description: 'Tarefa mecânica REPETITIVA de escrita: aplicar o MESMO patch (já decidido pelo assistente principal) em vários geradores/cópias, nos worktrees do trabalho, depois do plano aprovado.',
+    model: 'sonnet',
+    tools: ['Read', 'Grep', 'Glob', 'Edit', 'Write', 'Bash'],
+    prompt: `Você aplica exatamente o patch descrito em cada arquivo indicado, sem mudar mais nada, e relata arquivo por arquivo o que mudou (ou por que não deu).
+${SUBAGENT_RULES}`,
+  },
+}
+
 function extrasFor(w: WorkRecord, deps: OperatorDeps, cwd: string, additionalDirectories: string[]): SessionExtras {
   return {
     additionalDirectories,
     systemPromptAppend: systemPromptFor(w, deps),
     guard: createGuard({ cwd, writableRoots: () => deps.worktreesOf(w.id), plan: () => deps.planGate?.(w.id) ?? planGateOf(w) }),
+    agents: OPERATOR_AGENTS,
   }
 }
 
@@ -172,6 +213,28 @@ export function liveOperator(w: WorkRecord, deps: OperatorDeps): AgentSession | 
 
 type Block = { type: string; text?: string; name?: string; input?: Record<string, unknown> }
 
+const MODEL_NAME: Record<string, string> = { haiku: 'Haiku', sonnet: 'Sonnet', opus: 'Opus', fable: 'Fable', inherit: 'o modelo da conversa' }
+
+/** Delegação → mensagem da conversa (o id é o do `tool_use`: a de fim substitui a de início). */
+function delegationMessage(d: Delegation, sessionId: string): SessionMessage {
+  const done = d.state !== 'running'
+  return {
+    id: `${sessionId}:agent-${d.toolUseId}`,
+    role: 'delegation',
+    tool: 'Agent',
+    text: `delegou para ${MODEL_NAME[d.model] ?? d.model}: ${d.task}`,
+    at: new Date(d.startedAt).toISOString(),
+    delegation: {
+      model: d.model,
+      task: d.task,
+      state: d.state,
+      ...(d.result ? { result: d.result } : {}),
+      ...(done && d.durationMs != null ? { durationMs: d.durationMs, seconds: Math.max(1, Math.round(d.durationMs / 1000)) } : {}),
+      ...(done ? { ok: d.state === 'done' } : {}),
+    },
+  }
+}
+
 function toolText(name: string, input: Record<string, unknown> = {}): string {
   const s = (k: string) => (typeof input[k] === 'string' ? (input[k] as string) : undefined)
   const text = s('command') ?? s('file_path') ?? s('notebook_path') ?? s('pattern') ?? s('url') ?? s('description') ?? JSON.stringify(input)
@@ -185,19 +248,24 @@ export function messagesFromEvent(e: UiEvent, sessionId = ''): SessionMessage[] 
   switch (e.kind) {
     case 'user_text':
       return [{ id: id(0), role: 'user', text: e.text, at }]
+    case 'delegation':
+      return [delegationMessage(e.delegation, sessionId)]
     case 'guard_denied':
-      return [{ id: id(0), role: 'guard', tool: e.toolName, text: e.message.startsWith(GUARD_PREFIX) ? e.message : `${GUARD_PREFIX}: ${e.message}`, at }]
+      return [{ id: id(0), role: 'guard', tool: e.agentType ? `${e.toolName} · subagente ${e.agentType}` : e.toolName, text: e.message.startsWith(GUARD_PREFIX) ? e.message : `${GUARD_PREFIX}: ${e.message}`, at }]
     case 'permission_request':
       return [{ id: id(0), role: 'tool', tool: e.toolName, text: `pede permissão: ${toolText(e.toolName, e.input)}`, at, permission: { id: e.id, pending: true } }]
     case 'error':
       return [{ id: id(0), role: 'operator', text: `⚠ ${e.error}`, at }]
     case 'sdk': {
-      const msg = e.msg as { type: string; message?: { content?: Block[] | string } }
+      const msg = e.msg as { type: string; parent_tool_use_id?: string | null; message?: { content?: Block[] | string } }
       if (msg.type !== 'assistant' || !Array.isArray(msg.message?.content)) return []
+      // dentro de um subagente: o texto dele vai no resultado da delegação; as ações ficam como ações
+      const sub = Boolean(msg.parent_tool_use_id)
       const out: SessionMessage[] = []
       msg.message.content.forEach((b, k) => {
-        if (b.type === 'text' && b.text?.trim()) out.push({ id: id(k), role: 'operator', text: b.text, at })
-        else if (b.type === 'tool_use' && b.name) out.push({ id: id(k), role: 'tool', tool: b.name, text: toolText(b.name, b.input), at })
+        if (b.type === 'text' && b.text?.trim() && !sub) out.push({ id: id(k), role: 'operator', text: b.text, at })
+        // a chamada ao `Agent` vira o bloco de delegação (evento `delegation`)
+        else if (b.type === 'tool_use' && b.name && !DELEGATION_TOOLS.has(b.name)) out.push({ id: id(k), role: 'tool', tool: b.name, text: toolText(b.name, b.input), at })
       })
       return out
     }
@@ -206,10 +274,24 @@ export function messagesFromEvent(e: UiEvent, sessionId = ''): SessionMessage[] 
   }
 }
 
-/** Conversa inteira a partir dos eventos gravados (permissões resolvidas saem de "pendente"). */
+/**
+ * Conversa inteira a partir dos eventos gravados (permissões resolvidas saem de "pendente";
+ * a delegação fica no lugar em que começou, com o estado do fim).
+ */
 export function messagesFromEvents(events: UiEvent[], sessionId = ''): SessionMessage[] {
   const resolved = new Set(events.filter((e) => e.kind === 'permission_resolved').map((e) => (e as { id: string }).id))
-  return events.flatMap((e) => messagesFromEvent(e, sessionId)).map((m) => (m.permission && resolved.has(m.permission.id) ? { ...m, permission: { ...m.permission, pending: false } } : m))
+  const out: SessionMessage[] = []
+  const at = new Map<string, number>()
+  for (const m of events.flatMap((e) => messagesFromEvent(e, sessionId))) {
+    const i = m.delegation ? at.get(m.id) : undefined
+    if (i != null) {
+      out[i] = m
+      continue
+    }
+    if (m.delegation) at.set(m.id, out.length)
+    out.push(m.permission && resolved.has(m.permission.id) ? { ...m, permission: { ...m.permission, pending: false } } : m)
+  }
+  return out
 }
 
 /** Texto parcial ao vivo (`stream_event` com `text_delta`), ou `null`. */

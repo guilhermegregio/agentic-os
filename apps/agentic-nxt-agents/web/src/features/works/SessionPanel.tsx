@@ -63,7 +63,8 @@ export function SessionPanel({ work, fill }: { work: WorkDetail; fill?: boolean 
     es.addEventListener('message', (e) => {
       const m = JSON.parse((e as MessageEvent).data) as SessionMessage
       if (m.role === 'operator') setStreaming(null)
-      setMsgs((cur) => (cur.some((x) => x.id === m.id) ? cur : [...cur, m]))
+      // delegação chega de novo com o mesmo id quando termina: substitui o "rodando"
+      setMsgs((cur) => (cur.some((x) => x.id === m.id) ? (m.delegation ? cur.map((x) => (x.id === m.id ? m : x)) : cur) : [...cur, m]))
     })
     es.addEventListener('delta', (e) => {
       const { text } = JSON.parse((e as MessageEvent).data) as { text: string }

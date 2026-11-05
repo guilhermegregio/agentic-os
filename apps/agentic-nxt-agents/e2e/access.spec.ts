@@ -47,6 +47,23 @@ async function approvePlan(id: string, repos: string[]) {
   await ok('POST', `/api/works/${id}/plan/approve`, { loopback: true })
 }
 
+/**
+ * A pessoa (a máquina, sem o token do assistente) testa com o trabalho: um cenário no ar ×
+ * trabalho depois da última alteração — sem isso o app não deixa validar.
+ */
+async function humanTest(id: string) {
+  await new Promise((r) => setTimeout(r, 1_100)) // o commit do operate conta até o fim do segundo dele
+  await ok('POST', '/api/lab/runs?wait=1', {
+    loopback: true,
+    data: {
+      target: { kind: 'script', id: 'nxt-lift-advanced-lesao-script' },
+      source: { kind: 'worktree', workId: id },
+      input: { product: 'weight-training', anamnese: {}, semana: 3 },
+      batch: { scenarios: ['wt-adv-ombro'], semanas: [3], compareWithMain: true },
+    },
+  })
+}
+
 async function as(page: Page, token: string, path = '/') {
   await page.goto('/entrar')
   await page.evaluate(([k, t]) => localStorage.setItem(k, t), [TOKEN_KEY, token] as const)
@@ -68,6 +85,7 @@ test.beforeAll(async () => {
   await approvePlan(workId, ['agents', 'mastra'])
   await ok('POST', `/api/works/${workId}/prepare`, { loopback: true, data: { repos: ['agents', 'mastra'] } })
   await ok('POST', `/api/__e2e/works/${workId}/operate`, { loopback: true })
+  await humanTest(workId)
   const v = (await ok('POST', `/api/works/${workId}/validate`, { loopback: true })) as { step: number }
   expect(v.step).toBe(6)
 })
@@ -409,6 +427,7 @@ test('Publicar trabalho só em nxt-training-agents (receita falsa): dry-run → 
   await approvePlan(w.id, ['agents'])
   await ok('POST', `/api/works/${w.id}/prepare`, { loopback: true, data: { repos: ['agents'] } })
   await ok('POST', `/api/__e2e/works/${w.id}/operate`, { loopback: true })
+  await humanTest(w.id)
   expect(((await ok('POST', `/api/works/${w.id}/validate`, { loopback: true })) as { step: number }).step).toBe(6)
   const plan = (await ok('GET', `/api/works/${w.id}/publish/plan`, { token: tokens.admin })) as { recipes: { repo: string }[]; syncNotice?: string; productName: string }
   expect(plan.recipes.map((r) => r.repo)).toEqual(['agents'])

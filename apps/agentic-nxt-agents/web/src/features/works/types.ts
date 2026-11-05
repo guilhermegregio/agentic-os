@@ -72,18 +72,28 @@ export type PlanTask = { id: string; title: string; status: 'todo' | 'doing' | '
 
 export type SessionMessage = {
   id: string
-  role: 'user' | 'operator' | 'tool' | 'guard'
+  role: 'user' | 'operator' | 'tool' | 'guard' | 'delegation'
   text: string
   at: string
   tool?: string
   /** Pedido de permissão do operador (liberar/negar aqui). */
   permission?: { id: string; pending: boolean }
-  /** Protótipo: tarefa mecânica entregue a um subagente mais barato (aparece recolhida). */
+  /** `role: 'delegation'`: tarefa mecânica entregue a um subagente mais barato (aparece recolhida). */
   delegation?: Delegation
 }
 
 /** Tarefa mecânica que o assistente principal delegou (varrer arquivos, rodar `verify`…). */
-export type Delegation = { model: 'haiku' | 'sonnet'; task: string; state: 'running' | 'done' | 'failed'; result?: string; seconds?: number }
+export type Delegation = {
+  /** Alias do modelo do subagente (`haiku`, `sonnet`…). */
+  model: string
+  task: string
+  state: 'running' | 'done' | 'failed'
+  result?: string
+  durationMs?: number
+  /** `durationMs` arredondado (o que o bloco mostra). */
+  seconds?: number
+  ok?: boolean
+}
 
 export type ReadyItem = { id: string; label: string; done: boolean; evidence?: string }
 
@@ -106,41 +116,59 @@ export type WorkDetail = Work & {
   proposal?: Proposal
   /** `novo-produto`: as regras aceitas e as lacunas que ficaram para responder. */
   newProductRules?: { rules: ProductRulesDraft; gaps: RulesGap[] }
-  /**
-   * Protótipo (plano agentic-nxt-fluxo-do-trabalho, só no mock): investigar → plano para
-   * aprovar → alterando → testar. Sem `flow` a tela segue a de hoje.
-   */
-  flow?: WorkFlow
-}
-
-// --- fluxo do trabalho (protótipo; o contrato sai do TB) --------------------------------
-
-export type FlowPhase = 'investigando' | 'plano' | 'alterando' | 'testando'
-
-/** O plano que o assistente manda antes de editar, em linguagem simples. */
-export type WorkPlanDoc = {
-  status: 'proposed' | 'revising' | 'approved'
-  sentAt: string
-  approvedAt?: string
-  approvedBy?: string
-  /** O que muda para o aluno (frases curtas). */
-  forStudent: string[]
-  why: string
-  repos: { repo: RepoKey; why: string }[]
-  /** Arquivos que o assistente prevê alterar. */
-  files: { repo: RepoKey; path: string; what: string }[]
-  howToTest: string[]
-  revisions: { text: string; at: string }[]
-}
-
-export type WorkFlow = {
-  phase: FlowPhase
-  /** Investigação: o que ele já leu (sempre nas mains, só leitura). */
-  reads?: { repo: RepoKey; files: number }[]
-  plan?: WorkPlanDoc
-  /** Última escrita num worktree e último teste feito por você (Testar com este trabalho). */
+  /** O plano para aprovar (sempre presente; `status: 'none'` antes de o assistente mandar). */
+  workPlan: WorkPlan
+  /** As 7 etapas do trabalho (Investigar … No ar) com o texto de cada uma. */
+  progress: WorkProgress
+  /** Última alteração nos worktrees (commit ou arquivo não commitado mais recente). */
   lastChangeAt?: string
-  lastTestAt?: string
+  /** Seu último teste com este trabalho (gerado por uma pessoa na tela Testar; o assistente não conta). */
+  lastHumanTestAt?: string
+  /** Tela Testar do produto já apontada para o trabalho (no ar × este trabalho). */
+  testLink: string
+}
+
+// --- fluxo do trabalho (espelha `server/works/types.ts`) ------------------------------
+
+/**
+ * Plano do trabalho, em linguagem simples: o assistente manda e para; nada é escrito
+ * antes de `accepted`. Regras com anexos (`proposal`) e produto novo usam a mesma estrutura.
+ */
+export type WorkPlan = {
+  status: 'none' | 'proposed' | 'revising' | 'accepted'
+  origin: 'plan' | 'proposal' | 'new-product'
+  /** O que muda para o aluno (uma frase por linha). */
+  change: string[]
+  why: string
+  repos: RepoKey[]
+  /** Motivo de cada repo do plano. */
+  repoWhy?: Partial<Record<RepoKey, string>>
+  /** Arquivos previstos, por repo. */
+  files: { repo: RepoKey; path: string; note: string }[]
+  /** Como vai ser testado. */
+  test: string[]
+  /** Pedidos de ajuste da pessoa, o último por último. */
+  revisions: { text: string; at: string }[]
+  questions?: string[]
+  proposedAt?: string
+  approvedBy?: string
+  approvedAt?: string
+}
+
+export type StageState = 'done' | 'current' | 'todo'
+/** Uma das 7 etapas: o fato (feita), o que acontece (atual) ou o que o app cobra (futura). */
+export type Stage = { label: string; state: StageState; text: string; at?: string }
+
+export type FlowPhase = 'investigando' | 'plano' | 'alterando' | 'testando' | 'validando' | 'pronto' | 'no-ar'
+
+export type WorkProgress = {
+  phase: FlowPhase
+  headline: string
+  /** 1..7 (8 = tudo feito). */
+  current: number
+  /** Investigação: arquivos lidos por repo, nas mains. */
+  reads: { repo: RepoKey; files: number }[]
+  stages: Stage[]
 }
 
 // --- trabalho `regras` (espelha `server/works/types.ts`) -------------------------------

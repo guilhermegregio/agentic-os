@@ -1,15 +1,21 @@
-// Protótipo do plano agentic-nxt-fluxo-do-trabalho (só no mock): os três momentos do
-// trabalho no fluxo novo — investigando (só leitura), plano esperando você e
-// alterando/testando. O shape é o do `WorkDetail` + o `flow` opcional.
-import { minutesAgo } from '~/mock/clock'
-import type { WorkDetail } from './types'
+// Mock do fluxo do trabalho (plano agentic-nxt-fluxo-do-trabalho): os três momentos —
+// investigando (só leitura), plano esperando você e alterando/testando — e `withFlow`,
+// que dá a todo trabalho do mock o mesmo shape do real (`workPlan`, `progress`,
+// `lastChangeAt`, `lastHumanTestAt`, `testLink`). As etapas seguem `server/works/plan.ts`.
+import { hoursAgo, minutesAgo } from '~/mock/clock'
+import { REPOS, type RepoKey } from '~/lib/types'
+import type { ReadyItem, Stage, StageState, WorkDetail, WorkPlan, WorkProgress } from './types'
+
+/** Detalhe do mock antes de `withFlow` (o que é derivado pode faltar). */
+export type MockDetail = Omit<WorkDetail, 'workPlan' | 'progress' | 'testLink'> & Partial<Pick<WorkDetail, 'workPlan' | 'progress' | 'testLink'>>
 
 const wt = (dir: string, branch: string) => `~/code/worktrees/${dir}-${branch.replaceAll('/', '-')}`
 
 const base = { runs: [], impact: [] } satisfies Partial<WorkDetail>
+const reads = new Map<string, { repo: RepoKey; files: number }[]>()
 
 /** (a) Investigando: lê as mains e responde no chat. Sem plano, sem worktree. */
-const investigating: WorkDetail = {
+const investigating: MockDetail = {
   ...base,
   id: 'w-030',
   title: 'Iniciante: treino de 30 min passando do tempo',
@@ -39,7 +45,7 @@ const investigating: WorkDetail = {
       { id: 'a5', role: 'tool', tool: 'Read', at: minutesAgo(7), text: '~/code/nxtapp-vps/packages/nxt-lift-beginner-script/src/duration.ts' },
       {
         id: 'a6',
-        role: 'tool',
+        role: 'delegation',
         at: minutesAgo(5),
         text: 'Listar os geradores que montam treino com duração escolhida',
         delegation: {
@@ -53,24 +59,21 @@ const investigating: WorkDetail = {
       { id: 'a7', role: 'operator', at: minutesAgo(4), text: 'Achei uma pista: no iniciante o descanso entre séries entra duas vezes na conta do tempo. Isso explica uns 12 minutos a mais. Vou confirmar com 2 cenários antes de mandar o plano.' },
       {
         id: 'a8',
-        role: 'tool',
+        role: 'delegation',
         at: minutesAgo(1),
         text: 'Gerar 2 cenários de 30 min no que está no ar e medir o tempo total',
         delegation: { model: 'haiku', task: 'gerar 2 cenários de 30 min no que está no ar e medir o tempo total', state: 'running' },
       },
     ],
   },
-  flow: {
-    phase: 'investigando',
-    reads: [
-      { repo: 'agents', files: 9 },
-      { repo: 'mastra', files: 4 },
-    ],
-  },
 }
+reads.set('w-030', [
+  { repo: 'agents', files: 9 },
+  { repo: 'mastra', files: 4 },
+])
 
 /** (b) Plano enviado: o assistente parou e espera você aprovar ou pedir ajuste. */
-const planWaiting: WorkDetail = {
+const planWaiting: MockDetail = {
   ...base,
   id: 'w-031',
   title: 'Dor no punho: tirar a barra com pegada pronada',
@@ -99,7 +102,7 @@ const planWaiting: WorkDetail = {
       { id: 'b4', role: 'tool', tool: 'Read', at: minutesAgo(19), text: '~/code/nxtapp-vps/packages/nxt-lift-advanced-lesao-script/src/injury-filter.ts' },
       {
         id: 'b5',
-        role: 'tool',
+        role: 'delegation',
         at: minutesAgo(15),
         text: 'Procurar exercícios com pegada pronada nos 6 geradores',
         delegation: {
@@ -118,45 +121,44 @@ const planWaiting: WorkDetail = {
       },
     ],
   },
-  flow: {
-    phase: 'plano',
-    reads: [
-      { repo: 'agents', files: 11 },
-      { repo: 'mastra', files: 6 },
-    ],
-    plan: {
-      status: 'proposed',
-      sentAt: minutesAgo(3),
-      revisions: [],
-      forStudent: [
+  workPlan: {
+    status: 'proposed',
+    origin: 'plan',
+    proposedAt: minutesAgo(3),
+    revisions: [],
+    change: [
         'Quem marca dor no punho deixa de receber rosca inversa e remada com barra pronada.',
         'No lugar, recebe a mesma puxada com halteres em pegada neutra (palmas viradas uma para a outra).',
         'Quem não marca dor no punho continua recebendo o treino de hoje, sem mudança.',
       ],
-      why: 'A pegada pronada com barra força o punho dobrado para trás. Hoje só o aquecimento respeita a dor no punho; a escolha dos exercícios principais não olha para ela.',
-      repos: [
-        { repo: 'agents', why: 'as regras das skills “com lesão” (o texto que explica a troca)' },
-        { repo: 'mastra', why: 'os scripts “com lesão” que de fato escolhem os exercícios' },
-      ],
-      files: [
-        { repo: 'agents', path: 'skills/nxt-lift-avancado-lesao/references/limitacoes-articulares.md', what: 'regra do punho para pegada pronada' },
-        { repo: 'agents', path: 'skills/nxt-lift-intermediario-lesao/references/limitacoes-articulares.md', what: 'mesma regra' },
-        { repo: 'mastra', path: 'packages/nxt-lift-advanced-lesao-script/src/injury-filter.ts', what: 'filtro: punho ativo tira barra pronada' },
-        { repo: 'mastra', path: 'packages/nxt-lift-intermediate-lesao-script/src/injury-filter.ts', what: 'mesmo filtro' },
-        { repo: 'mastra', path: 'packages/nxt-lift-beginner-lesao-script/src/injury-filter.ts', what: 'mesmo filtro (preventivo)' },
-      ],
-      howToTest: [
-        'Gerar os 7 cenários de musculação no que está no ar e neste trabalho (tela Testar).',
-        'Conferir que nos 2 cenários com dor no punho não aparece barra pronada.',
-        'Conferir que os 5 cenários sem dor no punho ficam iguais ao que está no ar.',
-        '`pnpm verify` dos 3 scripts “com lesão” verde.',
-      ],
+    why: 'A pegada pronada com barra força o punho dobrado para trás. Hoje só o aquecimento respeita a dor no punho; a escolha dos exercícios principais não olha para ela.',
+    repos: ['agents', 'mastra'],
+    repoWhy: {
+      agents: 'as regras das skills “com lesão” (o texto que explica a troca)',
+      mastra: 'os scripts “com lesão” que de fato escolhem os exercícios',
     },
+    files: [
+      { repo: 'agents', path: 'skills/nxt-lift-avancado-lesao/references/limitacoes-articulares.md', note: 'regra do punho para pegada pronada' },
+      { repo: 'agents', path: 'skills/nxt-lift-intermediario-lesao/references/limitacoes-articulares.md', note: 'mesma regra' },
+      { repo: 'mastra', path: 'packages/nxt-lift-advanced-lesao-script/src/injury-filter.ts', note: 'filtro: punho ativo tira barra pronada' },
+      { repo: 'mastra', path: 'packages/nxt-lift-intermediate-lesao-script/src/injury-filter.ts', note: 'mesmo filtro' },
+      { repo: 'mastra', path: 'packages/nxt-lift-beginner-lesao-script/src/injury-filter.ts', note: 'mesmo filtro (preventivo)' },
+    ],
+    test: [
+      'Gerar os 7 cenários de musculação no que está no ar e neste trabalho (tela Testar).',
+      'Conferir que nos 2 cenários com dor no punho não aparece barra pronada.',
+      'Conferir que os 5 cenários sem dor no punho ficam iguais ao que está no ar.',
+      '`pnpm verify` dos 3 scripts “com lesão” verde.',
+    ],
   },
 }
+reads.set('w-031', [
+  { repo: 'agents', files: 11 },
+  { repo: 'mastra', files: 6 },
+])
 
 /** (c) Alterando/testando: plano aprovado, worktrees criados, arquivos alterados. */
-const changing: WorkDetail = {
+const changing: MockDetail = {
   ...base,
   id: 'w-032',
   title: 'Avançado: semana de deload com metade das séries',
@@ -228,7 +230,7 @@ const changing: WorkDetail = {
       { id: 'c6', role: 'tool', tool: 'Edit', at: minutesAgo(44), text: 'packages/nxt-lift-advanced-script/src/periodization.ts (+9 −3)' },
       {
         id: 'c7',
-        role: 'tool',
+        role: 'delegation',
         at: minutesAgo(40),
         text: 'Aplicar o mesmo corte de séries nos outros 2 scripts avançados',
         delegation: {
@@ -243,7 +245,7 @@ const changing: WorkDetail = {
       { id: 'c9', role: 'tool', tool: 'Edit', at: minutesAgo(6), text: 'packages/nxt-lift-advanced-script/test/deload.test.ts (+14)' },
       {
         id: 'c10',
-        role: 'tool',
+        role: 'delegation',
         at: minutesAgo(5),
         text: 'Rodar pnpm verify nos 3 scripts avançados',
         delegation: { model: 'haiku', task: 'rodar `pnpm verify` nos 3 scripts avançados', state: 'done', seconds: 61, result: '42/42 verde nos 3 scripts. O teste novo do deload passou.' },
@@ -255,34 +257,160 @@ const changing: WorkDetail = {
     { id: 'r-plan', label: 'Plano aprovado por você', done: true, evidence: 'há 52 min' },
     { id: 'r1', label: 'Worktrees sem alterações pendentes', done: true },
     { id: 'r3', label: '`pnpm verify` verde', done: true, evidence: '42/42 nos 3 scripts (delegado para Haiku)' },
-    { id: 'r-tested', label: 'Testado por você depois da última alteração', done: false, evidence: 'última alteração há 6 min · seu último teste foi há 31 min, antes dela' },
+    { id: 'tested', label: 'Testado por você depois da última alteração', done: false, evidence: 'última alteração há 6 min · seu último teste (há 31 min) é de antes dela' },
     { id: 'r5', label: 'Nenhum comando de deploy executado', done: true },
   ],
-  flow: {
-    phase: 'alterando',
-    lastChangeAt: minutesAgo(6),
-    lastTestAt: minutesAgo(31),
-    plan: {
-      status: 'approved',
-      sentAt: minutesAgo(58),
-      approvedAt: minutesAgo(52),
-      approvedBy: 'você',
-      revisions: [],
-      forStudent: ['Na semana 6 (deload) do avançado, cada exercício tem metade das séries (ex.: 4 → 2), além da carga 20% menor.', 'As semanas 1 a 5 não mudam.'],
-      why: 'O deload serve para recuperar; com as mesmas séries o volume quase não cai e o aluno chega cansado no próximo ciclo.',
-      repos: [
-        { repo: 'agents', why: 'a regra de periodização da skill avançado' },
-        { repo: 'mastra', why: 'os 3 scripts avançados que montam as séries' },
-      ],
-      files: [
-        { repo: 'agents', path: 'skills/nxt-lift-avancado/references/periodizacao.md', what: 'regra do deload' },
-        { repo: 'mastra', path: 'packages/nxt-lift-advanced-script/src/periodization.ts', what: 'séries da semana 6' },
-        { repo: 'mastra', path: 'packages/nxt-lift-advanced-wm-script/src/periodization.ts', what: 'mesma regra' },
-        { repo: 'mastra', path: 'packages/nxt-lift-advanced-lesao-script/src/periodization.ts', what: 'mesma regra' },
-      ],
-      howToTest: ['Gerar a semana 6 dos cenários avançados no ar × neste trabalho.', 'Conferir metade das séries só na semana 6.', '`pnpm verify` dos 3 scripts verde.'],
+  lastChangeAt: minutesAgo(6),
+  lastHumanTestAt: minutesAgo(31),
+  workPlan: {
+    status: 'accepted',
+    origin: 'plan',
+    proposedAt: minutesAgo(58),
+    approvedAt: minutesAgo(52),
+    approvedBy: 'você',
+    revisions: [],
+    change: ['Na semana 6 (deload) do avançado, cada exercício tem metade das séries (ex.: 4 → 2), além da carga 20% menor.', 'As semanas 1 a 5 não mudam.'],
+    why: 'O deload serve para recuperar; com as mesmas séries o volume quase não cai e o aluno chega cansado no próximo ciclo.',
+    repos: ['agents', 'mastra'],
+    repoWhy: {
+      agents: 'a regra de periodização da skill avançado',
+      mastra: 'os 3 scripts avançados que montam as séries',
     },
+    files: [
+      { repo: 'agents', path: 'skills/nxt-lift-avancado/references/periodizacao.md', note: 'regra do deload' },
+      { repo: 'mastra', path: 'packages/nxt-lift-advanced-script/src/periodization.ts', note: 'séries da semana 6' },
+      { repo: 'mastra', path: 'packages/nxt-lift-advanced-wm-script/src/periodization.ts', note: 'mesma regra' },
+      { repo: 'mastra', path: 'packages/nxt-lift-advanced-lesao-script/src/periodization.ts', note: 'mesma regra' },
+    ],
+    test: ['Gerar a semana 6 dos cenários avançados no ar × neste trabalho.', 'Conferir metade das séries só na semana 6.', '`pnpm verify` dos 3 scripts verde.'],
   },
 }
 
-export const flowDetails: WorkDetail[] = [investigating, planWaiting, changing]
+export const flowDetails: MockDetail[] = [investigating, planWaiting, changing]
+
+// --- o que o servidor deriva, no mock -------------------------------------------------
+
+const STAGE_LABELS = ['Investigar', 'Plano', 'Alterando', 'Testar', 'Sua validação', 'Pronto para produção', 'No ar'] as const
+const PHASES = ['investigando', 'plano', 'alterando', 'testando', 'validando', 'pronto', 'no-ar'] as const
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+const NONE: WorkPlan = { status: 'none', origin: 'plan', change: [], why: '', repos: [], files: [], test: [], revisions: [] }
+
+/** Plano dos trabalhos do mock escritos antes deste fluxo: derivado do passo, da proposta e do diff. */
+function legacyPlan(d: MockDetail): WorkPlan {
+  if (d.proposal) {
+    const p = d.proposal
+    return {
+      ...NONE,
+      status: p.status === 'waiting' ? 'none' : p.status,
+      origin: 'proposal',
+      change: p.items.map((i) => i.summary),
+      why: d.ask,
+      test: ['rules-parity verde no worktree para o gerador tocado'],
+      revisions: p.revisions,
+      questions: p.questions,
+      ...(p.at ? { proposedAt: p.at } : {}),
+      ...(p.acceptedAt ? { approvedAt: p.acceptedAt } : {}),
+    }
+  }
+  if (d.step < 2) return NONE
+  return {
+    status: d.step === 2 ? 'proposed' : 'accepted',
+    origin: 'plan',
+    change: d.impact.filter((x) => x.state !== 'n/a').map((x) => x.label).slice(0, 4).concat(d.impact.length ? [] : [d.ask]),
+    why: d.ask,
+    repos: d.repos,
+    files: d.worktrees.flatMap((t) => t.diff.top.map((f) => ({ repo: t.repo, path: f.path, note: '' }))),
+    test: ['Gerar os cenários do produto no que está no ar e neste trabalho (tela Testar).'],
+    revisions: [],
+    proposedAt: hoursAgo(30),
+    ...(d.step > 2 ? { approvedAt: hoursAgo(29), approvedBy: 'você' } : {}),
+  }
+}
+
+const fmt = (iso: string) => new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(iso))
+
+/** Etapas como `progressOf` do servidor: cada uma com o fato, o que acontece ou o que o app cobra. */
+export function mockProgress(d: Omit<MockDetail, 'progress'> & { workPlan: WorkPlan }): WorkProgress {
+  const plan = d.workPlan
+  const accepted = plan.status === 'accepted'
+  const changedFiles = d.worktrees.reduce((n, t) => n + t.diff.files, 0)
+  const changed = changedFiles > 0
+  const shipped = !!d.ship
+  const published = d.status === 'published'
+  const tested = !!d.lastChangeAt && !!d.lastHumanTestAt && d.lastHumanTestAt > d.lastChangeAt
+  const r = reads.get(d.id) ?? []
+  const facts = `${plural(d.worktrees.length, 'worktree criado', 'worktrees criados')} · ${plural(changedFiles, 'arquivo alterado', 'arquivos alterados')}`
+  const read = r.length ? r.map((x) => `${plural(x.files, 'arquivo lido', 'arquivos lidos')} em ${REPOS[x.repo].label}`).join(' · ') : 'nenhum arquivo lido ainda'
+  const done = [plan.status !== 'none' || changed || shipped, accepted || shipped, (accepted && changed) || shipped, (d.step >= 5 && accepted) || shipped, shipped, published, published]
+  const current = done.findIndex((x) => !x)
+  const state = (k: number): StageState => (done[k] ? 'done' : k === current ? 'current' : 'todo')
+  const texts = [
+    done[0] ? `investigou só lendo · ${read}` : `investigando — só leitura · nada é alterado nesta etapa · ${read}`,
+    accepted
+      ? 'aprovado por você'
+      : shipped
+        ? 'sem plano registrado (trabalho de antes deste fluxo)'
+        : changed
+          ? `falta o plano aprovado — já há ${plural(changedFiles, 'arquivo alterado', 'arquivos alterados')} e nenhuma escrita nova até você aprovar`
+          : plan.status === 'proposed'
+            ? 'esperando você aprovar ou pedir ajuste · nada é alterado antes do seu aceite'
+            : plan.status === 'revising'
+              ? 'ajuste pedido — o assistente está refazendo o plano'
+              : 'o assistente manda o plano em linguagem simples e para até você decidir',
+    shipped && !accepted ? facts : !accepted ? (changed ? `${facts} — travado até você aprovar o plano` : 'travado até você aprovar o plano') : !d.worktrees.length ? 'o assistente está criando os worktrees dos repos do plano' : facts,
+    done[3]
+      ? tested
+        ? 'testado por você depois da última alteração · "Pronto para validar" fechado'
+        : '"Pronto para validar" fechado'
+      : !(accepted && changed)
+        ? 'cobra um teste seu depois da última alteração'
+        : tested
+          ? 'testado por você depois da última alteração · falta fechar o "Pronto para validar"'
+          : d.lastHumanTestAt
+            ? 'seu último teste é de antes da última alteração — teste de novo com este trabalho'
+            : 'falta você testar com este trabalho depois da última alteração',
+    d.ship ? `validado por ${d.ship.approvedBy}` : done[3] ? 'pronto para você validar' : 'abre quando o "Pronto para validar" fechar',
+    published ? 'mergeado na main e publicado' : d.ship ? 'falta mergear na main e publicar' : 'vem depois da sua validação',
+    published ? 'na main — é o que os alunos recebem' : 'vem depois que você mergeia e publica',
+  ]
+  const at = [plan.proposedAt, plan.approvedAt, d.lastChangeAt, tested ? d.lastHumanTestAt : undefined, d.ship?.approvedAt, undefined, undefined]
+  const stages: Stage[] = STAGE_LABELS.map((label, k) => ({ label, state: state(k), text: texts[k], ...(done[k] && at[k] ? { at: at[k] } : {}) }))
+  const k = current < 0 ? 6 : current
+  const headline =
+    current === 0
+      ? 'investigando — só leitura. Nada é alterado nesta etapa.'
+      : current === 1
+        ? changed
+          ? `falta o plano aprovado — ${facts}. Nenhuma escrita nova até você aprovar um plano.`
+          : plan.status === 'proposed'
+            ? 'plano para você aprovar — o assistente está parado esperando você. Nada é alterado antes do seu aceite.'
+            : plan.status === 'revising'
+              ? 'ajuste pedido — o assistente está refazendo o plano. A escrita continua travada.'
+              : 'o assistente está montando o plano. Nada é alterado antes do seu aceite.'
+        : texts[k]
+  return { phase: PHASES[k], headline, current: current < 0 ? 7 : current + 1, reads: r, stages }
+}
+
+/** Item cobrado do "Pronto para validar" (mesmo id e textos do servidor). */
+function testedItem(d: MockDetail): ReadyItem {
+  const done = !!d.lastChangeAt && !!d.lastHumanTestAt && d.lastHumanTestAt > d.lastChangeAt
+  const evidence = !d.lastChangeAt
+    ? 'nenhuma alteração ainda'
+    : !d.lastHumanTestAt
+      ? `última alteração ${fmt(d.lastChangeAt)} · você ainda não testou com este trabalho`
+      : done
+        ? `última alteração ${fmt(d.lastChangeAt)} · seu último teste ${fmt(d.lastHumanTestAt)}`
+        : `última alteração ${fmt(d.lastChangeAt)} · seu último teste (${fmt(d.lastHumanTestAt)}) é de antes dela`
+  return { id: 'tested', label: 'Testado por você depois da última alteração', done, evidence }
+}
+
+/** Dá ao detalhe do mock o shape do real: plano, etapas, última alteração/teste e o link do Testar. */
+export function withFlow(d: MockDetail): WorkDetail {
+  const workPlan = d.workPlan ?? legacyPlan(d)
+  const changed = d.worktrees.some((t) => t.diff.files > 0)
+  // trabalhos do mock de antes deste fluxo: alteração e teste seu coerentes com o passo
+  const times = d.lastChangeAt || !changed ? {} : { lastChangeAt: hoursAgo(5), ...(d.step >= 5 ? { lastHumanTestAt: hoursAgo(4) } : {}) }
+  const x = { ...d, ...times, workPlan }
+  const ready = x.ready.length && changed && !x.ready.some((r) => r.id === 'tested') ? [...x.ready, testedItem(x)] : x.ready
+  return { ...x, ready, progress: mockProgress(x), testLink: `/products/${d.product}?tab=testar&work=${d.id}` }
+}

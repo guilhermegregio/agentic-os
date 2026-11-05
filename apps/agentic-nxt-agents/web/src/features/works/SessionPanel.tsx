@@ -12,11 +12,12 @@ const roleCls: Record<SessionMessage['role'], string> = {
   operator: 'mr-8 bg-secondary border-border',
   tool: 'mr-8 border-dashed border-border bg-transparent font-mono text-[13px] text-muted-foreground',
   guard: 'mr-8 border-bad/40 bg-bad/10 text-bad',
+  delegation: 'mr-8 border-border bg-background/40 text-[13px]',
 }
 
 type LiveState = WorkDetail['session']['state']
 
-/** Estado da conversa em linguagem simples (fluxo novo; hoje só no mock). */
+/** Estado da conversa em linguagem simples. */
 const stateLabel: Record<LiveState, string> = { streaming: 'trabalhando', waiting: 'esperando você', idle: 'parado' }
 
 /**
@@ -50,7 +51,8 @@ export function SessionPanel({ work, fill }: { work: WorkDetail; fill?: boolean 
   }
 
   useEffect(() => {
-    if (!isMock() || work.session.state !== 'streaming' || work.flow) return
+    // trabalho investigando no mock: a conversa mostra só o que já está nela
+    if (!isMock() || work.session.state !== 'streaming' || work.progress.phase === 'investigando') return
     return stream('Parcial: semana 1–3 passaram 18/18; semana 4 falhou 1 expectation (“sem empurrar vertical com ombro ativo”: achou Arnold Press no warmup). Ajustando o filtro do warmup…')
   }, [work.session.state])
 
@@ -111,7 +113,7 @@ export function SessionPanel({ work, fill }: { work: WorkDetail; fill?: boolean 
         </div>
         <span className="inline-flex shrink-0 items-center gap-2 text-[13px] text-muted-foreground">
           <Dot tone={shown === 'streaming' ? 'info' : shown === 'waiting' ? 'warn' : 'muted'} pulse={shown === 'streaming'} />
-          {work.flow ? stateLabel[shown] : shown}
+          {stateLabel[shown]}
         </span>
       </header>
       <div ref={box} className="flex-1 space-y-2 overflow-y-auto p-4">
@@ -124,7 +126,7 @@ export function SessionPanel({ work, fill }: { work: WorkDetail; fill?: boolean 
             <MessageCard key={g.m.id} m={g.m} operate={operate} decide={decide} />
           ),
         )}
-        {!live && work.flow?.plan?.status === 'proposed' && (
+        {!live && work.workPlan.status === 'proposed' && (
           <div className="mr-8 rounded-lg border border-warn/50 bg-warn/10 px-3 py-2 text-[15px]">
             <div className="font-semibold text-warn">⏸ parado, esperando você</div>
             <div className="text-[13px] text-foreground/80">O plano está no topo da tela. O assistente não altera nada antes de você aprovar ou pedir ajuste.</div>
@@ -175,7 +177,7 @@ export function SessionPanel({ work, fill }: { work: WorkDetail; fill?: boolean 
   )
 }
 
-const roleLabel: Record<SessionMessage['role'], string> = { user: 'você', operator: 'assistente', tool: 'ação', guard: 'bloqueado' }
+const roleLabel: Record<SessionMessage['role'], string> = { user: 'você', operator: 'assistente', tool: 'ação', guard: 'bloqueado', delegation: 'delegou' }
 const hhmm = (at: string) => new Date(at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
 
 type Group = { kind: 'msg'; m: SessionMessage } | { kind: 'tools'; items: SessionMessage[] }
@@ -221,7 +223,14 @@ function ToolRun({ items }: { items: SessionMessage[] }) {
   )
 }
 
-const MODEL_NAME: Record<Delegation['model'], string> = { haiku: 'Haiku', sonnet: 'Sonnet' }
+const MODEL_NAME: Record<string, string> = { haiku: 'Haiku', sonnet: 'Sonnet', opus: 'Opus', fable: 'Fable', inherit: 'o modelo da conversa' }
+const modelName = (m: string) => MODEL_NAME[m.toLowerCase()] ?? MODEL_NAME[modelAlias(m)] ?? m
+
+/** Tempo da delegação terminada: `seconds` do servidor, ou `durationMs` arredondado. */
+const took = (d: Delegation) => {
+  const s = d.seconds ?? (d.durationMs != null ? Math.max(1, Math.round(d.durationMs / 1000)) : undefined)
+  return s == null ? undefined : s < 90 ? `${s}s` : `${Math.round(s / 60)} min`
+}
 
 /** Tarefa mecânica entregue a um subagente mais barato: fechada, com o resultado dentro. */
 function DelegationRun({ d, at }: { d: Delegation; at: string }) {
@@ -233,7 +242,7 @@ function DelegationRun({ d, at }: { d: Delegation; at: string }) {
         <span className="mt-px w-3 shrink-0 text-muted-foreground">{open ? '▾' : '▸'}</span>
         <span className="min-w-0 flex-1">
           <span className="text-muted-foreground">delegou para </span>
-          <b className="text-foreground">{MODEL_NAME[d.model]}</b>
+          <b className="text-foreground">{modelName(d.model)}</b>
           <span className="text-muted-foreground">: </span>
           <span className="text-foreground/90">{d.task}</span>
         </span>
@@ -243,9 +252,9 @@ function DelegationRun({ d, at }: { d: Delegation; at: string }) {
               <Dot tone="info" pulse /> rodando
             </span>
           ) : d.state === 'failed' ? (
-            '✕ falhou'
+            `✕ falhou${took(d) ? ` · ${took(d)}` : ''}`
           ) : (
-            `✓ ${d.seconds ? `${d.seconds}s` : 'feito'}`
+            `✓ terminou${took(d) ? ` · ${took(d)}` : ''}`
           )}
         </span>
         <span className="shrink-0 text-muted-foreground max-md:hidden">{hhmm(at)}</span>

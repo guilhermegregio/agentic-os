@@ -85,8 +85,9 @@ test('operador prepara os worktrees só nos repos tocados e o trabalho chega em 
   await page.goto(`/works/${workId}`)
   await expect(page.getByText('Sua validação').first()).toBeVisible()
   await expect(page.getByText(/tentativa\(s\) negada\(s\) pelo guard/)).toBeVisible()
-  // detalhe: stepper dos 7 passos, pedido, o que muda, checklist, conversa e detalhes técnicos recolhidos
-  for (const step of ['Pedido', 'Plano', 'Alterando', 'Testando', 'Sua validação', 'Pronto p/ produção', 'No ar']) await expect(page.getByText(step, { exact: true }).first()).toBeVisible()
+  // detalhe: as 7 etapas do contrato (fluxo do trabalho), pedido, o que muda, checklist, conversa e detalhes técnicos recolhidos
+  const stages = page.getByRole('region', { name: 'etapas do trabalho' })
+  for (const step of ['Investigar', 'Plano', 'Alterando', 'Testar', 'Sua validação', 'Pronto para produção', 'No ar']) await expect(stages.getByText(step, { exact: true }).filter({ visible: true }).first()).toBeVisible()
   await expect(page.getByText(ASK).first()).toBeVisible()
   await expect(page.getByText(/o que muda/i).first()).toBeVisible()
   await expect(page.getByText(/Pronto para validar · 6\/6/)).toBeVisible()

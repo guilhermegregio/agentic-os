@@ -1,11 +1,12 @@
 // e2e do agentic-nxt-agents. Dois servidores (`e2e/server.ts`, sandbox dos repos NXT +
 // operador falso) e três projetos:
 //
-// - desktop (1600 px): `flow` e `cards`, no Vite do web apontando para o server sem
-//   controle de acesso (porta 4767);
-// - acesso (1600 px) e mobile (390×844): `access` e `mobile`, na origem única do server com
-//   acesso (porta 4768: o `web/dist` buildado + API + previews), pedidos com os cabeçalhos
-//   do `tailscale serve` (nunca loopback) — como o celular pela tailnet.
+// - desktop (1600 px): `flow`, `cards`, `rules` e `work-flow` (o fluxo do trabalho), no
+//   Vite do web apontando para o server sem controle de acesso (porta 4767);
+// - acesso (1600 px) e mobile (390×844): `access`, `rules-access`, `work-flow-access` e
+//   `mobile`, na origem única do server com acesso (porta 4768: o `web/dist` buildado +
+//   API + previews), pedidos com os cabeçalhos do `tailscale serve` (nunca loopback) —
+//   como o celular pela tailnet.
 //
 // Chromium do nixpkgs: o target `e2e` do Nx exporta PLAYWRIGHT_BROWSERS_PATH a partir de
 // `nix build nixpkgs#playwright-driver.browsers` (nunca caminho fixo de nix store aqui).
@@ -30,12 +31,12 @@ export default defineConfig({
   projects: [
     {
       name: 'desktop',
-      testMatch: ['flow.spec.ts', 'cards.spec.ts', 'rules.spec.ts'],
+      testMatch: ['flow.spec.ts', 'cards.spec.ts', 'rules.spec.ts', 'work-flow.spec.ts'],
       use: { ...devices['Desktop Chrome'], ...common, baseURL: `http://127.0.0.1:${WEB_PORT}`, viewport: { width: 1600, height: 1000 } },
     },
     {
       name: 'acesso',
-      testMatch: ['access.spec.ts', 'rules-access.spec.ts'],
+      testMatch: ['access.spec.ts', 'rules-access.spec.ts', 'work-flow-access.spec.ts'],
       use: { ...devices['Desktop Chrome'], ...common, baseURL: ACCESS_ORIGIN, viewport: { width: 1600, height: 1000 }, extraHTTPHeaders: TAILNET_HEADERS },
     },
     {

@@ -108,6 +108,9 @@ const EXPECTED: Record<string, string> = {
   'POST /api/works/:id/proposal': 'trabalhos:operar', // o operador manda a proposta
   'POST /api/works/:id/proposal/accept': 'regras:editar',
   'POST /api/works/:id/proposal/revise': 'trabalhos:operar',
+  'POST /api/works/:id/plan': 'trabalhos:operar', // o operador manda o plano
+  'POST /api/works/:id/plan/approve': 'trabalhos:operar', // regras com anexos: também regras:editar (na rota)
+  'POST /api/works/:id/plan/revise': 'trabalhos:operar',
   // produto novo (rascunho → trabalho novo-produto); anexo no pedido exige anexos:enviar
   'POST /api/products/drafts': 'produtos:criar',
   'GET /api/products/drafts/:id': 'ver',

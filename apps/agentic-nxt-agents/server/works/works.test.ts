@@ -203,6 +203,13 @@ function setup() {
   return { ...repos, ...sessions, plans, kbCalls, svc, store, setBlockers: (b: string[]) => (blockers = b) }
 }
 
+
+/** O operador manda o plano e a pessoa aprova (sem isso o app não prepara nem deixa escrever). */
+async function approvePlan(svc: WorksService, id: string, repos: ('app' | 'mastra' | 'agents')[]) {
+  await svc.sendPlan(id, { change: ['muda o treino do aluno'], why: 'pedido da pessoa', repos, files: [], test: ['gerar os cenários'] })
+  await svc.approvePlan(id)
+}
+
 const mainState = (roots: Roots) => Object.values(roots).map((r) => sh(r, 'status', '--porcelain') + sh(r, 'rev-parse', 'HEAD') + sh(r, 'branch', '--show-current'))
 const tick = () => new Promise((r) => setTimeout(r, 30))
 
@@ -224,6 +231,7 @@ test('trabalho ponta a ponta: pedir, preparar, validar, no ar, encerrar', async 
   assert.ok(t.created[0].systemPromptAppend?.includes(`/api/works/${id}/prepare`))
 
   // Cenário: "Trabalho cria worktrees só nos repos que toca"
+  await approvePlan(t.svc, id, ['agents', 'mastra'])
   const prep = await t.svc.prepare(id, ['agents', 'mastra'])
   assert.deepEqual(prep.worktrees.map((w) => w.repo), ['agents', 'mastra'])
   for (const w of prep.worktrees) assert.ok(existsSync(w.path), w.path)
@@ -308,6 +316,7 @@ test('encerrar sem merge remove os worktrees e não toca na main', async () => {
   const t = setup()
   const before = mainState(t.roots)
   const { id } = await t.svc.ask({ text: 'ajuste de teste' })
+  await approvePlan(t.svc, id, ['app'])
   const prep = await t.svc.prepare(id, ['app'])
   writeFileSync(join(prep.worktrees[0].path, 'a.md'), 'a\n')
   sh(prep.worktrees[0].path, 'add', '.')

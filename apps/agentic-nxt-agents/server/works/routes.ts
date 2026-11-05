@@ -9,7 +9,8 @@ import { WorkError, WorksService, type AskInput, type WorksDeps } from './servic
 import { WorkStore } from './store.js'
 import { OPERATOR_MODELS, type OperatorConfig } from './types.js'
 import { OPERATOR_PERMISSION_MODES } from '../boot/config.js'
-import { accessOf, need } from '../access/access.js'
+import { accessOf, need, OPERATOR_ID } from '../access/access.js'
+import { planGateOf, planOf } from './plan.js'
 
 /**
  * Feature Trabalhos: lista/detalhe (passo derivado), "pedir ajuste" (com anexos),
@@ -48,6 +49,10 @@ export function depsFrom(ctx: AppContext): WorksDeps {
       // o assistente chama a API como operador (nunca admin), mesmo com NXTAG_TOKEN definido
       token: ctx.access?.operatorToken ?? ctx.cfg.token,
       worktreesOf: (id) => store.peek(id)?.worktrees.map((w) => w.path) ?? [],
+      planGate: (id) => {
+        const w = store.peek(id)
+        return w && planGateOf(w)
+      },
       permissionMode: ctx.cfg.permissionMode,
     },
     plans: async () => (await ctx.kb.harness.plans()).map((p) => ({ vault: p.vault, slug: p.slug, status: p.status, tasks: p.tasks })),
@@ -217,6 +222,47 @@ export function mount(app: Hono, svc: WorksService): void {
     try {
       const { text } = await body<{ text?: unknown }>(c)
       return c.json(await svc.reviseProposal(c.req.param('id'), typeof text === 'string' ? text : ''))
+    } catch (e) {
+      return fail(c, e)
+    }
+  })
+
+  // plano para aprovar (todo trabalho): o operador manda e para; a pessoa aprova ou pede ajuste
+  app.post('/api/works/:id/plan', need('trabalhos:operar'), async (c) => {
+    try {
+      return c.json(await svc.sendPlan(c.req.param('id'), await body(c)))
+    } catch (e) {
+      return fail(c, e)
+    }
+  })
+
+  /** Quem decide o plano é a pessoa: o token do assistente não aprova nem pede ajuste do próprio plano. */
+  const decider = (c: Context): { by?: string; denied?: Response } => {
+    const p = accessOf(c)?.mw.principal(c)
+    if (p?.id === OPERATOR_ID) return { denied: c.json({ error: 'quem aprova ou pede ajuste do plano é a pessoa, não o assistente' }, 403) }
+    return p && p.via === 'token' ? { by: p.name } : {}
+  }
+
+  app.post('/api/works/:id/plan/approve', need('trabalhos:operar'), async (c) => {
+    try {
+      const d = decider(c)
+      if (d.denied) return d.denied
+      // regras com anexos: aprovar o plano é aceitar a proposta (continua exigindo regras:editar)
+      const w = await svc.get(c.req.param('id'))
+      const noRules = planOf(w).origin === 'proposal' ? lacks(c, 'regras:editar') : null
+      if (noRules) return noRules
+      return c.json(await svc.approvePlan(c.req.param('id'), d.by))
+    } catch (e) {
+      return fail(c, e)
+    }
+  })
+
+  app.post('/api/works/:id/plan/revise', need('trabalhos:operar'), async (c) => {
+    try {
+      const d = decider(c)
+      if (d.denied) return d.denied
+      const { text } = await body<{ text?: unknown }>(c)
+      return c.json(await svc.revisePlan(c.req.param('id'), typeof text === 'string' ? text : ''))
     } catch (e) {
       return fail(c, e)
     }

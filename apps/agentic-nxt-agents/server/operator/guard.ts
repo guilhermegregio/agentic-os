@@ -492,7 +492,16 @@ export interface GuardOptions {
    * `nxt-domain` configuradas no boot (`NXTAG_*_REPO`), ou `~/code/<repo>` sem config.
    */
   protectedRoots?: () => string[]
+  /**
+   * Trava do plano: sem plano aceito, toda escrita é negada (Edit/Write e Bash que
+   * escreve, em qualquer lugar); com plano aceito, só nos worktrees dos repos dele.
+   * Sem esta opção o guard só cuida de deploy e das mains (comportamento antigo).
+   */
+  plan?: () => { accepted: boolean; repos: string[]; worktrees: { repo: string; path: string }[] }
 }
+
+/** Texto do bloqueio sem plano aprovado (a conversa mostra isso). */
+export const NO_PLAN = 'falta o plano aprovado'
 
 function defaultProtectedRoots(): string[] {
   try {
@@ -511,6 +520,34 @@ export function deniedWrite(command: string, opts: GuardOptions): ShellWrite | n
   return writes.find((w) => isInside(w.path, mains) && !isInside(w.path, roots)) ?? null
 }
 
+/**
+ * A trava do plano para uma lista de destinos de escrita: sem plano aceito, qualquer
+ * escrita; com plano aceito, escrita num worktree de repo fora do plano. `null` = segue.
+ */
+function planDenial(paths: { path: string; via: string }[], opts: GuardOptions): string | null {
+  if (!opts.plan || !paths.length) return null
+  const p = opts.plan()
+  if (!p.accepted) {
+    const mains = (opts.protectedRoots ?? defaultProtectedRoots)()
+    const w = paths[0]
+    const inMain = paths.some((x) => isInside(x.path, mains) && !isInside(x.path, p.worktrees.map((t) => t.path)))
+    return `${GUARD_PREFIX}: ${NO_PLAN} — nada é alterado antes do aceite da pessoa (\`${w.via}\` → ${w.path}${inMain ? '; e é escrita na main de um repo NXT' : ''}). Mande o plano (POST /api/works/<id>/plan) e espere a aprovação.`
+  }
+  for (const x of paths) {
+    const wt = p.worktrees.find((t) => isInside(x.path, [t.path]))
+    if (wt && !p.repos.includes(wt.repo)) return `${GUARD_PREFIX}: o repo ${wt.repo} não está no plano aprovado (\`${x.via}\` → ${x.path}). O plano aprovado toca só: ${p.repos.join(', ')}.`
+  }
+  return null
+}
+
+/** Worktrees em que o plano aceito deixa escrever (sem trava de plano: todos). */
+const allowedRoots = (opts: GuardOptions): string[] => {
+  if (!opts.plan) return opts.writableRoots()
+  const p = opts.plan()
+  const inPlan = new Set(p.worktrees.filter((t) => p.repos.includes(t.repo)).map((t) => t.path))
+  return opts.writableRoots().filter((r) => inPlan.has(r))
+}
+
 /** Motivo da negação de uma chamada de ferramenta, ou `null` (segue o fluxo normal). */
 export function checkTool(toolName: string, input: Record<string, unknown>, opts: GuardOptions): string | null {
   if (toolName === 'Bash' || toolName === 'BashOutput' || toolName === 'Monitor') {
@@ -518,9 +555,11 @@ export function checkTool(toolName: string, input: Record<string, unknown>, opts
     if (!cmd) return null
     const hit = deniedCommand(cmd)
     if (hit) return `${GUARD_PREFIX}: \`${hit}\` (o operador prepara e para — quem faz push/deploy é você). Comando: ${cmd}`
-    const write = deniedWrite(cmd, opts)
+    const locked = planDenial(shellWrites(cmd, opts.cwd), opts)
+    if (locked) return `${locked} Comando: ${cmd}`
+    const write = deniedWrite(cmd, { ...opts, writableRoots: () => allowedRoots(opts) })
     if (write) {
-      const roots = opts.writableRoots()
+      const roots = allowedRoots(opts)
       return `${GUARD_PREFIX}: escrita na main de um repo NXT (\`${write.via}\` → ${write.path}). Edite só ${roots.length ? `nos worktrees do trabalho: ${roots.join(', ')}` : 'depois de preparar o worktree do trabalho'}. Comando: ${cmd}`
     }
     return null
@@ -530,7 +569,9 @@ export function checkTool(toolName: string, input: Record<string, unknown>, opts
     const raw = typeof input[key] === 'string' ? (input[key] as string) : ''
     if (!raw) return null
     const abs = resolve(opts.cwd, expandHome(raw))
-    const roots = opts.writableRoots()
+    const locked = planDenial([{ path: abs, via: toolName }], opts)
+    if (locked) return locked
+    const roots = allowedRoots(opts)
     if (!roots.length) return `${GUARD_PREFIX}: escrita em ${abs} — o trabalho ainda não tem worktree (prepare antes de editar).`
     if (!isInside(abs, roots)) return `${GUARD_PREFIX}: escrita fora dos worktrees do trabalho (${abs}). Edite só em: ${roots.join(', ')}`
   }

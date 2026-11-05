@@ -4,7 +4,7 @@ import { execSync } from 'node:child_process'
 import {
   query,
   getSessionMessages,
-  type HookCallback,
+  type AgentDefinition,
   type ModelUsage,
   type Options,
   type PermissionMode,
@@ -15,6 +15,7 @@ import {
   type SDKUserMessage,
 } from '@anthropic-ai/claude-agent-sdk'
 import { runtimeConfig } from './config-core.js'
+import { DelegationTracker, guardHook, type Delegation } from './delegation.js'
 import { contextWindow as priceContextWindow, normalizeModel } from './pricing.js'
 import { noteRateLimitEvent } from './probe.js'
 import { getSettings } from './settings.js'
@@ -41,7 +42,9 @@ export type UiEventBody =
   | { kind: 'usage'; usage: SessionUsage }
   | { kind: 'config'; permissionMode: string; model?: string }
   | { kind: 'history'; messages: HistoryMessage[] }
-  | { kind: 'guard_denied'; toolName: string; input: Record<string, unknown>; message: string }
+  | { kind: 'guard_denied'; toolName: string; input: Record<string, unknown>; message: string; agentId?: string; agentType?: string }
+  /** Tarefa entregue a um subagente: aberta (`running`) e de novo quando termina. */
+  | { kind: 'delegation'; delegation: Delegation }
   | { kind: 'error'; error: string }
 
 export type UiEvent = UiEventBody & { seq: number; ts: number }
@@ -184,6 +187,11 @@ export interface SessionExtras {
   /** Texto somado ao system prompt do preset `claude_code`. */
   systemPromptAppend?: string
   guard?: ToolGuard
+  /**
+   * Subagentes (`agents` do SDK): o assistente principal delega pelo tool `Agent` e cada
+   * subagente roda no modelo da definição. O guard vale também nas ferramentas deles.
+   */
+  agents?: Record<string, AgentDefinition>
 }
 
 export interface CreateSessionInput extends SessionExtras {
@@ -251,6 +259,7 @@ export class AgentSession {
   private resumeOf?: string
   private closing = false
   private extras: SessionExtras
+  private delegations: DelegationTracker
   /** Contabilidade acumulada ANTES deste processo (revive): `modelUsage` do CLI é por processo. */
   private base = { costUsd: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
 
@@ -264,7 +273,8 @@ export class AgentSession {
     this.cwd = opts.cwd ?? process.cwd()
     this.permissionMode = opts.permissionMode ?? 'default'
     this.model = opts.model
-    this.extras = { additionalDirectories: opts.additionalDirectories, systemPromptAppend: opts.systemPromptAppend, guard: opts.guard }
+    this.extras = { additionalDirectories: opts.additionalDirectories, systemPromptAppend: opts.systemPromptAppend, guard: opts.guard, agents: opts.agents }
+    this.delegations = new DelegationTracker(opts.agents)
     this.title = opts.title?.slice(0, 90) || (opts.prompt ? opts.prompt.slice(0, 90) : 'nova sessão')
     this.usage = { ...emptyUsage(), ...(opts.usage ?? {}) }
     if (opts.seq) {
@@ -522,21 +532,17 @@ export class AgentSession {
   }
 
   /** Motivo da negação pelo guard (e o evento na conversa), ou `null`. */
-  private guardDenies(toolName: string, input: Record<string, unknown>): string | null {
+  private guardDenies(toolName: string, input: Record<string, unknown>, from?: { agentId?: string; agentType?: string }): string | null {
     const message = this.extras.guard?.(toolName, input) ?? null
-    if (message) this.emit({ kind: 'guard_denied', toolName, input, message })
+    if (message) this.emit({ kind: 'guard_denied', toolName, input, message, ...from })
     return message
   }
 
-  private preToolUseGuard: HookCallback = async (hookInput) => {
-    if (hookInput.hook_event_name !== 'PreToolUse') return {}
-    const input = (hookInput.tool_input ?? {}) as Record<string, unknown>
-    const reason = this.guardDenies(hookInput.tool_name, input)
-    return reason ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } } : {}
-  }
+  private preToolUseGuard = guardHook((toolName, input, from) => this.guardDenies(toolName, input, from))
 
   private canUseTool: Options['canUseTool'] = (toolName, input, ctx) => {
-    const denied = this.guardDenies(toolName, input)
+    // dentro de um subagente o SDK pergunta aqui também (`agentID`): a mesma trava vale
+    const denied = this.guardDenies(toolName, input, ctx.agentID ? { agentId: ctx.agentID } : undefined)
     if (denied) return Promise.resolve({ behavior: 'deny', message: denied })
     return new Promise<PermissionResult>((resolve) => {
       const id = randomUUID()
@@ -576,6 +582,7 @@ export class AgentSession {
       systemPrompt: { type: 'preset', preset: 'claude_code', snapshot: true, ...(this.extras.systemPromptAppend ? { append: this.extras.systemPromptAppend } : {}) },
       ...(this.extras.additionalDirectories?.length ? { additionalDirectories: this.extras.additionalDirectories } : {}),
       ...(this.extras.guard ? { hooks: { PreToolUse: [{ hooks: [this.preToolUseGuard] }] } } : {}),
+      ...(this.extras.agents && Object.keys(this.extras.agents).length ? { agents: this.extras.agents } : {}),
     }
     try {
       this.q = query({ prompt: this.input, options })
@@ -605,6 +612,7 @@ export class AgentSession {
         }
 
         this.emit({ kind: 'sdk', msg })
+        for (const delegation of this.delegations.see(msg)) this.emit({ kind: 'delegation', delegation })
 
         if (msg.type === 'result') {
           this.turnActive = false

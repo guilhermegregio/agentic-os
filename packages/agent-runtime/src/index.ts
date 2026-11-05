@@ -5,6 +5,7 @@
  */
 export * from './config-core.js'
 export * from './agent.js'
+export * from './delegation.js'
 export * from './pricing.js'
 export * from './probe.js'
 export * from './settings.js'

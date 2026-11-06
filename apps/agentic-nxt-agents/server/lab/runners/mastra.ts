@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { parseEnv } from 'node:util'
 import { portUp, type procs as Procs } from '@agentic-os/devtools'
 import type { Roots } from '@agentic-os/nxt-domain'
+import { lastChangeOf } from '../../works/git.js'
 import { LabError, type RunInput, type Runner, type TargetOption } from '../types.js'
 import { coerceNumbers, weeksLeft } from './script-worker.js'
 
@@ -142,6 +143,8 @@ export type MastraDeps = {
   /** Teto de um run (default 10 min) e intervalo do poll (default 2s). */
   runTimeoutMs?: number
   pollMs?: number
+  /** Última alteração da raiz (commit à frente da main ou arquivo não commitado); default `lastChangeOf`. */
+  lastChange?: (root: string) => Promise<string | undefined>
 }
 
 const ALIVE = new Set(['starting', 'up', 'running'])
@@ -182,10 +185,13 @@ export async function ensureMastra(root: string, env: Record<string, string>, de
   const all = await deps.procs.list()
   const live = all.find((p) => p.label === labelOf(root) && ALIVE.has(String(p.status)) && p.port)
   if (live?.port) {
-    // reaproveita só se responde (ou ainda está dentro do prazo de subir); travado = reinicia
     const base = `http://127.0.0.1:${live.port}`
     const startedAt = typeof live.startedAt === 'number' ? live.startedAt : 0
-    if (await waitReady(base, Math.min(Date.now() + readyMs, startedAt + readyMs)) || (await ready(base))) return base
+    // código da raiz mudou depois que o Mastra subiu (dist dos scripts velho) = reinicia
+    const changed = Date.parse((await (deps.lastChange ?? lastChangeOf)(root).catch(() => undefined)) ?? '') || 0
+    const stale = changed > startedAt
+    // reaproveita só se está em dia e responde (ou ainda está dentro do prazo de subir); travado = reinicia
+    if (!stale && ((await waitReady(base, Math.min(Date.now() + readyMs, startedAt + readyMs))) || (await ready(base)))) return base
     await Promise.resolve(deps.procs.stop(live.id)).catch(() => {})
   }
 

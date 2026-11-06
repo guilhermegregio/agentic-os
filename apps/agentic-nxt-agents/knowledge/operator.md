@@ -260,11 +260,13 @@ http --ignore-stdin --timeout 360 POST <api>/api/lab/mastra/restart?workId=<id> 
 http --ignore-stdin POST <api>/api/lab/mastra/stop?workId=<id> x-nxtag-token:<token>     # só derruba
 ```
 
-- Mudou script (`packages/nxt-*-script`), workflow ou agent no worktree → **reinicie** antes
+- O Lab já reinicia sozinho quando o worktree mudou depois que o Mastra subiu. Mesmo assim,
+  mudou script (`packages/nxt-*-script`), workflow ou agent → **reinicie você mesmo** antes
   de pedir para a pessoa testar (o Mastra usa o `dist/` dos scripts; o restart recompila).
 - `travado` ou geração com "fetch failed"/timeout → reinicie; se o restart falhar, leia o
   `log` que ele devolve e corrija a causa (ex.: pacote que não compila) antes de pedir teste.
 - O primeiro restart leva até ~2 min (compilar + montar o servidor). Diga isso à pessoa.
+- **Nunca peça para a pessoa reiniciar o Mastra:** isso é com você (ou com o Lab, sozinho).
 
 ## Ponteiros no vault-nxt (leia antes de mexer)
 

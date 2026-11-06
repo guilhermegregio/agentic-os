@@ -225,3 +225,28 @@ test('mastraStatus: parado sem processo; travado depois do prazo sem responder; 
   assert.equal(await stopMastra('/r', deps), true)
   assert.equal((await mastraStatus('/r', deps)).state, 'parado')
 })
+
+test('ensureMastra: código do worktree mudou depois que o Mastra subiu → reinicia sozinho', async () => {
+  const startedAt = Date.now() - 3_600_000
+  const stopped: string[] = []
+  const started: { port: number }[] = []
+  const base = {
+    procs: {
+      list: async () => [{ id: 'p1', label: 'lab-mastra /r', status: 'running', port: 4312, startedAt }],
+      start: async (x: { port: number }) => (started.push(x), { id: 'p2' }),
+      stop: (id: string) => void stopped.push(id),
+    },
+    dataDir: tmp,
+    mainRoots: {},
+    fetch: (async () => new Response('{}')) as typeof fetch,
+    portUp: async () => false,
+    readyTimeoutMs: 50,
+    pollMs: 5,
+  }
+  // sem mudança depois do start: reaproveita
+  assert.equal(await ensureMastra('/r', {}, { ...base, lastChange: async () => new Date(startedAt - 1000).toISOString() } as unknown as MastraDeps), 'http://127.0.0.1:4312')
+  assert.deepEqual([stopped, started.length], [[], 0])
+  // commit/arquivo depois do start: derruba e sobe de novo
+  await ensureMastra('/r', {}, { ...base, lastChange: async () => new Date(startedAt + 60_000).toISOString() } as unknown as MastraDeps)
+  assert.deepEqual([stopped, started.length], [['p1'], 1])
+})

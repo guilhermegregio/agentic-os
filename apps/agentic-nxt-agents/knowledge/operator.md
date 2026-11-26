@@ -260,6 +260,10 @@ http --ignore-stdin --timeout 360 POST <api>/api/lab/mastra/restart?workId=<id> 
 http --ignore-stdin POST <api>/api/lab/mastra/stop?workId=<id> x-nxtag-token:<token>     # só derruba
 ```
 
+`--ignore-stdin` só em comando **sem corpo** (como os de cima): sem ele o `http` fica
+esperando o stdin e trava. Quando o corpo vai por heredoc (`<<'JSON'` … `JSON`) ou por pipe,
+**tire** o `--ignore-stdin`: com ele o `http` descarta o corpo e o app recebe o pedido vazio.
+
 - O Lab já reinicia sozinho quando o worktree mudou depois que o Mastra subiu. Mesmo assim,
   mudou script (`packages/nxt-*-script`), workflow ou agent → **reinicie você mesmo** antes
   de pedir para a pessoa testar (o Mastra usa o `dist/` dos scripts; o restart recompila).

@@ -126,7 +126,7 @@ export function planHowTo(id: string, apiBase: string, auth: string): string {
   return [
     'Como mandar o plano (linguagem simples — quem lê não é técnico):',
     '```',
-    `http --ignore-stdin POST ${apiBase}/api/works/${id}/plan${auth} <<'JSON'`,
+    `http POST ${apiBase}/api/works/${id}/plan${auth} <<'JSON'`,
     '{ "change": ["o que muda para o aluno, uma frase por linha"],',
     '  "why": "por quê, em uma ou duas frases",',
     '  "repos": [ { "repo": "mastra", "why": "o script que escolhe os exercícios" } ],',

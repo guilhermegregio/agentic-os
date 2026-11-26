@@ -159,11 +159,11 @@ export function draftBrief(w: WorkRecord, apiBase: string, auth: string, attache
     [
       'O que fazer (você interpreta e propõe; quem decide é a pessoa):',
       attached.length
-        ? `1. Para cada anexo, diga o que reconheceu e o que não reconheceu:\n   \`http --ignore-stdin POST ${base}/recognized${auth}\` com \`{ "perAttachment": [{ "name": "<nome exato do anexo>", "recognized": ["…"], "unrecognized": ["…"] }] }\``
+        ? `1. Para cada anexo, diga o que reconheceu e o que não reconheceu:\n   \`http POST ${base}/recognized${auth} <<'JSON'\` com \`{ "perAttachment": [{ "name": "<nome exato do anexo>", "recognized": ["…"], "unrecognized": ["…"] }] }\` no corpo (heredoc, fechando com \`JSON\`)`
         : '1. (sem anexos: pule o reconhecimento)',
       `2. Monte as regras propostas no formato do \`ProductRulesSchema\` (todos os campos opcionais): tiers, exercícios, splits, fases da periodização (com ou sem deload), periodização semana × tier e restrições (semanas, dias por semana, duração). Formato (os "…" são lugares, não valores — nunca copie exemplo):\n\n${FORMAT}`,
       `3. **Lacuna nunca é preenchida por suposição.** O que não estiver no pedido nem nos anexos fica FORA de rules e vira \`{ "field": "constraints.weeks", "question": "Quantas semanas tem o ciclo?" }\` em gaps — a tela mostra — com a pergunta.`,
-      `4. Mande: \`http --ignore-stdin POST ${base}/rules${auth}\` com \`{ "rules": { … }, "gaps": [ … ] }\`. Se o app recusar, ele diz o motivo: corrija e mande de novo.`,
+      `4. Mande: \`http POST ${base}/rules${auth} <<'JSON'\` com \`{ "rules": { … }, "gaps": [ … ] }\` no corpo (heredoc, fechando com \`JSON\`). Se o app recusar, ele diz o motivo: corrija e mande de novo.`,
       '5. Pergunte à pessoa o nome, o slug (endereço no app, ex.: kettlebell-home), a modalidade e a família base (nxt-lift, nxt-strength-runners, nxt-run ou nenhuma) que ainda faltarem — ela responde na tela do produto novo.',
       '6. Resuma em linguagem simples o que propôs e o que perguntou, e espere. A pessoa revisa, pede correções ou aceita.',
     ].join('\n'),

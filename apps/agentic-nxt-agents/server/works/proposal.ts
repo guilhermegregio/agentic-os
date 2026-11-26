@@ -75,7 +75,7 @@ export function proposalBrief(w: Pick<WorkRecord, 'id'> & { rules: { generator: 
     [
       'Como mandar a proposta:',
       '```',
-      `http --ignore-stdin POST ${apiBase}/api/works/${w.id}/proposal${auth} <<'JSON'`,
+      `http POST ${apiBase}/api/works/${w.id}/proposal${auth} <<'JSON'`,
       '{ "items": [ { "change": { "kind": "tier", "exercise": "Afundo BW", "from": "B", "to": "A" }, "from": "<nome do anexo>" } ],',
       '  "questions": [ "Na foto, a semana 4 diz 3 ou 4 séries?" ] }',
       'JSON',
